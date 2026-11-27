@@ -1,5 +1,5 @@
 .RECIPEPREFIX = >
-.PHONY: doctor build build-host qnx-toolchain-check qnx-phase0-image qnx-phase0-boot qnx-supervisor-image test-qnx-supervisor qemu test check-recovery test-native fault-matrix ai-eval report demo
+.PHONY: doctor build build-host qnx-toolchain-check qnx-phase0-image qnx-phase0-boot qnx-supervisor-image test-qnx-supervisor qnx-deployment-images test-qnx-deployment qemu test check-recovery test-native fault-matrix ai-eval report demo
 
 PYTHON ?= python3
 HOST_BUILD ?= build/host
@@ -54,12 +54,25 @@ qnx-phase0-boot: qnx-phase0-image
 > bash scripts/test-qnx-phase0.sh "$(abspath $(QNX_BUILD))/phase0.ifs"
 
 qnx-supervisor-image: qnx-toolchain-check
-> qcc -Vgcc_ntox86_64 -D_QNX_SOURCE $(HOST_WARNINGS) $(HOST_INCLUDES) $(filter %.c,$(RECOVERY_CORE) $(MEMORY_CORE) $(SUPERVISOR_CORE)) $(SUPERVISOR_DIR)/qnx_supervisor.c -o "$(QNX_BUILD)/fw-qnx-supervisor"
-> qcc -Vgcc_ntox86_64 -D_QNX_SOURCE $(HOST_WARNINGS) -I$(SUPERVISOR_DIR) proof/qnx_supervisor_driver.c -o "$(QNX_BUILD)/fw-qnx-driver-fixture"
-> FIREWALL_QNX_ARTIFACTS="$(abspath $(QNX_BUILD))" mkifs qnx/buildfiles/supervisor.build "$(QNX_BUILD)/supervisor.ifs"
+> qcc -Vgcc_ntox86_64 -D_QNX_SOURCE $(HOST_WARNINGS) $(HOST_INCLUDES) $(filter %.c,$(RECOVERY_CORE) $(MEMORY_CORE) $(SUPERVISOR_CORE)) $(SUPERVISOR_DIR)/qnx_supervisor.c $(SUPERVISOR_DIR)/qnx_deployment.c -o "$(QNX_BUILD)/fw-qnx-supervisor"
+> qcc -Vgcc_ntox86_64 -static -D_QNX_SOURCE $(HOST_WARNINGS) -I$(SUPERVISOR_DIR) proof/qnx_supervisor_driver.c -o "$(QNX_BUILD)/fw-qnx-driver-fixture"
+> printf '%s\n' local > "$(QNX_BUILD)/supervisor-local"
+> FIREWALL_QNX_ARTIFACTS="$(abspath $(QNX_BUILD))" FIREWALL_QNX_CHECKS="$(abspath qnx/tests/supervisor.sh)" FIREWALL_QNX_MODE="$(abspath $(QNX_BUILD))/supervisor-local" mkifs qnx/buildfiles/supervisor.build "$(QNX_BUILD)/supervisor.ifs"
 
 test-qnx-supervisor: qnx-supervisor-image
 > bash scripts/test-qnx-supervisor.sh "$(abspath $(QNX_BUILD))/supervisor.ifs"
+
+qnx-deployment-images: qnx-supervisor-image
+> @set -e; for reason in revocation quiescence; do \
+>     printf '%s\n' "$$reason" > "$(QNX_BUILD)/supervisor-$$reason"; \
+>     FIREWALL_QNX_ARTIFACTS="$(abspath $(QNX_BUILD))" FIREWALL_QNX_CHECKS="$(abspath qnx/tests/supervisor.sh)" \
+>         FIREWALL_QNX_MODE="$(abspath $(QNX_BUILD))/supervisor-$$reason" \
+>         mkifs qnx/buildfiles/supervisor.build "$(QNX_BUILD)/deployment-$$reason.ifs"; \
+> done
+
+test-qnx-deployment: qnx-deployment-images
+> bash scripts/test-qnx-supervisor.sh "$(abspath $(QNX_BUILD))/deployment-revocation.ifs" revocation
+> bash scripts/test-qnx-supervisor.sh "$(abspath $(QNX_BUILD))/deployment-quiescence.ifs" quiescence
 
 $(HOST_BUILD)/test_recovery: $(RECOVERY_CORE) tests/test_recovery.c
 > mkdir -p "$(@D)"

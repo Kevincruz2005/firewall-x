@@ -1,4 +1,5 @@
 #include "qnx_protocol.h"
+#include "qnx_deployment.h"
 #include "supervisor.h"
 
 #include <errno.h>
@@ -29,6 +30,7 @@ struct qnx_supervisor {
     int scoid;
     int coid;
     bool finished;
+    bool deployment;
     enum simulated_verification simulation;
     char *driver_path;
     char *replacement_arg;
@@ -36,12 +38,31 @@ struct qnx_supervisor {
 
 extern char **environ;
 
-static _Noreturn void hold(struct qnx_supervisor *server, const char *operation)
+_Noreturn void fw_qnx_hold(struct qnx_supervisor *server, const char *operation)
 {
     perror(operation);
     server->policy.recovery.phase = FW_RECOVERY_FAILED_SAFE;
     for (;;)
         pause();
+}
+
+static int spawn_deployed_driver(pid_t *pid, char *path, char *const args[])
+{
+    posix_spawnattr_t attr;
+    int error = posix_spawnattr_init(&attr);
+    if (error != EOK)
+        return error;
+    error = posix_spawnattr_setcred(&attr, FW_DRIVER_ID, FW_DRIVER_ID);
+    if (error == EOK)
+        error = posix_spawnattr_setxflags(&attr, POSIX_SPAWN_SETCRED);
+    if (error != EOK)
+        fprintf(stderr, "QNX spawn attributes: %s\n", strerror(error));
+    if (error == EOK)
+        error = posix_spawn(pid, path, NULL, &attr, args, environ);
+    const int cleanup = posix_spawnattr_destroy(&attr);
+    if (cleanup != EOK)
+        fprintf(stderr, "posix_spawnattr_destroy: %s\n", strerror(cleanup));
+    return error;
 }
 
 static bool start_driver(struct qnx_supervisor *server, char *driver_arg)
@@ -53,7 +74,10 @@ static bool start_driver(struct qnx_supervisor *server, char *driver_arg)
     snprintf(channel, sizeof(channel), "%d", server->chid);
     snprintf(generation, sizeof(generation), "%" PRIu64, server->policy.recovery.generation);
     char *args[] = { server->driver_path, pid, channel, generation, driver_arg, NULL };
-    const int error = posix_spawn(&server->driver, server->driver_path, NULL, NULL, args, environ);
+    if (server->deployment)
+        args[2] = FW_QNX_SERVICE_PATH;
+    const int error = server->deployment ? spawn_deployed_driver(&server->driver, server->driver_path, args) :
+        posix_spawn(&server->driver, server->driver_path, NULL, NULL, args, environ);
     if (error != 0) {
         fprintf(stderr, "posix_spawn: %s\n", strerror(error));
         return false;
@@ -65,16 +89,27 @@ static bool start_driver(struct qnx_supervisor *server, char *driver_arg)
     return true;
 }
 
-static int driver_request(struct qnx_supervisor *server, const struct _msg_info *info,
-                          const struct fw_qnx_request *request, struct fw_qnx_reply *reply)
+bool fw_qnx_managed_sender(const struct qnx_supervisor *server, const struct _msg_info *info)
 {
-    if (info->nd != ND_LOCAL_NODE || server->driver <= 0 || info->pid != server->driver ||
-        info->scoid < 0 || info->coid < 0)
-        return EACCES;
+    return info->nd == ND_LOCAL_NODE && server->driver > 0 && info->pid == server->driver &&
+           info->scoid >= 0 && info->coid >= 0;
+}
 
-    if (info->srcmsglen != (ssize_t)sizeof(*request) ||
-        info->msglen != (ssize_t)sizeof(*request) || info->dstmsglen != (ssize_t)sizeof(*reply) ||
-        request->version != FW_QNX_PROTOCOL_VERSION)
+void fw_qnx_close_driver_connection(struct qnx_supervisor *server, const struct _msg_info *info)
+{
+    if (fw_qnx_managed_sender(server, info) && server->scoid == info->scoid &&
+        server->coid == info->coid) {
+        server->scoid = -1;
+        server->coid = -1;
+    }
+}
+
+int fw_qnx_driver_request(struct qnx_supervisor *server, const struct _msg_info *info,
+                         const struct fw_qnx_request *request, struct fw_qnx_reply *reply)
+{
+    if (!fw_qnx_managed_sender(server, info))
+        return EACCES;
+    if (request->version != FW_QNX_PROTOCOL_VERSION)
         return EPROTO;
 
     const uint64_t generation = server->policy.recovery.generation;
@@ -122,6 +157,8 @@ static int driver_request(struct qnx_supervisor *server, const struct _msg_info 
     case FW_QNX_FINISH:
         server->finished = true;
         return EOK;
+    case FW_QNX_HARDWARE_STATUS:
+        return server->deployment ? ENOTSUP : ENOSYS;
     default:
         return ENOSYS;
     }
@@ -164,7 +201,7 @@ static bool account_for_exit(struct qnx_supervisor *server, const char *notice)
     if (reaped == 0)
         return false;
     if (reaped == -1)
-        hold(server, "waitpid managed driver");
+        fw_qnx_hold(server, "waitpid managed driver");
 
     const uint64_t generation = server->policy.recovery.generation;
     const bool normal = server->finished && WIFEXITED(status) && WEXITSTATUS(status) == 0;
@@ -225,6 +262,11 @@ static bool account_for_exit(struct qnx_supervisor *server, const char *notice)
     return false;
 }
 
+bool fw_qnx_driver_exited(struct qnx_supervisor *server, pid_t pid, const char *notice)
+{
+    return (pid == 0 || pid == server->driver) && account_for_exit(server, notice);
+}
+
 static void serve(struct qnx_supervisor *server)
 {
     for (;;) {
@@ -235,13 +277,13 @@ static void serve(struct qnx_supervisor *server)
         struct _msg_info info;
         const uint64_t timeout_ns = UINT64_C(500000000);
         if (TimerTimeout(CLOCK_MONOTONIC, _NTO_TIMEOUT_RECEIVE, NULL, &timeout_ns, NULL) == -1)
-            hold(server, "TimerTimeout receive");
+            fw_qnx_hold(server, "TimerTimeout receive");
         const rcvid_t rcvid = MsgReceive(server->chid, &message, sizeof(message), &info);
         if (rcvid == -1) {
             if (errno == EINTR)
                 continue;
             if (errno != ETIMEDOUT)
-                hold(server, "MsgReceive");
+                fw_qnx_hold(server, "MsgReceive");
             if (account_for_exit(server, "timeout"))
                 return;
             continue;
@@ -253,7 +295,7 @@ static void serve(struct qnx_supervisor *server)
                     server->coid = -1;
                 }
                 if (ConnectDetach(message.pulse.scoid) == -1)
-                    hold(server, "ConnectDetach server connection");
+                    fw_qnx_hold(server, "ConnectDetach server connection");
             } else if (message.pulse.code == DRIVER_DEATH &&
                        message.pulse.value.sival_int == server->driver &&
                        account_for_exit(server, "pulse")) {
@@ -263,21 +305,39 @@ static void serve(struct qnx_supervisor *server)
         }
 
         struct fw_qnx_reply reply = { 0 };
-        const int error = driver_request(server, &info, &message.request, &reply);
+        int error = EACCES;
+        if (fw_qnx_managed_sender(server, &info)) {
+            if (info.srcmsglen != (ssize_t)sizeof(message.request) ||
+                info.msglen != (ssize_t)sizeof(message.request) ||
+                info.dstmsglen != (ssize_t)sizeof(reply))
+                error = EPROTO;
+            else
+                error = fw_qnx_driver_request(server, &info, &message.request, &reply);
+        }
         const int sent = error == EOK ? MsgReply(rcvid, EOK, &reply, sizeof(reply)) : MsgError(rcvid, error);
         if (sent == -1 && errno != ESRCH)
-            hold(server, "reply to driver");
+            fw_qnx_hold(server, "reply to driver");
     }
 }
 
 int main(int argc, char **argv)
 {
+    const char *program = argv[0];
+    const bool deployment = argc > 1 && strcmp(argv[1], "--service") == 0;
+    if (deployment) {
+        --argc;
+        ++argv;
+    }
     if (argc == 2 && strcmp(argv[1], "--hardware") == 0) {
         fputs("FW backend=hardware status=unavailable\n", stderr);
         return 2;
     }
     if ((argc != 5 && argc != 6) || strcmp(argv[1], "--simulate") != 0 || argv[3][0] != '/') {
-        fprintf(stderr, "Usage: %s --simulate MODE /driver ARG [REPLACEMENT_ARG]\n", argv[0]);
+        fprintf(stderr, "Usage: %s [--service] --simulate MODE /driver ARG [REPLACEMENT_ARG]\n", program);
+        return EXIT_FAILURE;
+    }
+    if (deployment && (getuid() != 0 || geteuid() != 0)) {
+        fputs("Deployment startup requires root to attach /dev/firewall and drop credentials\n", stderr);
         return EXIT_FAILURE;
     }
     enum simulated_verification simulation;
@@ -295,6 +355,7 @@ int main(int argc, char **argv)
         return EXIT_FAILURE;
 
     struct qnx_supervisor server = {
+        .deployment = deployment,
         .simulation = simulation,
         .driver_path = argv[3],
         .replacement_arg = argc == 6 ? argv[5] : NULL
@@ -303,19 +364,30 @@ int main(int argc, char **argv)
     if (!fw_supervisor_init(&server.policy, 1, &simulated_region, 1, 4096))
         return EXIT_FAILURE;
 
-    server.chid = ChannelCreate(_NTO_CHF_DISCONNECT | _NTO_CHF_FIXED_PRIORITY);
+    const unsigned flags = _NTO_CHF_DISCONNECT | _NTO_CHF_FIXED_PRIORITY |
+                           (deployment ? _NTO_CHF_UNBLOCK : 0u);
+    server.chid = ChannelCreate(flags);
     if (server.chid == -1) {
         perror("ChannelCreate");
         return EXIT_FAILURE;
     }
     int result = EXIT_FAILURE;
+    struct fw_qnx_deployment *service = NULL;
+    if (deployment) {
+        /* The deployment adapter owns the channel, even on initialization failure. */
+        service = fw_qnx_deployment_open(&server, server.chid);
+        if (service == NULL)
+            return EXIT_FAILURE;
+    }
     const int coid = ConnectAttach(ND_LOCAL_NODE, 0, server.chid, _NTO_SIDE_CHANNEL, _NTO_COF_CLOEXEC);
     if (coid == -1) {
         perror("ConnectAttach death notification");
         goto destroy;
     }
     struct sigevent event;
-    SIGEV_PULSE_INIT(&event, coid, SIGEV_PULSE_PRIO_INHERIT, DRIVER_DEATH, 0);
+    /* pulse_attach allocates within the QNX user pulse code range. */
+    const short death_pulse = (short)(deployment ? fw_qnx_deployment_pulse(service) : DRIVER_DEATH);
+    SIGEV_PULSE_INIT(&event, coid, SIGEV_PULSE_PRIO_INHERIT, death_pulse, 0);
     SIGEV_MAKE_UPDATEABLE(&event);
     if (MsgRegisterEvent(&event, SYSMGR_COID) == -1) {
         perror("MsgRegisterEvent");
@@ -326,8 +398,11 @@ int main(int argc, char **argv)
         perror("procmgr_event_notify_add");
     } else {
         printf("FW backend=simulated verification=%s\n", argv[2]);
-        if (start_driver(&server, argv[4])) {
-            serve(&server);
+        if ((!deployment || fw_qnx_deployment_constrain()) && start_driver(&server, argv[4])) {
+            if (deployment)
+                fw_qnx_deployment_serve(service);
+            else
+                serve(&server);
             result = EXIT_SUCCESS;
         }
         if (procmgr_event_notify_delete(handle) == -1) {
@@ -345,7 +420,10 @@ detach:
         result = EXIT_FAILURE;
     }
 destroy:
-    if (ChannelDestroy(server.chid) == -1) {
+    if (deployment) {
+        if (!fw_qnx_deployment_close(service))
+            result = EXIT_FAILURE;
+    } else if (ChannelDestroy(server.chid) == -1) {
         perror("ChannelDestroy");
         result = EXIT_FAILURE;
     }

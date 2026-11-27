@@ -1,0 +1,27 @@
+#ifndef FIREWALL_QNX_DEPLOYMENT_H
+#define FIREWALL_QNX_DEPLOYMENT_H
+
+#include "qnx_protocol.h"
+
+#include <stdbool.h>
+#include <sys/neutrino.h>
+
+enum { FW_SERVICE_ID = 48000, FW_DRIVER_ID = 48001 };
+
+struct qnx_supervisor;
+struct fw_qnx_deployment;
+
+bool fw_qnx_managed_sender(const struct qnx_supervisor *server, const struct _msg_info *info);
+int fw_qnx_driver_request(struct qnx_supervisor *server, const struct _msg_info *info,
+                         const struct fw_qnx_request *request, struct fw_qnx_reply *reply);
+void fw_qnx_close_driver_connection(struct qnx_supervisor *server, const struct _msg_info *info);
+bool fw_qnx_driver_exited(struct qnx_supervisor *server, pid_t pid, const char *notice);
+_Noreturn void fw_qnx_hold(struct qnx_supervisor *server, const char *operation);
+
+struct fw_qnx_deployment *fw_qnx_deployment_open(struct qnx_supervisor *server, int chid);
+int fw_qnx_deployment_pulse(const struct fw_qnx_deployment *service);
+bool fw_qnx_deployment_constrain(void);
+void fw_qnx_deployment_serve(struct fw_qnx_deployment *service);
+bool fw_qnx_deployment_close(struct fw_qnx_deployment *service);
+
+#endif

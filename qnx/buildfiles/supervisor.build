@@ -4,7 +4,7 @@
     startup-x86 -D8250..115200 -v
     PATH=/proc/boot
     LD_LIBRARY_PATH=/proc/boot
-    procnto-smp-instr
+    procnto-smp-instr -qt
 }
 
 [+script] supervisor-start = {
@@ -14,32 +14,8 @@
     [+session] ksh /proc/boot/supervisor-checks &
 }
 
-supervisor-checks = {
-    toybox uname -s -r
-    echo "FW_TEST case=hardware"
-    fw-qnx-supervisor --hardware
-    echo "FW_TEST hardware_exit=$?"
-    echo "FW_TEST case=replacement"
-    fw-qnx-supervisor --simulate verified /proc/boot/fw-qnx-driver-fixture crash normal
-    echo "FW_TEST supervisor_exit=$?"
-    for reason in revocation quiescence; do
-        echo "FW_TEST case=$reason"
-        log=/dev/shmem/fw-$reason.log
-        fw-qnx-supervisor --simulate "$reason-unverified" /proc/boot/fw-qnx-driver-fixture crash normal > "$log" 2>&1 &
-        supervisor=$!
-        for attempt in 1 2 3 4 5; do
-            if toybox grep -q '^FW retained generation=1 token=1$' "$log"; then
-                break
-            fi
-            toybox sleep 1
-        done
-        toybox cat "$log"
-        kill -0 "$supervisor"
-        echo "FW_TEST hold_alive=$?"
-    done
-    echo "FW_TEST case=end"
-    shutdown
-}
+supervisor-checks=${FIREWALL_QNX_CHECKS}
+supervisor-mode=${FIREWALL_QNX_MODE}
 
 /usr/lib/ldqnx-64.so.2=usr/lib/ldqnx-64.so.2
 libc.so.6=lib/libc.so.6
@@ -50,6 +26,8 @@ libm.so.3=lib/libm.so.3
 libz.so.2=usr/lib/libz.so.2
 devc-ser8250=sbin/devc-ser8250
 ksh=bin/ksh
+on=bin/on
+pidin=bin/pidin
 shutdown=sbin/shutdown
 toybox=usr/bin/toybox
 fw-qnx-supervisor=${FIREWALL_QNX_ARTIFACTS}/fw-qnx-supervisor
