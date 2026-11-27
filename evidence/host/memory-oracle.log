@@ -1,0 +1,27 @@
++ python3 --version
+Python 3.12.3
++ python3 -m unittest discover -s tests -p test_memory_oracle.py -v
+test_detects_payload_and_canary_changes_across_chunks (test_memory_oracle.MemoryOracleTest.test_detects_payload_and_canary_changes_across_chunks) ... ok
+test_distinct_files_and_size_cap (test_memory_oracle.MemoryOracleTest.test_distinct_files_and_size_cap) ... ok
+test_equal_snapshots (test_memory_oracle.MemoryOracleTest.test_equal_snapshots) ... ok
+test_invalid_size_and_ranges_exit_distinctly (test_memory_oracle.MemoryOracleTest.test_invalid_size_and_ranges_exit_distinctly) ... ok
+test_mismatch_offsets_are_bounded_but_counts_are_exact (test_memory_oracle.MemoryOracleTest.test_mismatch_offsets_are_bounded_but_counts_are_exact) ... ok
+
+----------------------------------------------------------------------
+Ran 5 tests in 0.185s
+
+OK
++ make test
+"build/host/test_recovery"
+recovery policy tests passed
+python3 -m unittest discover -s tests -v
+test_detects_payload_and_canary_changes_across_chunks (test_memory_oracle.MemoryOracleTest.test_detects_payload_and_canary_changes_across_chunks) ... ok
+test_distinct_files_and_size_cap (test_memory_oracle.MemoryOracleTest.test_distinct_files_and_size_cap) ... ok
+test_equal_snapshots (test_memory_oracle.MemoryOracleTest.test_equal_snapshots) ... ok
+test_invalid_size_and_ranges_exit_distinctly (test_memory_oracle.MemoryOracleTest.test_invalid_size_and_ranges_exit_distinctly) ... ok
+test_mismatch_offsets_are_bounded_but_counts_are_exact (test_memory_oracle.MemoryOracleTest.test_mismatch_offsets_are_bounded_but_counts_are_exact) ... ok
+
+----------------------------------------------------------------------
+Ran 5 tests in 0.189s
+
+OK

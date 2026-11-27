@@ -27,6 +27,7 @@ $(HOST_BUILD)/test_recovery: $(RECOVERY_DIR)/recovery.c $(RECOVERY_DIR)/recovery
 
 test: build-host
 > "$(HOST_BUILD)/test_recovery"
+> $(PYTHON) -m unittest discover -s tests -v
 
 build test-native fault-matrix ai-eval report demo qemu:
 > @echo "NOT IMPLEMENTED: make $@" ; exit 1
