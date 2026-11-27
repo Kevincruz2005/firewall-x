@@ -44,6 +44,7 @@ BASELINES = (
 HOST_LABEL = "[HOST-SIM]"
 NATIVE_LABEL = "[UNSUPPORTED]"
 NATIVE_REASON = "Native executor blocked. No native evidence available."
+HOST_SCOPE = "Portable recovery and ownership policy only. Transfer checkpoints are modeled states."
 MAX_HOST_EVIDENCE_BYTES = 64 * 1024
 
 
@@ -95,6 +96,7 @@ def build_report(host_evidence=None):
         "schema_version": 1,
         "release_status": "blocked",
         "native_reason": NATIVE_REASON,
+        "host_scope": HOST_SCOPE,
         "host_suite": metadata,
         "scenarios": [
             {
@@ -123,18 +125,18 @@ def write_report(report, output_dir):
         writer = csv.writer(stream, lineterminator="\n")
         writer.writerow([
             "type", "id", "name", "required_outcome", "native_status", "native_label",
-            "host_label", "host_passed", "host_failed", "baseline_availability", "release_status",
+            "host_label", "host_passed", "host_failed", "host_scope", "baseline_availability", "release_status",
         ])
         for row in report["scenarios"]:
             host = row["host"] or {}
             writer.writerow([
                 "scenario", row["id"], row["scenario"], row["required_outcome"],
                 row["native_status"], row["native_label"], host.get("label"), host.get("passed"), host.get("failed"),
-                "", report["release_status"],
+                report["host_scope"] if host else "", "", report["release_status"],
             ])
         for row in report["baselines"]:
             writer.writerow([
-                "baseline", row["id"], row["name"], "", "", row["label"], "", "", "",
+                "baseline", row["id"], row["name"], "", "", row["label"], "", "", "", "",
                 row["availability"], report["release_status"],
             ])
 

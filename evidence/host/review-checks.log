@@ -1,0 +1,57 @@
++ make -B test
+mkdir -p "build/host"
+cc   -std=c11 -Wall -Wextra -Werror -pedantic -Wconversion -Wsign-conversion -Iruntime/recovery -Iruntime/memory -Iruntime/supervisor runtime/recovery/recovery.c tests/test_recovery.c  -o "build/host/test_recovery"
+mkdir -p "build/host"
+cc   -std=c11 -Wall -Wextra -Werror -pedantic -Wconversion -Wsign-conversion -Iruntime/recovery -Iruntime/memory -Iruntime/supervisor runtime/recovery/recovery.c runtime/memory/dma_pool.c tests/test_dma_pool.c  -o "build/host/test_dma_pool"
+mkdir -p "build/host"
+cc   -std=c11 -Wall -Wextra -Werror -pedantic -Wconversion -Wsign-conversion -Iruntime/recovery -Iruntime/memory -Iruntime/supervisor runtime/recovery/recovery.c runtime/memory/dma_pool.c runtime/supervisor/supervisor.c proof/host_trials.c  -o "build/host/host_trials"
+"build/host/test_recovery"
+recovery policy tests passed
+"build/host/test_dma_pool"
+DMA pool tests passed
+"build/host/host_trials" "123" "110" > "build/host/test-host-trials.json"
+python3 -m unittest discover -s tests -v
+test_host_counts_and_release_gate_remain_separate (test_fault_matrix.FaultMatrixTests.test_host_counts_and_release_gate_remain_separate) ... ok
+test_inventory_matches_spec_and_baselines_remain_pending (test_fault_matrix.FaultMatrixTests.test_inventory_matches_spec_and_baselines_remain_pending) ... ok
+test_rejects_untrusted_host_evidence (test_fault_matrix.FaultMatrixTests.test_rejects_untrusted_host_evidence) ... ok
+test_detects_payload_and_canary_changes_across_chunks (test_memory_oracle.MemoryOracleTest.test_detects_payload_and_canary_changes_across_chunks) ... ok
+test_distinct_files_and_size_cap (test_memory_oracle.MemoryOracleTest.test_distinct_files_and_size_cap) ... ok
+test_equal_snapshots (test_memory_oracle.MemoryOracleTest.test_equal_snapshots) ... ok
+test_invalid_size_and_ranges_exit_distinctly (test_memory_oracle.MemoryOracleTest.test_invalid_size_and_ranges_exit_distinctly) ... ok
+test_mismatch_offsets_are_bounded_but_counts_are_exact (test_memory_oracle.MemoryOracleTest.test_mismatch_offsets_are_bounded_but_counts_are_exact) ... ok
+
+----------------------------------------------------------------------
+Ran 8 tests in 0.223s
+
+OK
++ make -B HOST_BUILD=build/host-sanitized 'CFLAGS=-g -fsanitize=address,undefined -fno-sanitize-recover=all -fno-pie' LDFLAGS=-no-pie test
+mkdir -p "build/host-sanitized"
+cc  -g -fsanitize=address,undefined -fno-sanitize-recover=all -fno-pie -std=c11 -Wall -Wextra -Werror -pedantic -Wconversion -Wsign-conversion -Iruntime/recovery -Iruntime/memory -Iruntime/supervisor runtime/recovery/recovery.c tests/test_recovery.c -no-pie -o "build/host-sanitized/test_recovery"
+mkdir -p "build/host-sanitized"
+cc  -g -fsanitize=address,undefined -fno-sanitize-recover=all -fno-pie -std=c11 -Wall -Wextra -Werror -pedantic -Wconversion -Wsign-conversion -Iruntime/recovery -Iruntime/memory -Iruntime/supervisor runtime/recovery/recovery.c runtime/memory/dma_pool.c tests/test_dma_pool.c -no-pie -o "build/host-sanitized/test_dma_pool"
+mkdir -p "build/host-sanitized"
+cc  -g -fsanitize=address,undefined -fno-sanitize-recover=all -fno-pie -std=c11 -Wall -Wextra -Werror -pedantic -Wconversion -Wsign-conversion -Iruntime/recovery -Iruntime/memory -Iruntime/supervisor runtime/recovery/recovery.c runtime/memory/dma_pool.c runtime/supervisor/supervisor.c proof/host_trials.c -no-pie -o "build/host-sanitized/host_trials"
+"build/host-sanitized/test_recovery"
+recovery policy tests passed
+"build/host-sanitized/test_dma_pool"
+DMA pool tests passed
+"build/host-sanitized/host_trials" "123" "110" > "build/host-sanitized/test-host-trials.json"
+python3 -m unittest discover -s tests -v
+test_host_counts_and_release_gate_remain_separate (test_fault_matrix.FaultMatrixTests.test_host_counts_and_release_gate_remain_separate) ... ok
+test_inventory_matches_spec_and_baselines_remain_pending (test_fault_matrix.FaultMatrixTests.test_inventory_matches_spec_and_baselines_remain_pending) ... ok
+test_rejects_untrusted_host_evidence (test_fault_matrix.FaultMatrixTests.test_rejects_untrusted_host_evidence) ... ok
+test_detects_payload_and_canary_changes_across_chunks (test_memory_oracle.MemoryOracleTest.test_detects_payload_and_canary_changes_across_chunks) ... ok
+test_distinct_files_and_size_cap (test_memory_oracle.MemoryOracleTest.test_distinct_files_and_size_cap) ... ok
+test_equal_snapshots (test_memory_oracle.MemoryOracleTest.test_equal_snapshots) ... ok
+test_invalid_size_and_ranges_exit_distinctly (test_memory_oracle.MemoryOracleTest.test_invalid_size_and_ranges_exit_distinctly) ... ok
+test_mismatch_offsets_are_bounded_but_counts_are_exact (test_memory_oracle.MemoryOracleTest.test_mismatch_offsets_are_bounded_but_counts_are_exact) ... ok
+
+----------------------------------------------------------------------
+Ran 8 tests in 0.216s
+
+OK
++ make report
+mkdir -p "build/evidence"
++ cmp build/host/test-host-trials.json build/evidence/host_trials.json
++ cmp build/host/test-host-trials.json build/host-sanitized/test-host-trials.json
++ cmp evidence/host/host_trials.json build/evidence/host_trials.json

@@ -59,10 +59,16 @@ static bool restart(struct trial *trial)
 
 static bool crash_before_submission(struct trial *trial)
 {
+    struct fw_dma_lease reserved;
+    struct fw_dma_lease replacement;
+    CHECK(acquire(trial, &reserved));
     CHECK(quarantine(trial));
+    CHECK(trial->supervisor.pool.slots[0].lease.token == reserved.token);
+    CHECK(!fw_supervisor_complete(&trial->supervisor, reserved));
     CHECK(restart(trial));
-    struct fw_dma_lease lease;
-    CHECK(acquire(trial, &lease));
+    CHECK(acquire(trial, &replacement));
+    CHECK(replacement.generation != reserved.generation);
+    CHECK(replacement.token > reserved.token);
     return true;
 }
 
@@ -99,13 +105,16 @@ static bool stale_completion(struct trial *trial)
     struct fw_dma_lease old_lease;
     struct fw_dma_lease new_lease;
     CHECK(acquire(trial, &old_lease));
+    CHECK(fw_supervisor_submit(&trial->supervisor, old_lease));
     CHECK(quarantine(trial));
     CHECK(restart(trial));
     CHECK(acquire(trial, &new_lease));
-    CHECK(!fw_supervisor_complete(&trial->supervisor, old_lease));
     CHECK(!fw_supervisor_complete(&trial->supervisor, new_lease));
     CHECK(fw_supervisor_submit(&trial->supervisor, new_lease));
     CHECK(!fw_supervisor_submit(&trial->supervisor, new_lease));
+    CHECK(!fw_supervisor_complete(&trial->supervisor, old_lease));
+    struct fw_dma_lease wrong_generation = { old_lease.generation, new_lease.token };
+    CHECK(!fw_supervisor_complete(&trial->supervisor, wrong_generation));
     CHECK(fw_supervisor_complete(&trial->supervisor, new_lease));
     CHECK(!fw_supervisor_complete(&trial->supervisor, new_lease));
     CHECK(fw_supervisor_retire(&trial->supervisor, new_lease,
