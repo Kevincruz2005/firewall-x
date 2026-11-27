@@ -1,0 +1,54 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+fail() {
+    printf 'run-qnx: %s\n' "$1" >&2
+    exit 2
+}
+
+resolve_image() {
+    local path=$1
+    local absolute
+    [[ -f "$path" && -r "$path" && -s "$path" ]] || fail "expected a readable, nonempty regular image: $path"
+    IFS= read -r -d '' absolute < <(realpath -ez -- "$path") || fail "cannot resolve image: $path"
+    [[ "$absolute" != *$'\n'* ]] || fail 'image paths must be on one line'
+    printf '%s' "$absolute"
+}
+
+[[ -n ${QNX_IFS:-} ]] || fail 'set QNX_IFS to a licensed x86-64 QNX 8 IFS image'
+ifs=$(resolve_image "$QNX_IFS")
+accel=${QNX_ACCEL:-tcg}
+case "$accel" in
+    tcg) ;;
+    kvm)
+        [[ -c /dev/kvm && -r /dev/kvm && -w /dev/kvm ]] || fail 'KVM requires readable and writable /dev/kvm'
+        ;;
+    *) fail 'QNX_ACCEL must be tcg or kvm' ;;
+esac
+
+seconds=${QNX_TIMEOUT_SECONDS:-90}
+if [[ ! "$seconds" =~ ^[1-9][0-9]{0,2}$ ]] || (( seconds > 300 )); then
+    fail 'QNX_TIMEOUT_SECONDS must be an integer from 1 through 300'
+fi
+
+command -v qemu-system-x86_64 >/dev/null || fail 'qemu-system-x86_64 is required'
+command -v timeout >/dev/null || fail 'GNU timeout is required'
+
+args=(
+    -no-user-config -nodefaults
+    -machine pc-q35-8.2 -accel "$accel"
+    -smp 1 -m 1024
+    -device intel-iommu -device edu
+    -display none -serial stdio -monitor none
+    -nic none -no-reboot
+    -snapshot -kernel "$ifs"
+)
+if [[ -n ${QNX_DISK:-} ]]; then
+    disk=$(resolve_image "$QNX_DISK")
+    [[ "$disk" == *.vmdk ]] || fail 'QNX_DISK must be a trusted local VMDK image'
+    # QEMU's comma-delimited drive parser represents a literal comma as two commas.
+    disk=${disk//,/,,}
+    args+=(-drive "file=$disk,format=vmdk,if=ide")
+fi
+
+exec timeout --kill-after=5s "${seconds}s" qemu-system-x86_64 "${args[@]}"

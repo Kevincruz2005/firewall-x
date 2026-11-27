@@ -3,12 +3,17 @@
 
 PYTHON ?= python3
 HOST_BUILD ?= build/host
+REPORT_DIR ?= build/evidence
+HOST_SEED ?= 123
+HOST_ROUNDS ?= 110
 HOST_WARNINGS := -std=c11 -Wall -Wextra -Werror -pedantic -Wconversion -Wsign-conversion
 RECOVERY_DIR := runtime/recovery
 MEMORY_DIR := runtime/memory
+SUPERVISOR_DIR := runtime/supervisor
 RECOVERY_CORE := $(RECOVERY_DIR)/recovery.c $(RECOVERY_DIR)/recovery.h
 MEMORY_CORE := $(MEMORY_DIR)/dma_pool.c $(MEMORY_DIR)/dma_pool.h
-HOST_INCLUDES := -I$(RECOVERY_DIR) -I$(MEMORY_DIR)
+SUPERVISOR_CORE := $(SUPERVISOR_DIR)/supervisor.c $(SUPERVISOR_DIR)/supervisor.h
+HOST_INCLUDES := -I$(RECOVERY_DIR) -I$(MEMORY_DIR) -I$(SUPERVISOR_DIR)
 
 .DELETE_ON_ERROR:
 
@@ -23,7 +28,7 @@ doctor:
 > @echo "CPU virt flags: $$(grep -Eoc 'vmx|svm' /proc/cpuinfo)"
 > @free -g | awk 'NR==2{print "RAM GB total: "$$2}'
 
-build-host: $(HOST_BUILD)/test_recovery $(HOST_BUILD)/test_dma_pool
+build-host: $(HOST_BUILD)/test_recovery $(HOST_BUILD)/test_dma_pool $(HOST_BUILD)/host_trials
 
 $(HOST_BUILD)/test_recovery: $(RECOVERY_CORE) tests/test_recovery.c
 > mkdir -p "$(@D)"
@@ -33,10 +38,32 @@ $(HOST_BUILD)/test_dma_pool: $(RECOVERY_CORE) $(MEMORY_CORE) tests/test_dma_pool
 > mkdir -p "$(@D)"
 > $(CC) $(CPPFLAGS) $(CFLAGS) $(HOST_WARNINGS) $(HOST_INCLUDES) $(filter %.c,$^) $(LDFLAGS) -o "$@"
 
+$(HOST_BUILD)/host_trials: $(RECOVERY_CORE) $(MEMORY_CORE) $(SUPERVISOR_CORE) proof/host_trials.c
+> mkdir -p "$(@D)"
+> $(CC) $(CPPFLAGS) $(CFLAGS) $(HOST_WARNINGS) $(HOST_INCLUDES) $(filter %.c,$^) $(LDFLAGS) -o "$@"
+
 test: build-host
 > "$(HOST_BUILD)/test_recovery"
 > "$(HOST_BUILD)/test_dma_pool"
+> "$(HOST_BUILD)/host_trials" "$(HOST_SEED)" "$(HOST_ROUNDS)" > "$(HOST_BUILD)/test-host-trials.json"
 > $(PYTHON) -m unittest discover -s tests -v
 
-build test-native fault-matrix ai-eval report demo qemu:
-> @echo "NOT IMPLEMENTED: make $@" ; exit 1
+report: $(HOST_BUILD)/host_trials
+> mkdir -p "$(REPORT_DIR)"
+> @trial_status=0; \
+> "$(HOST_BUILD)/host_trials" "$(HOST_SEED)" "$(HOST_ROUNDS)" > "$(REPORT_DIR)/host_trials.json" || trial_status=$$?; \
+> $(PYTHON) proof/fault_matrix.py --host-evidence "$(REPORT_DIR)/host_trials.json" --output-dir "$(REPORT_DIR)" && exit "$$trial_status"
+
+fault-matrix: report
+> $(PYTHON) proof/fault_matrix.py --host-evidence "$(REPORT_DIR)/host_trials.json" --output-dir "$(REPORT_DIR)" --require-native
+
+test-native: fault-matrix
+
+qemu:
+> bash scripts/run-qnx.sh
+
+build demo:
+> @printf '%s\n' 'Native FIREWALL X runtime is unfinished. See PHASE_0_RESULT.md and NEEDS_HUMAN.md.' >&2; exit 1
+
+ai-eval:
+> @printf '%s\n' 'Blind AI evaluation is pending a verified native DMA path. See TASKS.md.' >&2; exit 1

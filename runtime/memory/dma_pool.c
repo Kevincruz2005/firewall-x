@@ -72,6 +72,8 @@ bool fw_dma_pool_acquire(struct fw_dma_pool *pool,
     free_slot->lease = (struct fw_dma_lease) {
         recovery->generation, ++pool->last_token
     };
+    free_slot->submitted = false;
+    free_slot->completed = false;
     *lease = free_slot->lease;
     *region = free_slot->region;
     return true;
@@ -97,6 +99,28 @@ bool fw_dma_pool_owns(const struct fw_dma_pool *pool,
                       const struct fw_recovery *recovery, struct fw_dma_lease lease)
 {
     return owned_slot(pool, recovery, lease) < pool->count;
+}
+
+bool fw_dma_pool_complete(struct fw_dma_pool *pool,
+                          const struct fw_recovery *recovery, struct fw_dma_lease lease)
+{
+    size_t index = owned_slot(pool, recovery, lease);
+    if (index == pool->count || !pool->slots[index].submitted || pool->slots[index].completed)
+        return false;
+
+    pool->slots[index].completed = true;
+    return true;
+}
+
+bool fw_dma_pool_submit(struct fw_dma_pool *pool,
+                        const struct fw_recovery *recovery, struct fw_dma_lease lease)
+{
+    size_t index = owned_slot(pool, recovery, lease);
+    if (index == pool->count || pool->slots[index].submitted)
+        return false;
+
+    pool->slots[index].submitted = true;
+    return true;
 }
 
 bool fw_dma_pool_retire(struct fw_dma_pool *pool,

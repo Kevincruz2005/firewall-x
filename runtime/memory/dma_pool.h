@@ -30,6 +30,8 @@ struct fw_dma_lease {
 struct fw_dma_slot {
     struct fw_dma_region region;
     struct fw_dma_lease lease;
+    bool submitted;
+    bool completed;
 };
 
 struct fw_dma_pool {
@@ -56,6 +58,14 @@ bool fw_dma_pool_acquire(struct fw_dma_pool *pool,
 /* Check ownership before accepting a driver completion for a lease. */
 bool fw_dma_pool_owns(const struct fw_dma_pool *pool,
                       const struct fw_recovery *recovery, struct fw_dma_lease lease);
+
+/* Record one authorized submission for the current lease. */
+bool fw_dma_pool_submit(struct fw_dma_pool *pool,
+                        const struct fw_recovery *recovery, struct fw_dma_lease lease);
+
+/* Accept one completion for a submitted lease. Ownership is preserved. */
+bool fw_dma_pool_complete(struct fw_dma_pool *pool,
+                          const struct fw_recovery *recovery, struct fw_dma_lease lease);
 
 /* The supervisor must provide both observations for this particular lease. */
 bool fw_dma_pool_retire(struct fw_dma_pool *pool,
