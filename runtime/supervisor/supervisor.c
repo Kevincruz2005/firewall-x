@@ -36,6 +36,40 @@ bool fw_supervisor_retire(struct fw_supervisor *state, struct fw_dma_lease lease
                               revocation, quiescence);
 }
 
+bool fw_supervisor_recovery_inventory(const struct fw_supervisor *state,
+                                       uint64_t generation,
+                                       struct fw_recovery_inventory *inventory)
+{
+    if (inventory == NULL || generation == 0 || generation != state->recovery.generation ||
+        state->pool.count == 0 || state->pool.count > FW_DMA_POOL_CAPACITY)
+        return false;
+
+    switch (state->recovery.phase) {
+    case FW_RECOVERY_CRASH_DETECTED:
+    case FW_RECOVERY_QUARANTINED:
+    case FW_RECOVERY_ACCESS_REVOKED:
+    case FW_RECOVERY_QUIESCENCE_VERIFIED:
+    case FW_RECOVERY_RECLAIMABLE:
+    case FW_RECOVERY_FAILED_SAFE:
+        break;
+    default:
+        return false;
+    }
+
+    struct fw_recovery_inventory snapshot = { .generation = generation };
+    for (size_t index = 0; index < state->pool.count; ++index) {
+        const struct fw_dma_slot *slot = &state->pool.slots[index];
+        if (slot->lease.token == 0)
+            continue;
+        if (slot->lease.generation != generation)
+            return false;
+        snapshot.leases[snapshot.count++] = *slot;
+    }
+
+    *inventory = snapshot;
+    return true;
+}
+
 enum fw_recovery_result fw_supervisor_recovery_event(
     struct fw_supervisor *state, enum fw_recovery_event event,
     uint64_t generation, enum fw_recovery_observation observation)

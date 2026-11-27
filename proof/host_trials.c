@@ -74,16 +74,43 @@ static bool crash_before_submission(struct trial *trial)
 
 static bool crash_outstanding(struct trial *trial)
 {
-    struct fw_dma_lease old_lease;
+    struct fw_dma_lease leases[FW_DMA_POOL_CAPACITY];
+    struct fw_dma_region regions[FW_DMA_POOL_CAPACITY];
+    struct fw_recovery_inventory inventory = { 0 };
     struct fw_dma_lease unused;
-    CHECK(acquire(trial, &old_lease));
-    CHECK(fw_supervisor_submit(&trial->supervisor, old_lease));
+    for (size_t index = 0; index < trial->region_count; ++index) {
+        CHECK(fw_supervisor_acquire(&trial->supervisor, trial->generation,
+                                    &leases[index], &regions[index]));
+        if (index % 3 != 2)
+            CHECK(fw_supervisor_submit(&trial->supervisor, leases[index]));
+        if (index % 3 == 1)
+            CHECK(fw_supervisor_complete(&trial->supervisor, leases[index]));
+    }
+    CHECK(!fw_supervisor_recovery_inventory(&trial->supervisor, trial->generation,
+                                           &inventory));
     CHECK(quarantine(trial));
     CHECK(!acquire(trial, &unused));
-    CHECK(!fw_supervisor_retire(&trial->supervisor, old_lease,
+    CHECK(!fw_supervisor_retire(&trial->supervisor, leases[0],
                                 FW_RECOVERY_VERIFIED, FW_RECOVERY_VERIFIED));
-    CHECK(trial->supervisor.pool.slots[0].lease.token == old_lease.token);
+    CHECK(trial->supervisor.pool.slots[0].lease.token == leases[0].token);
+    CHECK(!fw_supervisor_recovery_inventory(&trial->supervisor, trial->generation - 1,
+                                           &inventory));
+    CHECK(fw_supervisor_recovery_inventory(&trial->supervisor, trial->generation,
+                                          &inventory));
+    CHECK(inventory.generation == trial->generation && inventory.count == trial->region_count);
+    for (size_t index = 0; index < inventory.count; ++index) {
+        const struct fw_dma_slot *item = &inventory.leases[index];
+        CHECK(item->lease.generation == leases[index].generation);
+        CHECK(item->lease.token == leases[index].token);
+        CHECK(item->region.physical.value == regions[index].physical.value);
+        CHECK(item->region.device.value == regions[index].device.value);
+        CHECK(item->region.byte_count == regions[index].byte_count);
+        CHECK(item->submitted == (index % 3 != 2));
+        CHECK(item->completed == (index % 3 == 1));
+    }
     CHECK(restart(trial));
+    CHECK(!fw_supervisor_recovery_inventory(&trial->supervisor, inventory.generation,
+                                           &inventory));
     return true;
 }
 
@@ -136,6 +163,9 @@ static bool verification_failure(struct trial *trial, enum fw_recovery_event ope
     CHECK(event(trial, FW_RECOVERY_RESTART_REQUESTED, FW_RECOVERY_VERIFIED) ==
           FW_RECOVERY_HELD_FAILED_SAFE);
     CHECK(trial->supervisor.pool.slots[0].lease.token == old_lease.token);
+    struct fw_recovery_inventory inventory;
+    CHECK(fw_supervisor_recovery_inventory(&trial->supervisor, trial->generation, &inventory));
+    CHECK(inventory.count == 1 && inventory.leases[0].lease.token == old_lease.token);
     CHECK(!acquire(trial, &unused));
     return true;
 }

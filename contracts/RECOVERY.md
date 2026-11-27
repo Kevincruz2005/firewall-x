@@ -23,6 +23,8 @@ The portable API assumes the supervisor serializes calls and supplies authentica
 
 Valid submission and completion are separate events. The pool allows one completion per submitted lease in the active generation, identified by generation and a monotonic lease token. A valid completion preserves ownership. Active-generation retirement requires both verified access revocation and verified device quiescence for that lease. Duplicate crash notices and rejected events preserve the state. `[UNIT]` and `[HOST-SIM]` [Pool checks](../evidence/host/dma-pool.log) · [Supervisor trials](../evidence/host/host_trials.json)
 
+After driver death, the trusted adapter can copy the generation's held leases through `fw_supervisor_recovery_inventory`. The bounded inventory carries the physical and device-visible ranges and recorded submission and completion state for every held reservation. It remains readable in `FAILED_SAFE` for diagnosis. Before reporting revocation or reclamation verified, the adapter must account for the full inventory and any device state outside it. Lease metadata alone supplies no hardware observation. [Supervisor API](../runtime/supervisor/supervisor.h)
+
 ## Native checks still required
 
 QNX documents startup mappings separately from dynamic mappings and notes that its current hardware backends round mapping boundaries to pages. A successful dynamic mapping call alone cannot certify effective revocation. Record static and reserved mappings, attachment, mapping granularity and invalidation behavior on the installed guest before accepting a revocation observation. [QNX dynamic mapping API](https://www.qnx.com/developers/docs/8.0/com.qnx.doc.smmuman.user/topic/api/smmu_mapping_add.html)
