@@ -1,5 +1,6 @@
 #include "qnx_protocol.h"
 #include "qnx_deployment.h"
+#include "qnx_backing.h"
 #include "supervisor.h"
 
 #include <errno.h>
@@ -25,6 +26,7 @@ enum simulated_verification {
 
 struct qnx_supervisor {
     struct fw_supervisor policy;
+    struct fw_qnx_backing backing;
     int chid;
     pid_t driver;
     int scoid;
@@ -37,6 +39,25 @@ struct qnx_supervisor {
 };
 
 extern char **environ;
+
+static bool initialize_pool(struct qnx_supervisor *server)
+{
+    /* The device address is a fixture value. No address is exported to hardware. */
+    struct fw_dma_region region = { { 0x1000 }, { 0x2000 }, 4096 };
+    size_t page_size = 4096;
+    if (server->deployment) {
+        if (!fw_qnx_backing_allocate(&server->backing, 1)) {
+            perror("allocate QNX supervisor backing");
+            return false;
+        }
+        page_size = server->backing.page_size;
+        region.physical = server->backing.physical;
+        region.device.value = page_size;
+        region.byte_count = server->backing.bytes;
+        printf("FW_BACKING allocated bytes=%zu\n", server->backing.bytes);
+    }
+    return fw_supervisor_init(&server->policy, 1, &region, 1, page_size);
+}
 
 _Noreturn void fw_qnx_hold(struct qnx_supervisor *server, const char *operation)
 {
@@ -360,10 +381,6 @@ int main(int argc, char **argv)
         .driver_path = argv[3],
         .replacement_arg = argc == 6 ? argv[5] : NULL
     };
-    const struct fw_dma_region simulated_region = { { 0x1000 }, { 0x2000 }, 4096 };
-    if (!fw_supervisor_init(&server.policy, 1, &simulated_region, 1, 4096))
-        return EXIT_FAILURE;
-
     const unsigned flags = _NTO_CHF_DISCONNECT | _NTO_CHF_FIXED_PRIORITY |
                            (deployment ? _NTO_CHF_UNBLOCK : 0u);
     server.chid = ChannelCreate(flags);
@@ -398,7 +415,8 @@ int main(int argc, char **argv)
         perror("procmgr_event_notify_add");
     } else {
         printf("FW backend=simulated verification=%s\n", argv[2]);
-        if ((!deployment || fw_qnx_deployment_constrain()) && start_driver(&server, argv[4])) {
+        if ((!deployment || fw_qnx_deployment_constrain()) && initialize_pool(&server) &&
+            start_driver(&server, argv[4])) {
             if (deployment)
                 fw_qnx_deployment_serve(service);
             else
@@ -408,6 +426,15 @@ int main(int argc, char **argv)
         if (procmgr_event_notify_delete(handle) == -1) {
             perror("procmgr_event_notify_delete");
             result = EXIT_FAILURE;
+        }
+        /* Hardware mode refuses to start. The backing has never been exported to a device. */
+        if (server.backing.bytes != 0) {
+            if (!fw_qnx_backing_release(&server.backing)) {
+                perror("release QNX supervisor backing");
+                result = EXIT_FAILURE;
+            } else {
+                puts("FW_BACKING released");
+            }
         }
     }
     if (MsgUnregisterEvent(&event) == -1) {

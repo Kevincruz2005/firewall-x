@@ -18,7 +18,7 @@ echo "FW_TEST case=replacement"
 if [ "$transport" != local ]; then
     probe=/dev/shmem/firewall-outsider-done
     probe_log=/dev/shmem/firewall-outsider.log
-    FW_QNX_PROBE_DONE=$probe fw-qnx-supervisor "$@" --simulate verified /proc/boot/fw-qnx-driver-fixture crash normal &
+    FW_QNX_FIXTURE_CONTINUE=$probe fw-qnx-supervisor "$@" --simulate verified /proc/boot/fw-qnx-driver-fixture crash normal &
     supervisor=$!
     for attempt in 1 2 3 4 5; do
         on -u 48001:48001 /proc/boot/fw-qnx-driver-fixture --expect-denied > "$probe_log" 2>&1
@@ -43,8 +43,24 @@ fi
 for reason in $reasons; do
     echo "FW_TEST case=$reason"
     log=/dev/shmem/fw-$reason.log
-    fw-qnx-supervisor "$@" --simulate "$reason-unverified" /proc/boot/fw-qnx-driver-fixture crash normal > "$log" 2>&1 &
-    supervisor=$!
+    if [ "$transport" != local ]; then
+        gate=/dev/shmem/fw-$reason-go
+        before=/dev/shmem/fw-$reason-maps
+        FW_QNX_FIXTURE_CONTINUE=$gate fw-qnx-supervisor "$@" --simulate "$reason-unverified" /proc/boot/fw-qnx-driver-fixture crash normal > "$log" 2>&1 &
+        supervisor=$!
+        for attempt in 1 2 3 4 5; do
+            if toybox grep -q '^FW_BACKING allocated bytes=4096$' "$log"; then
+                break
+            fi
+            toybox sleep 1
+        done
+        pidin -p "$supervisor" mapinfo > "$before" 2>&1
+        before_status=$?
+        : > "$gate"
+    else
+        fw-qnx-supervisor "$@" --simulate "$reason-unverified" /proc/boot/fw-qnx-driver-fixture crash normal > "$log" 2>&1 &
+        supervisor=$!
+    fi
     for attempt in 1 2 3 4 5; do
         if toybox grep -q '^FW retained generation=1 token=1$' "$log"; then
             break
@@ -58,6 +74,11 @@ for reason in $reasons; do
         echo "FW_TEST policy_pid=$supervisor"
         pidin -p "$supervisor" abilities
         echo "FW_TEST policy_inspection=$?"
+        echo "FW_BACKING before pid=$supervisor status=$before_status"
+        toybox cat "$before"
+        echo "FW_BACKING after pid=$supervisor"
+        pidin -p "$supervisor" mapinfo
+        echo "FW_BACKING inspected=$?"
     fi
 done
 echo "FW_TEST case=end"

@@ -45,7 +45,7 @@ BASELINES = (
 )
 HOST_LABEL = "[HOST-SIM]"
 NATIVE_LABEL = "[UNSUPPORTED]"
-NATIVE_REASON = "Native executor blocked. No native evidence available."
+NATIVE_REASON = "Native DMA acceptance is unresolved. The fault matrix still requires hardware enforcement evidence."
 HOST_SCOPE = ("Portable recovery, ownership and connection checks. "
               "Transfer checkpoints and transport authentication are modeled.")
 MAX_HOST_EVIDENCE_BYTES = 64 * 1024
@@ -110,6 +110,7 @@ def build_report(host_evidence=None, *, qnx_revocation_log=None, qnx_quiescence_
                 "device_backend": verified["device_backend"],
                 "device_backend_label": HOST_LABEL,
                 "hardware_dma_enforcement": verified["hardware_dma_enforcement"],
+                "cpu_backing": verified.get("cpu_backing"),
                 "verified_cases": verified["verified_cases"],
                 "serial_log": str(serial) if serial.is_absolute() else f"./{serial}",
                 "serial_sha256": verified["serial_sha256"],
@@ -149,25 +150,25 @@ def write_report(report, output_dir):
         writer.writerow([
             "type", "id", "name", "required_outcome", "native_status", "native_label",
             "host_label", "host_passed", "host_failed", "host_scope", "baseline_availability", "release_status",
-            "device_backend", "serial_log", "serial_sha256",
+            "device_backend", "serial_log", "serial_sha256", "cpu_backing",
         ])
         for row in report["scenarios"]:
             host = row["host"] or {}
             writer.writerow([
                 "scenario", row["id"], row["scenario"], row["required_outcome"],
                 row["native_status"], row["native_label"], host.get("label"), host.get("passed"), host.get("failed"),
-                report["host_scope"] if host else "", "", report["release_status"], "", "", "",
+                report["host_scope"] if host else "", "", report["release_status"], "", "", "", "",
             ])
         for row in report["baselines"]:
             writer.writerow([
                 "baseline", row["id"], row["name"], "", "", row["label"], "", "", "", "",
-                row["availability"], report["release_status"], "", "", "",
+                row["availability"], report["release_status"], "", "", "", "",
             ])
         for row in report["qnx_deployment"]:
             writer.writerow([
                 "qnx-deployment", row["id"], row["scope"], "", row["status"], row["label"],
                 row["device_backend_label"], "", "", "", "", report["release_status"],
-                row["device_backend"], row["serial_log"], row["serial_sha256"],
+                row["device_backend"], row["serial_log"], row["serial_sha256"], row["cpu_backing"],
             ])
     (output_dir / "fault_matrix.html").write_text(render_html(report), encoding="utf-8")
 

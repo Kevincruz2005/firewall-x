@@ -49,7 +49,8 @@ def render_html(report):
     if report["qnx_deployment"]:
         rows_deployment = "\n".join(
             f'<tr><th scope="row">{escape(row["id"].capitalize())} withheld</th>'
-            f'<td>{escape(row["status"].capitalize())} {escape(row["label"])}</td>'
+            f'<td>{escape(row["status"].capitalize())} {escape(row["label"])}'
+            f'{("<br>" + escape(row["cpu_backing"])) if row["cpu_backing"] else ""}</td>'
             f'<td>{escape(row["serial_log"])}'
             f'<details><summary>SHA-256</summary><code>{escape(row["serial_sha256"])}</code></details></td></tr>'
             for row in report["qnx_deployment"]

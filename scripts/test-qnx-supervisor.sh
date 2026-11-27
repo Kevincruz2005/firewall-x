@@ -22,4 +22,8 @@ if (( status != 0 )); then
     exit "$status"
 fi
 
-python3 -m proof.qnx_supervisor_oracle "$run_dir/serial-text.log" "${@:2}" | tee "$run_dir/oracle.json"
+oracle_args=("$run_dir/serial-text.log")
+if [[ $# == 2 ]]; then
+    oracle_args+=("$2" --require-backing)
+fi
+python3 -m proof.qnx_supervisor_oracle "${oracle_args[@]}" | tee "$run_dir/oracle.json"

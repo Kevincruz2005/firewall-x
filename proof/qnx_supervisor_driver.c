@@ -159,9 +159,9 @@ static bool check_worker_policy(pid_t server_pid)
     return true;
 }
 
-static bool wait_for_outsider_probe(void)
+static bool wait_for_test_harness(void)
 {
-    const char *path = getenv("FW_QNX_PROBE_DONE");
+    const char *path = getenv("FW_QNX_FIXTURE_CONTINUE");
     if (path == NULL)
         return true;
     for (unsigned attempt = 0; attempt < 8; ++attempt) {
@@ -171,7 +171,7 @@ static bool wait_for_outsider_probe(void)
             break;
         sleep(1);
     }
-    fputs("FW_TEST outsider probe did not finish\n", stderr);
+    fputs("FW_TEST fixture handshake did not finish\n", stderr);
     return false;
 }
 
@@ -207,7 +207,7 @@ static bool run_driver(struct endpoint *connection, char **argv, pid_t pid, int 
         puts("FW_TEST outsider denied");
         return true;
     }
-    if ((endpoint.deployed ? !check_worker_policy(pid) || !wait_for_outsider_probe() : !check_outsider(argv)) ||
+    if ((endpoint.deployed ? !check_worker_policy(pid) || !wait_for_test_harness() : !check_outsider(argv)) ||
         !check_messages(endpoint, generation) ||
         !request(endpoint, FW_QNX_ATTACH, generation, 0, &reply, EOK) ||
         !check_other_connection(endpoint, pid, chid, generation) ||

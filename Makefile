@@ -54,7 +54,7 @@ qnx-phase0-boot: qnx-phase0-image
 > bash scripts/test-qnx-phase0.sh "$(abspath $(QNX_BUILD))/phase0.ifs"
 
 qnx-supervisor-image: qnx-toolchain-check
-> qcc -Vgcc_ntox86_64 -D_QNX_SOURCE $(HOST_WARNINGS) $(HOST_INCLUDES) $(filter %.c,$(RECOVERY_CORE) $(MEMORY_CORE) $(SUPERVISOR_CORE)) $(SUPERVISOR_DIR)/qnx_supervisor.c $(SUPERVISOR_DIR)/qnx_deployment.c -o "$(QNX_BUILD)/fw-qnx-supervisor"
+> qcc -Vgcc_ntox86_64 -D_QNX_SOURCE $(HOST_WARNINGS) $(HOST_INCLUDES) $(filter %.c,$(RECOVERY_CORE) $(MEMORY_CORE) $(SUPERVISOR_CORE)) $(MEMORY_DIR)/qnx_backing.c $(SUPERVISOR_DIR)/qnx_supervisor.c $(SUPERVISOR_DIR)/qnx_deployment.c -o "$(QNX_BUILD)/fw-qnx-supervisor"
 > qcc -Vgcc_ntox86_64 -static -D_QNX_SOURCE $(HOST_WARNINGS) -I$(SUPERVISOR_DIR) proof/qnx_supervisor_driver.c -o "$(QNX_BUILD)/fw-qnx-driver-fixture"
 > printf '%s\n' local > "$(QNX_BUILD)/supervisor-local"
 > FIREWALL_QNX_ARTIFACTS="$(abspath $(QNX_BUILD))" FIREWALL_QNX_CHECKS="$(abspath qnx/tests/supervisor.sh)" FIREWALL_QNX_MODE="$(abspath $(QNX_BUILD))/supervisor-local" mkifs qnx/buildfiles/supervisor.build "$(QNX_BUILD)/supervisor.ifs"

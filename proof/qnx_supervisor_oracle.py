@@ -85,7 +85,43 @@ def verify_service_policy(lines, pid_marker):
         raise ValueError("active QNX supervisor abilities exceed the deployment policy")
 
 
-def verify(serial, deployment_hold=None):
+def verify_backing(lines, hold, policy_pid):
+    hardware = lines.index("FW_TEST case=hardware")
+    replacement = lines.index("FW_TEST case=replacement", hardware + 1)
+    hold_start = lines.index(f"FW_TEST case={hold}", replacement + 1)
+    end = lines.index("FW_TEST case=end", hold_start + 1)
+    def markers(start, stop):
+        return [line for line in lines[start:stop] if line.startswith("FW_BACKING ")]
+
+    allocated = "FW_BACKING allocated bytes=4096"
+    if markers(hardware, replacement) or markers(replacement, hold_start) != [allocated, "FW_BACKING released"]:
+        raise ValueError("expected backing allocation and verified-case cleanup")
+
+    pid = policy_pid.split("=", 1)[1]
+    before = f"FW_BACKING before pid={pid} status=0"
+    after = f"FW_BACKING after pid={pid}"
+    inspected = "FW_BACKING inspected=0"
+    if markers(hold_start, end) != [allocated, before, after, inspected]:
+        raise ValueError("expected a retained backing allocation and two QNX mapping inspections")
+
+    def mapping(start, stop):
+        listing = lines[lines.index(start, hold_start) + 1:lines.index(stop, hold_start)]
+        if not any(re.match(rf"{pid}\s+\d+\s+proc/boot/fw-qnx-supervisor\s", line) for line in listing):
+            raise ValueError("QNX mapping listing did not identify the held supervisor")
+        matches = [
+            match.groups()
+            for line in listing
+            if (match := re.fullmatch(r"Mapped Phys Memory\s+@([0-9a-f]+)\s+\(\s*([0-9a-f]+)\)\s+4096\s+S", line))
+        ]
+        if len(matches) != 1 or any(int(address, 16) % 4096 for address in matches[0]):
+            raise ValueError("QNX mapping listing did not contain one aligned shared backing page")
+        return matches[0]
+
+    if mapping(before, after) != mapping(after, inspected):
+        raise ValueError("CPU or physical address changed while the driver generation was quarantined")
+
+
+def verify(serial, deployment_hold=None, *, require_backing=False):
     with serial.open("rb") as stream:
         content = stream.read(MAX_SERIAL_BYTES + 1)
     if len(content) > MAX_SERIAL_BYTES:
@@ -106,6 +142,7 @@ def verify(serial, deployment_hold=None):
                 raise ValueError("evidence appeared before the case marker")
             cases[current].append(line)
     deployed = deployment_hold is not None
+    check_backing = deployed and (require_backing or any(line.startswith("FW_BACKING ") for line in serial_lines))
     expected_cases = ("hardware", "replacement", deployment_hold, "end") if deployed else CASES
     if tuple(cases) != expected_cases or cases["end"]:
         raise ValueError("missing, unexpected or reordered supervisor cases")
@@ -153,6 +190,8 @@ def verify(serial, deployment_hold=None):
                     or audit[1] != "FW_TEST policy_inspection=0"):
                 raise ValueError("missing independent QNX ability inspection")
             verify_service_policy(serial_lines, audit[0])
+            if check_backing:
+                verify_backing(serial_lines, reason, audit[0])
         elif audit:
             raise ValueError("unexpected local supervisor output during hold")
 
@@ -167,6 +206,8 @@ def verify(serial, deployment_hold=None):
     if deployed:
         result["service_abilities"] = "verified with QNX pidin"
         result["serial_sha256"] = sha256(content).hexdigest()
+    if check_backing:
+        result["cpu_backing"] = "QNX mapping unchanged across driver death and failed-safe hold"
     return result
 
 
@@ -174,9 +215,12 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("serial", type=Path)
     parser.add_argument("deployment_hold", nargs="?", choices=("revocation", "quiescence"))
+    parser.add_argument("--require-backing", action="store_true")
     args = parser.parse_args()
+    if args.require_backing and args.deployment_hold is None:
+        parser.error("--require-backing requires a deployment hold case")
     try:
-        result = verify(args.serial, args.deployment_hold)
+        result = verify(args.serial, args.deployment_hold, require_backing=args.require_backing)
     except (OSError, ValueError) as error:
         print(json.dumps({"passed": False, "error": str(error)}, sort_keys=True))
         return 1
