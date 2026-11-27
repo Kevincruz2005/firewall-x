@@ -6,6 +6,8 @@ The QNX process-death pulse wakes the service. A successful `waitpid` on the lau
 
 `--simulate` records logical lease submissions and uses explicit fixture results for device verification. The service reports `ENOTSUP` when the admitted driver asks for hardware availability. `--hardware` returns status 2 before registering the endpoint or launching a driver. This deployment supports one held lease and one configured replacement per invocation.
 
+The service owns one locked, contiguous `sysram` page allocated after dropping root. It closes the typed-memory descriptor before launching the driver, marks the mapping non-inheritable and checks its physical extent with `mem_offset64`. The physical address stays inside the supervisor. The simulation uses a separate fixture device address. A failed check retains both the lease and the backing allocation. Verified simulation exit releases the page because the service has never exposed it to a device. [QNX typed memory](https://www.qnx.com/developers/docs/8.0/com.qnx.doc.neutrino.sys_arch/topic/ipc_Typed_memory.html) · [QNX mmap](https://www.qnx.com/developers/docs/8.0/com.qnx.doc.neutrino.lib_ref/topic/m/mmap.html) · [QNX mem_offset64](https://www.qnx.com/developers/docs/8.0/com.qnx.doc.neutrino.lib_ref/topic/m/mem_offset.html)
+
 ## Process-security policy
 
 Use a trusted boot launcher and reserve UID/GID pairs 48000 and 48001 exclusively for the service and its managed driver. The launcher starts one service instance as root. The service creates the public channel, registers the pathname and subscribes to process-death notifications. It clears supplementary groups, applies locked QNX process abilities, and drops to UID/GID 48000 before serving IPC or spawning the driver. Startup fails if that transition fails. Launch arguments, environment and the driver executable come from the trusted boot configuration. [QNX process abilities](https://www.qnx.com/developers/docs/8.0/com.qnx.doc.neutrino.lib_ref/topic/p/procmgr_ability.html) · [QNX pathtrust](https://www.qnx.com/developers/docs/8.0/com.qnx.doc.security.system/topic/manual/pathtrust.html)
@@ -54,6 +56,6 @@ python3 -m proof.fault_matrix \
   --output-dir build/evidence/deployment-report
 ```
 
-Either log can be supplied on its own. Each supplied log must pass the independent deployment verifier. The report includes a local path and SHA-256 for each verified input.
+Either log can be supplied on its own. Each supplied log must pass the independent deployment verifier. The report includes a local path and SHA-256 for each verified input. Current runs include separate `pidin mapinfo` snapshots before the fixture terminates and during `FAILED_SAFE`. The oracle verifies that both snapshots show the same page in the same process. Saved runs from before the backing allocator still verify for their original IPC and lifecycle scope.
 
 QNX IPC, credentials, privilege restrictions and process lifecycle are `[NATIVE-HW-EMULATED]` evidence. Device-side revocation, quiescence and reclaimability in these tests are `[HOST-SIM]`. Phase 0 remains **UNRESOLVED** and `make test-native` still requires independent native DMA evidence. [Phase 0 result](../PHASE_0_RESULT.md)
