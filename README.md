@@ -16,7 +16,7 @@ make test
 make report
 ```
 
-Open `build/evidence/fault_matrix.html` or read the adjacent JSON and CSV. The default seed produces 1,210 executions across 11 portable scenarios `[HOST-SIM]`. The model checker compares 4,320 transitions against an independent specification oracle `[MODEL-CHECKED]`. The memory oracle has five fixture-based tests `[UNIT]`. [Evidence index](EVIDENCE_INDEX.md)
+Open `build/evidence/fault_matrix.html` or read the adjacent JSON and CSV. The default seed produces 1,320 executions across 12 portable scenarios `[HOST-SIM]`. The model checker compares 4,320 transitions against an independent specification oracle `[MODEL-CHECKED]`. The memory oracle has five fixture-based tests `[UNIT]`. [Evidence index](EVIDENCE_INDEX.md)
 
 Replay with `make HOST_SEED=123 HOST_ROUNDS=110 report`. A failing host trial exits nonzero and prints its scenario, round and exact replay command. `make test-native` and `make fault-matrix` write the current report and fail while native evidence is unresolved. [Test run](evidence/host/proof-report.log)
 

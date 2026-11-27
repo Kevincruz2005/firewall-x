@@ -35,7 +35,7 @@ HOST_IDS = frozenset({
     "crash-before-submission", "crash-outstanding", "crash-after-transfer",
     "stale-completion", "failed-revocation", "failed-quiescence",
     "restart-during-quarantine", "repeated-crashes", "pool-exhaustion",
-    "invalid-transition", "duplicate-recovery",
+    "unauthorized-ipc", "invalid-transition", "duplicate-recovery",
 })
 BASELINES = (
     ("a", "Deliberately unsafe immediate buffer reuse (negative control)"),
@@ -45,7 +45,8 @@ BASELINES = (
 HOST_LABEL = "[HOST-SIM]"
 NATIVE_LABEL = "[UNSUPPORTED]"
 NATIVE_REASON = "Native executor blocked. No native evidence available."
-HOST_SCOPE = "Portable recovery and ownership policy only. Transfer checkpoints are modeled states."
+HOST_SCOPE = ("Portable recovery, ownership and connection checks. "
+              "Transfer checkpoints and transport authentication are modeled.")
 MAX_HOST_EVIDENCE_BYTES = 64 * 1024
 
 

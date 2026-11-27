@@ -45,13 +45,19 @@ static bool quarantine(struct trial *trial)
     return true;
 }
 
-static bool restart(struct trial *trial)
+static bool begin_restart(struct trial *trial)
 {
     CHECK(advance(trial, FW_RECOVERY_ACCESS_REVOCATION_CHECKED));
     CHECK(advance(trial, FW_RECOVERY_DEVICE_QUIESCENCE_CHECKED));
     CHECK(advance(trial, FW_RECOVERY_RECLAMATION_CHECKED));
     CHECK(advance(trial, FW_RECOVERY_RESTART_REQUESTED));
     ++trial->generation;
+    return true;
+}
+
+static bool restart(struct trial *trial)
+{
+    CHECK(begin_restart(trial));
     CHECK(advance(trial, FW_RECOVERY_REPLACEMENT_CHECKED));
     CHECK(trial->supervisor.recovery.phase == FW_RECOVERY_ACTIVE);
     return true;
@@ -215,6 +221,50 @@ static bool pool_exhaustion(struct trial *trial)
     return true;
 }
 
+static bool unauthorized_ipc(struct trial *trial)
+{
+    struct fw_supervisor *state = &trial->supervisor;
+    struct fw_driver_connection original = { trial->generation, 1 };
+    struct fw_driver_connection other = { trial->generation, 2 };
+    struct fw_dma_lease lease;
+    struct fw_dma_region region;
+
+    CHECK(!fw_supervisor_driver_acquire(state, original, trial->generation, &lease, &region));
+    CHECK(!fw_supervisor_bind_driver(state, (struct fw_driver_connection) { trial->generation, 0 }));
+    CHECK(fw_supervisor_bind_driver(state, original));
+    CHECK(!fw_supervisor_bind_driver(state, other));
+    CHECK(!fw_supervisor_driver_acquire(state, other, trial->generation, &lease, &region));
+    CHECK(!fw_supervisor_driver_acquire(state, original, trial->generation + 1, &lease, &region));
+    CHECK(fw_supervisor_driver_acquire(state, original, trial->generation, &lease, &region));
+    CHECK(lease.token == 1);
+    CHECK(fw_supervisor_submit(state, lease));
+    CHECK(!fw_supervisor_driver_complete(state, other, lease));
+    CHECK(quarantine(trial));
+    CHECK(!fw_supervisor_driver_complete(state, original, lease));
+    CHECK(!fw_supervisor_bind_driver(state, other));
+
+    CHECK(begin_restart(trial));
+
+    /* Reuse the connection number to exercise generation binding independently. */
+    struct fw_driver_connection replacement = { trial->generation, original.id };
+    CHECK(!fw_supervisor_bind_driver(state, original));
+    CHECK(fw_supervisor_bind_driver(state, replacement));
+    CHECK(!fw_supervisor_driver_acquire(state, replacement, trial->generation, &lease, &region));
+    CHECK(advance(trial, FW_RECOVERY_REPLACEMENT_CHECKED));
+    CHECK(!fw_supervisor_driver_acquire(state, original, trial->generation, &lease, &region));
+    CHECK(fw_supervisor_driver_acquire(state, replacement, trial->generation, &lease, &region));
+    CHECK(lease.token == 2);
+    CHECK(fw_supervisor_submit(state, lease));
+    CHECK(!fw_supervisor_driver_complete(state, original, lease));
+    CHECK(!fw_supervisor_driver_complete(state, replacement,
+                                         (struct fw_dma_lease) { original.generation, lease.token }));
+    CHECK(!fw_supervisor_driver_complete(state, replacement,
+                                         (struct fw_dma_lease) { replacement.generation, 0 }));
+    CHECK(fw_supervisor_driver_complete(state, replacement, lease));
+    CHECK(!fw_supervisor_driver_complete(state, replacement, lease));
+    return true;
+}
+
 static bool invalid_transition(struct trial *trial)
 {
     CHECK(advance(trial, FW_RECOVERY_DRIVER_CRASHED));
@@ -250,6 +300,7 @@ static const struct {
     { "restart-during-quarantine", restart_during_quarantine },
     { "repeated-crashes", repeated_crashes },
     { "pool-exhaustion", pool_exhaustion },
+    { "unauthorized-ipc", unauthorized_ipc },
     { "invalid-transition", invalid_transition },
     { "duplicate-recovery", duplicate_recovery }
 };

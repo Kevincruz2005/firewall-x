@@ -6,6 +6,13 @@
 struct fw_supervisor {
     struct fw_recovery recovery;
     struct fw_dma_pool pool;
+    uint64_t driver_connection_id;
+};
+
+/* The transport assigns this identity from authenticated connection state. */
+struct fw_driver_connection {
+    uint64_t generation;
+    uint64_t id;
 };
 
 struct fw_recovery_inventory {
@@ -19,13 +26,32 @@ bool fw_supervisor_init(struct fw_supervisor *state, uint64_t generation,
                         const struct fw_dma_region *regions, size_t count,
                         uint64_t mapping_granule);
 
+/* Bind one authenticated connection per generation. Only the trusted adapter
+ * may bind a connection. It must keep the assigned identity out of the wire
+ * payload and authenticate the particular process and connection instance.
+ */
+bool fw_supervisor_bind_driver(struct fw_supervisor *state,
+                               struct fw_driver_connection connection);
+
+/* Use these entry points for validated driver messages. The region stays in
+ * the supervisor. Only the lease is part of the driver-facing reply.
+ */
+bool fw_supervisor_driver_acquire(struct fw_supervisor *state,
+                                  struct fw_driver_connection sender,
+                                  uint64_t requested_generation,
+                                  struct fw_dma_lease *lease, struct fw_dma_region *region);
+bool fw_supervisor_driver_complete(struct fw_supervisor *state,
+                                   struct fw_driver_connection sender,
+                                   struct fw_dma_lease lease);
+
+/* Trusted supervisor operation. Driver messages go through the bound entry point. */
 bool fw_supervisor_acquire(struct fw_supervisor *state, uint64_t generation,
                            struct fw_dma_lease *lease, struct fw_dma_region *region);
 
 /* Called by the device owner in the same dispatch as a legitimate submission. */
 bool fw_supervisor_submit(struct fw_supervisor *state, struct fw_dma_lease lease);
 
-/* Called after the transport has authenticated the completion's sender. */
+/* Trusted supervisor operation. Driver messages go through the bound entry point. */
 bool fw_supervisor_complete(struct fw_supervisor *state, struct fw_dma_lease lease);
 
 /* Only trusted mechanisms may submit verification observations. */

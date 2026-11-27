@@ -1,0 +1,20 @@
+{
+  "schema_version": 1,
+  "label": "[HOST-SIM]",
+  "seed": 123,
+  "trials": 1320,
+  "scenarios": [
+    {"id": "crash-before-submission", "passed": 110, "failed": 0},
+    {"id": "crash-outstanding", "passed": 110, "failed": 0},
+    {"id": "crash-after-transfer", "passed": 110, "failed": 0},
+    {"id": "stale-completion", "passed": 110, "failed": 0},
+    {"id": "failed-revocation", "passed": 110, "failed": 0},
+    {"id": "failed-quiescence", "passed": 110, "failed": 0},
+    {"id": "restart-during-quarantine", "passed": 110, "failed": 0},
+    {"id": "repeated-crashes", "passed": 110, "failed": 0},
+    {"id": "pool-exhaustion", "passed": 110, "failed": 0},
+    {"id": "unauthorized-ipc", "passed": 110, "failed": 0},
+    {"id": "invalid-transition", "passed": 110, "failed": 0},
+    {"id": "duplicate-recovery", "passed": 110, "failed": 0}
+  ]
+}

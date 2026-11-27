@@ -1,0 +1,44 @@
+$ make HOST_BUILD=build/host/conditional-asan CFLAGS="-g -O1 -fsanitize=address,undefined -fno-omit-frame-pointer -fno-pie" LDFLAGS=-no-pie test
+mkdir -p "build/host/conditional-asan"
+cc  -g -O1 -fsanitize=address,undefined -fno-omit-frame-pointer -fno-pie -std=c11 -Wall -Wextra -Werror -pedantic -Wconversion -Wsign-conversion -Iruntime/recovery -Iruntime/memory -Iruntime/supervisor runtime/recovery/recovery.c tests/test_recovery.c -no-pie -o "build/host/conditional-asan/test_recovery"
+mkdir -p "build/host/conditional-asan"
+cc  -g -O1 -fsanitize=address,undefined -fno-omit-frame-pointer -fno-pie -std=c11 -Wall -Wextra -Werror -pedantic -Wconversion -Wsign-conversion -Iruntime/recovery -Iruntime/memory -Iruntime/supervisor runtime/recovery/recovery.c runtime/memory/dma_pool.c tests/test_dma_pool.c -no-pie -o "build/host/conditional-asan/test_dma_pool"
+mkdir -p "build/host/conditional-asan"
+cc  -g -O1 -fsanitize=address,undefined -fno-omit-frame-pointer -fno-pie -std=c11 -Wall -Wextra -Werror -pedantic -Wconversion -Wsign-conversion -Iruntime/recovery -Iruntime/memory -Iruntime/supervisor runtime/recovery/recovery.c runtime/memory/dma_pool.c runtime/supervisor/supervisor.c proof/host_trials.c -no-pie -o "build/host/conditional-asan/host_trials"
+mkdir -p "build/host/conditional-asan"
+cc  -g -O1 -fsanitize=address,undefined -fno-omit-frame-pointer -fno-pie -std=c11 -Wall -Wextra -Werror -pedantic -Wconversion -Wsign-conversion -Iruntime/recovery -Iruntime/memory -Iruntime/supervisor runtime/recovery/recovery.c proof/check_recovery.c -no-pie -o "build/host/conditional-asan/check_recovery"
+"build/host/conditional-asan/test_recovery"
+recovery policy tests passed
+"build/host/conditional-asan/test_dma_pool"
+DMA pool tests passed
+"build/host/conditional-asan/check_recovery"
+[MODEL-CHECKED] portable recovery policy: 24 quotient states, 4320 transitions checked
+Bounds: eight phases, generation representatives 10/MAX-1/MAX, nine event categories, four observation categories.
+The ordinary class also tests MAX-2 as a witness of the boundary edge.
+Generation inputs: zero, lower, equal, higher where representable. Ordinary successors collapse to generation 10.
+"build/host/conditional-asan/host_trials" "123" "110" > "build/host/conditional-asan/test-host-trials.json"
+python3 -m unittest discover -s tests -v
+test_host_counts_and_release_gate_remain_separate (test_fault_matrix.FaultMatrixTests.test_host_counts_and_release_gate_remain_separate) ... ok
+test_inventory_matches_spec_and_baselines_remain_pending (test_fault_matrix.FaultMatrixTests.test_inventory_matches_spec_and_baselines_remain_pending) ... ok
+test_rejects_untrusted_host_evidence (test_fault_matrix.FaultMatrixTests.test_rejects_untrusted_host_evidence) ... ok
+test_detects_payload_and_canary_changes_across_chunks (test_memory_oracle.MemoryOracleTest.test_detects_payload_and_canary_changes_across_chunks) ... ok
+test_distinct_files_and_size_cap (test_memory_oracle.MemoryOracleTest.test_distinct_files_and_size_cap) ... ok
+test_equal_snapshots (test_memory_oracle.MemoryOracleTest.test_equal_snapshots) ... ok
+test_invalid_size_and_ranges_exit_distinctly (test_memory_oracle.MemoryOracleTest.test_invalid_size_and_ranges_exit_distinctly) ... ok
+test_mismatch_offsets_are_bounded_but_counts_are_exact (test_memory_oracle.MemoryOracleTest.test_mismatch_offsets_are_bounded_but_counts_are_exact) ... ok
+test_checks_full_page_and_detects_payload_or_canary_damage (test_qnx_phase0_oracle.QnxPhase0OracleTests.test_checks_full_page_and_detects_payload_or_canary_damage) ... ok
+test_rejects_missing_duplicate_reordered_or_truncated_snapshots (test_qnx_phase0_oracle.QnxPhase0OracleTests.test_rejects_missing_duplicate_reordered_or_truncated_snapshots) ... ok
+
+----------------------------------------------------------------------
+Ran 10 tests in 0.236s
+
+OK
+$ make HOST_BUILD=build/host/conditional-analyzer CFLAGS=-fanalyzer build-host
+mkdir -p "build/host/conditional-analyzer"
+cc  -fanalyzer -std=c11 -Wall -Wextra -Werror -pedantic -Wconversion -Wsign-conversion -Iruntime/recovery -Iruntime/memory -Iruntime/supervisor runtime/recovery/recovery.c tests/test_recovery.c  -o "build/host/conditional-analyzer/test_recovery"
+mkdir -p "build/host/conditional-analyzer"
+cc  -fanalyzer -std=c11 -Wall -Wextra -Werror -pedantic -Wconversion -Wsign-conversion -Iruntime/recovery -Iruntime/memory -Iruntime/supervisor runtime/recovery/recovery.c runtime/memory/dma_pool.c tests/test_dma_pool.c  -o "build/host/conditional-analyzer/test_dma_pool"
+mkdir -p "build/host/conditional-analyzer"
+cc  -fanalyzer -std=c11 -Wall -Wextra -Werror -pedantic -Wconversion -Wsign-conversion -Iruntime/recovery -Iruntime/memory -Iruntime/supervisor runtime/recovery/recovery.c runtime/memory/dma_pool.c runtime/supervisor/supervisor.c proof/host_trials.c  -o "build/host/conditional-analyzer/host_trials"
+mkdir -p "build/host/conditional-analyzer"
+cc  -fanalyzer -std=c11 -Wall -Wextra -Werror -pedantic -Wconversion -Wsign-conversion -Iruntime/recovery -Iruntime/memory -Iruntime/supervisor runtime/recovery/recovery.c proof/check_recovery.c  -o "build/host/conditional-analyzer/check_recovery"

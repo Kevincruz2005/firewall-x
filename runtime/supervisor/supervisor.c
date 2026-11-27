@@ -11,6 +11,45 @@ bool fw_supervisor_init(struct fw_supervisor *state, uint64_t generation,
     return fw_recovery_init(&state->recovery, generation);
 }
 
+bool fw_supervisor_bind_driver(struct fw_supervisor *state,
+                               struct fw_driver_connection connection)
+{
+    if (connection.id == 0 || connection.generation != state->recovery.generation ||
+        state->driver_connection_id != 0 ||
+        (state->recovery.phase != FW_RECOVERY_ACTIVE &&
+         state->recovery.phase != FW_RECOVERY_RESTARTING))
+        return false;
+
+    state->driver_connection_id = connection.id;
+    return true;
+}
+
+static bool authorized_driver(const struct fw_supervisor *state,
+                              struct fw_driver_connection sender, uint64_t requested_generation)
+{
+    return state->recovery.phase == FW_RECOVERY_ACTIVE && sender.id != 0 &&
+           sender.id == state->driver_connection_id &&
+           sender.generation == state->recovery.generation &&
+           requested_generation == sender.generation;
+}
+
+bool fw_supervisor_driver_acquire(struct fw_supervisor *state,
+                                  struct fw_driver_connection sender,
+                                  uint64_t requested_generation,
+                                  struct fw_dma_lease *lease, struct fw_dma_region *region)
+{
+    return authorized_driver(state, sender, requested_generation) &&
+           fw_supervisor_acquire(state, requested_generation, lease, region);
+}
+
+bool fw_supervisor_driver_complete(struct fw_supervisor *state,
+                                   struct fw_driver_connection sender,
+                                   struct fw_dma_lease lease)
+{
+    return authorized_driver(state, sender, lease.generation) &&
+           fw_supervisor_complete(state, lease);
+}
+
 bool fw_supervisor_acquire(struct fw_supervisor *state, uint64_t generation,
                            struct fw_dma_lease *lease, struct fw_dma_region *region)
 {
@@ -80,10 +119,12 @@ enum fw_recovery_result fw_supervisor_recovery_event(
     struct fw_recovery next = state->recovery;
     enum fw_recovery_result result = fw_recovery_apply(&next, event, generation,
                                                         observation);
-    if (event == FW_RECOVERY_RESTART_REQUESTED && result == FW_RECOVERY_ADVANCED &&
-        !fw_dma_pool_reclaim_generation(&state->pool, &state->recovery)) {
-        state->recovery.phase = FW_RECOVERY_FAILED_SAFE;
-        return FW_RECOVERY_ENTERED_FAILED_SAFE;
+    if (event == FW_RECOVERY_RESTART_REQUESTED && result == FW_RECOVERY_ADVANCED) {
+        if (!fw_dma_pool_reclaim_generation(&state->pool, &state->recovery)) {
+            state->recovery.phase = FW_RECOVERY_FAILED_SAFE;
+            return FW_RECOVERY_ENTERED_FAILED_SAFE;
+        }
+        state->driver_connection_id = 0;
     }
 
     state->recovery = next;
