@@ -31,6 +31,10 @@ seconds=${QNX_TIMEOUT_SECONDS:-90}
 if [[ ! "$seconds" =~ ^[1-9][0-9]{0,2}$ ]] || (( seconds > 300 )); then
     fail 'QNX_TIMEOUT_SECONDS must be an integer from 1 through 300'
 fi
+ram_mib=${QNX_RAM_MIB:-1024}
+if [[ ! "$ram_mib" =~ ^[1-9][0-9]{2,3}$ ]] || (( ram_mib < 128 || ram_mib > 4096 )); then
+    fail 'QNX_RAM_MIB must be an integer from 128 through 4096'
+fi
 
 command -v qemu-system-x86_64 >/dev/null || fail 'qemu-system-x86_64 is required'
 command -v timeout >/dev/null || fail 'GNU timeout is required'
@@ -38,7 +42,7 @@ command -v timeout >/dev/null || fail 'GNU timeout is required'
 args=(
     -no-user-config -nodefaults
     -machine pc-q35-8.2 -accel "$accel" -cpu "$cpu"
-    -smp 1 -m 1024
+    -smp 1 -m "$ram_mib"
     -device intel-iommu -device edu
     -display none -serial stdio -monitor none
     -nic none -no-reboot
@@ -47,7 +51,7 @@ args=(
 if [[ -n ${QNX_VTD_TRACE:-} ]]; then
     [[ "$QNX_VTD_TRACE" == /* && "$QNX_VTD_TRACE" != *[,$'\n']* && ! -e "$QNX_VTD_TRACE" && ! -L "$QNX_VTD_TRACE" ]] ||
         fail 'QNX_VTD_TRACE must be a new absolute path without commas or newlines'
-    args+=(-trace "enable=vtd_dmar_enable,file=$QNX_VTD_TRACE")
+    args+=(-trace "enable=vtd_dmar_*,file=$QNX_VTD_TRACE")
 fi
 if [[ -n ${QNX_DISK:-} ]]; then
     disk=$(resolve_image "$QNX_DISK")

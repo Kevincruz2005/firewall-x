@@ -1,5 +1,4 @@
 #include <errno.h>
-#include <inttypes.h>
 #include <pci/pci.h>
 #include <smmu.h>
 #include <stdio.h>
@@ -8,6 +7,8 @@
 #include <sys/mman.h>
 #include <sys/utsname.h>
 #include <unistd.h>
+
+#include "qnx_edu_probe.h"
 
 static int check_mapping(pci_bdf_t edu)
 {
@@ -56,17 +57,12 @@ static int check_mapping(pci_bdf_t edu)
         goto cleanup;
     }
     printf("QNX_PHASE0_MAP bytes=%zu\n", length);
-    if (smmu_mapping_add(domain, SMF_NONE, 0, 1, &page, 0) < 0) {
-        perror("smmu_mapping_add remove test page");
-        goto cleanup;
-    }
-    puts("QNX_PHASE0_UNMAP accepted");
-    result = EXIT_SUCCESS;
+    result = fw_qnx_check_edu_dma(edu, domain, &page, owned);
 
 cleanup:
     if (domain != NULL)
         smmu_obj_destroy(domain);
-    /* The probe never submits a transfer. No device operation can retain the page. */
+    /* A submitted transfer must reach idle and bus mastering must be disabled before cleanup. */
     if (munmap(owned, length) == -1) {
         perror("munmap test allocation");
         result = EXIT_FAILURE;

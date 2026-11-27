@@ -47,7 +47,7 @@ qnx-toolchain-check: $(RECOVERY_CORE) tests/test_recovery.c
 > file "$(QNX_BUILD)/test_recovery"
 
 qnx-phase0-image: qnx-toolchain-check
-> qcc -Vgcc_ntox86_64 -D_QNX_SOURCE $(HOST_WARNINGS) proof/qnx_phase0.c -lsmmu -lpci -o "$(QNX_BUILD)/qnx_phase0"
+> qcc -Vgcc_ntox86_64 -D_QNX_SOURCE $(HOST_WARNINGS) proof/qnx_phase0.c proof/qnx_edu_probe.c -lsmmu -lpci -o "$(QNX_BUILD)/qnx_phase0"
 > FIREWALL_QNX_ARTIFACTS="$(abspath $(QNX_BUILD))" mkifs qnx/buildfiles/phase0.build "$(QNX_BUILD)/phase0.ifs"
 
 qnx-phase0-boot: qnx-phase0-image
