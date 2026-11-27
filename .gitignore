@@ -1,0 +1,30 @@
+# Proprietary / environment-specific: never commit
+qnx800/
+.qnx/
+*.lic
+*.license
+license*
+*.ifs
+*.img
+*.qcow2
+*.iso
+bsp*/
+sdp*/
+# Secrets
+.env
+*.key
+*.pem
+# Build outputs
+build/
+out/
+*.o
+*.a
+*.so
+*.map
+# Python / host tooling
+__pycache__/
+*.pyc
+.venv/
+node_modules/
+# Large raw logs: keep curated evidence only; raw dumps go in evidence/raw-local/
+evidence/raw-local/
