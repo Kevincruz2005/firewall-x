@@ -47,4 +47,11 @@ if ! python3 -m proof.qnx_phase0_oracle "$run_dir" > "$run_dir/mapped-oracle.jso
     printf 'Mapped DMA byte verification failed. See %s/mapped-oracle.json and serial-text.log\n' "$run_dir" >&2
     exit 1
 fi
-printf '%s\n' 'QNX guest boot, VT-d initialization and mapped EDU DMA byte verification passed.'
+
+edu_bdf=$(awk '/^QNX_PHASE0_EDU 1234:11e8 bdf=/ { sub(/^bdf=/, "", $3); print tolower($3); exit }' "$run_dir/serial-text.log")
+if grep -Fq "Device $edu_bdf switching address space (iommu enabled=1)" "$run_dir/vtd.log"; then
+    printf '%s\n' 'QEMU reported selecting VT-d translation for EDU.'
+else
+    printf '%s\n' 'QEMU reported global VT-d enable. EDU-specific translation was not observed.'
+fi
+printf '%s\n' 'QNX guest boot, global VT-d initialization and mapped EDU DMA byte verification passed.'

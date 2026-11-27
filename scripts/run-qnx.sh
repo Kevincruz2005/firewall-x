@@ -51,7 +51,13 @@ args=(
 if [[ -n ${QNX_VTD_TRACE:-} ]]; then
     [[ "$QNX_VTD_TRACE" == /* && "$QNX_VTD_TRACE" != *[,$'\n']* && ! -e "$QNX_VTD_TRACE" && ! -L "$QNX_VTD_TRACE" ]] ||
         fail 'QNX_VTD_TRACE must be a new absolute path without commas or newlines'
-    args+=(-trace "enable=vtd_dmar_*,file=$QNX_VTD_TRACE")
+    args+=(
+        -trace 'enable=vtd_iotlb_page_*'
+        -trace 'enable=vtd_inv_desc_iotlb_*'
+        -trace 'enable=vtd_iotlb_reset'
+        -trace 'enable=vtd_switch_address_space'
+        -trace "enable=vtd_dmar_*,file=$QNX_VTD_TRACE"
+    )
 fi
 if [[ -n ${QNX_DISK:-} ]]; then
     disk=$(resolve_image "$QNX_DISK")
