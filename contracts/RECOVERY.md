@@ -34,3 +34,18 @@ QNX documents startup mappings separately from dynamic mappings and notes that i
 `[INCONCLUSIVE]` The upstream QEMU 8.2.2 EDU source uses a default 28-bit DMA mask. It clears the running flag after its scheduled DMA operation returns and can raise a completion interrupt independently of the transfer result. The EDU class supplies no device-specific reset callback in that source. Confirm the installed package's behavior, validate the full device-visible address range before submission, and require observed drain and revocation before reusing a lease. An elapsed timeout fails the gate. [EDU manual](https://www.qemu.org/docs/master/specs/edu.html) · [QEMU 8.2.2 device source](https://github.com/qemu/qemu/blob/v8.2.2/hw/misc/edu.c)
 
 The proof layer compares immutable test-owned byte snapshots, including canaries, outside the supervisor's recovery decisions. Fault and completion logs independently identify what the device and IOMMU observed. The fixed release gate and baselines depend on those native measurements. [Memory oracle](../proof/memory_oracle.py) · [Fixed requirements](../docs/SPEC.md)
+
+## Matched native baseline comparison
+
+Use the same QNX build, target, device, workload, test-owned buffer layout, payload, and crash checkpoint across each matched set. Record the seed and each configuration difference required by the policy under test. Assign one comparison ID to the set and a separate run ID to each execution. Record the checked-out commit, exact reproduction command and raw artifact paths per run. Capture the pre-crash checkpoint independently of the recovery implementation. [Fault matrix and baselines](../docs/SPEC.md#7-mandatory-fault-matrix)
+
+| Policy | What the comparison must establish |
+|---|---|
+| A. Deliberately unsafe immediate reuse | Observable change to the dedicated test-owned buffer in the negative control. |
+| B. Static SMMUMAN isolation | Which protections the fixed mappings provide and how the same recovery and integrity checks turn out. Record the static mapping scope. |
+| C. Dynamic unmapping with device drain or reset | Use the device's documented drain or reset and verify its effect. Confirm effective revocation and run the same independent integrity and restart checks. |
+| FIREWALL X | Verify the protected equivalent, generation admission, and retention when a retirement condition cannot be established. |
+
+For each run, preserve the independently observed crash and outstanding-work checkpoint, relevant device and IOMMU events, test-owned byte snapshots, and the recovery outcome. Compare snapshots with the same byte oracle and record payload and canary results. A missed checkpoint or a missing observation leaves the comparison inconclusive. Keep inconclusive and failed runs in the denominator and report both counts. [Memory oracle](../proof/memory_oracle.py) · [Evidence index](../EVIDENCE_INDEX.md)
+
+Compare FIREWALL X with C on the evidence for each retirement decision, stale-generation handling, and behavior when a required check is inconclusive. Include equal outcomes and failures. Report a containment or recovery advantage only for an observed difference in matched runs. [Prior art and comparison rationale](../docs/PRIOR_ART.md)
