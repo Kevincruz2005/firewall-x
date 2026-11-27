@@ -5,6 +5,10 @@ PYTHON ?= python3
 HOST_BUILD ?= build/host
 HOST_WARNINGS := -std=c11 -Wall -Wextra -Werror -pedantic -Wconversion -Wsign-conversion
 RECOVERY_DIR := runtime/recovery
+MEMORY_DIR := runtime/memory
+RECOVERY_CORE := $(RECOVERY_DIR)/recovery.c $(RECOVERY_DIR)/recovery.h
+MEMORY_CORE := $(MEMORY_DIR)/dma_pool.c $(MEMORY_DIR)/dma_pool.h
+HOST_INCLUDES := -I$(RECOVERY_DIR) -I$(MEMORY_DIR)
 
 .DELETE_ON_ERROR:
 
@@ -19,14 +23,19 @@ doctor:
 > @echo "CPU virt flags: $$(grep -Eoc 'vmx|svm' /proc/cpuinfo)"
 > @free -g | awk 'NR==2{print "RAM GB total: "$$2}'
 
-build-host: $(HOST_BUILD)/test_recovery
+build-host: $(HOST_BUILD)/test_recovery $(HOST_BUILD)/test_dma_pool
 
-$(HOST_BUILD)/test_recovery: $(RECOVERY_DIR)/recovery.c $(RECOVERY_DIR)/recovery.h tests/test_recovery.c
+$(HOST_BUILD)/test_recovery: $(RECOVERY_CORE) tests/test_recovery.c
 > mkdir -p "$(@D)"
-> $(CC) $(CPPFLAGS) $(CFLAGS) $(HOST_WARNINGS) -I$(RECOVERY_DIR) $(filter %.c,$^) $(LDFLAGS) -o "$@"
+> $(CC) $(CPPFLAGS) $(CFLAGS) $(HOST_WARNINGS) $(HOST_INCLUDES) $(filter %.c,$^) $(LDFLAGS) -o "$@"
+
+$(HOST_BUILD)/test_dma_pool: $(RECOVERY_CORE) $(MEMORY_CORE) tests/test_dma_pool.c
+> mkdir -p "$(@D)"
+> $(CC) $(CPPFLAGS) $(CFLAGS) $(HOST_WARNINGS) $(HOST_INCLUDES) $(filter %.c,$^) $(LDFLAGS) -o "$@"
 
 test: build-host
 > "$(HOST_BUILD)/test_recovery"
+> "$(HOST_BUILD)/test_dma_pool"
 > $(PYTHON) -m unittest discover -s tests -v
 
 build test-native fault-matrix ai-eval report demo qemu:

@@ -1,0 +1,54 @@
++ make test
+mkdir -p "build/host"
+cc   -std=c11 -Wall -Wextra -Werror -pedantic -Wconversion -Wsign-conversion -Iruntime/recovery -Iruntime/memory runtime/recovery/recovery.c runtime/memory/dma_pool.c tests/test_dma_pool.c  -o "build/host/test_dma_pool"
+"build/host/test_recovery"
+recovery policy tests passed
+"build/host/test_dma_pool"
+DMA pool tests passed
+python3 -m unittest discover -s tests -v
+test_detects_payload_and_canary_changes_across_chunks (test_memory_oracle.MemoryOracleTest.test_detects_payload_and_canary_changes_across_chunks) ... ok
+test_distinct_files_and_size_cap (test_memory_oracle.MemoryOracleTest.test_distinct_files_and_size_cap) ... ok
+test_equal_snapshots (test_memory_oracle.MemoryOracleTest.test_equal_snapshots) ... ok
+test_invalid_size_and_ranges_exit_distinctly (test_memory_oracle.MemoryOracleTest.test_invalid_size_and_ranges_exit_distinctly) ... ok
+test_mismatch_offsets_are_bounded_but_counts_are_exact (test_memory_oracle.MemoryOracleTest.test_mismatch_offsets_are_bounded_but_counts_are_exact) ... ok
+
+----------------------------------------------------------------------
+Ran 5 tests in 0.187s
+
+OK
++ make HOST_BUILD=build/host-analyzer CFLAGS=-fanalyzer test
+mkdir -p "build/host-analyzer"
+cc  -fanalyzer -std=c11 -Wall -Wextra -Werror -pedantic -Wconversion -Wsign-conversion -Iruntime/recovery -Iruntime/memory runtime/recovery/recovery.c runtime/memory/dma_pool.c tests/test_dma_pool.c  -o "build/host-analyzer/test_dma_pool"
+"build/host-analyzer/test_recovery"
+recovery policy tests passed
+"build/host-analyzer/test_dma_pool"
+DMA pool tests passed
+python3 -m unittest discover -s tests -v
+test_detects_payload_and_canary_changes_across_chunks (test_memory_oracle.MemoryOracleTest.test_detects_payload_and_canary_changes_across_chunks) ... ok
+test_distinct_files_and_size_cap (test_memory_oracle.MemoryOracleTest.test_distinct_files_and_size_cap) ... ok
+test_equal_snapshots (test_memory_oracle.MemoryOracleTest.test_equal_snapshots) ... ok
+test_invalid_size_and_ranges_exit_distinctly (test_memory_oracle.MemoryOracleTest.test_invalid_size_and_ranges_exit_distinctly) ... ok
+test_mismatch_offsets_are_bounded_but_counts_are_exact (test_memory_oracle.MemoryOracleTest.test_mismatch_offsets_are_bounded_but_counts_are_exact) ... ok
+
+----------------------------------------------------------------------
+Ran 5 tests in 0.201s
+
+OK
++ make HOST_BUILD=build/host-sanitized 'CFLAGS=-g -fsanitize=address,undefined -fno-sanitize-recover=all -fno-pie' LDFLAGS=-no-pie test
+mkdir -p "build/host-sanitized"
+cc  -g -fsanitize=address,undefined -fno-sanitize-recover=all -fno-pie -std=c11 -Wall -Wextra -Werror -pedantic -Wconversion -Wsign-conversion -Iruntime/recovery -Iruntime/memory runtime/recovery/recovery.c runtime/memory/dma_pool.c tests/test_dma_pool.c -no-pie -o "build/host-sanitized/test_dma_pool"
+"build/host-sanitized/test_recovery"
+recovery policy tests passed
+"build/host-sanitized/test_dma_pool"
+DMA pool tests passed
+python3 -m unittest discover -s tests -v
+test_detects_payload_and_canary_changes_across_chunks (test_memory_oracle.MemoryOracleTest.test_detects_payload_and_canary_changes_across_chunks) ... ok
+test_distinct_files_and_size_cap (test_memory_oracle.MemoryOracleTest.test_distinct_files_and_size_cap) ... ok
+test_equal_snapshots (test_memory_oracle.MemoryOracleTest.test_equal_snapshots) ... ok
+test_invalid_size_and_ranges_exit_distinctly (test_memory_oracle.MemoryOracleTest.test_invalid_size_and_ranges_exit_distinctly) ... ok
+test_mismatch_offsets_are_bounded_but_counts_are_exact (test_memory_oracle.MemoryOracleTest.test_mismatch_offsets_are_bounded_but_counts_are_exact) ... ok
+
+----------------------------------------------------------------------
+Ran 5 tests in 0.191s
+
+OK
