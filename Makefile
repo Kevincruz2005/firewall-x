@@ -1,7 +1,12 @@
-# Starter Makefile. Only `doctor` is real; every other target fails until implemented.
-# Never convert a placeholder into a fake pass.
 .RECIPEPREFIX = >
-.PHONY: doctor build qemu test test-native fault-matrix ai-eval report demo
+.PHONY: doctor build build-host qemu test test-native fault-matrix ai-eval report demo
+
+PYTHON ?= python3
+HOST_BUILD ?= build/host
+HOST_WARNINGS := -std=c11 -Wall -Wextra -Werror -pedantic -Wconversion -Wsign-conversion
+RECOVERY_DIR := runtime/recovery
+
+.DELETE_ON_ERROR:
 
 doctor:
 > @echo "== FIREWALL X doctor =="
@@ -14,5 +19,14 @@ doctor:
 > @echo "CPU virt flags: $$(grep -Eoc 'vmx|svm' /proc/cpuinfo)"
 > @free -g | awk 'NR==2{print "RAM GB total: "$$2}'
 
-build test test-native fault-matrix ai-eval report demo qemu:
+build-host: $(HOST_BUILD)/test_recovery
+
+$(HOST_BUILD)/test_recovery: $(RECOVERY_DIR)/recovery.c $(RECOVERY_DIR)/recovery.h tests/test_recovery.c
+> mkdir -p "$(@D)"
+> $(CC) $(CPPFLAGS) $(CFLAGS) $(HOST_WARNINGS) -I$(RECOVERY_DIR) $(filter %.c,$^) $(LDFLAGS) -o "$@"
+
+test: build-host
+> "$(HOST_BUILD)/test_recovery"
+
+build test-native fault-matrix ai-eval report demo qemu:
 > @echo "NOT IMPLEMENTED: make $@" ; exit 1

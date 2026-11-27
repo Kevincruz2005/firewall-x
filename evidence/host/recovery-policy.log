@@ -1,0 +1,15 @@
++ make test
+mkdir -p "build/host"
+cc   -std=c11 -Wall -Wextra -Werror -pedantic -Wconversion -Wsign-conversion -Iruntime/recovery runtime/recovery/recovery.c tests/test_recovery.c  -o "build/host/test_recovery"
+"build/host/test_recovery"
+recovery policy tests passed
++ make HOST_BUILD=build/host-analyzer CFLAGS=-fanalyzer test
+mkdir -p "build/host-analyzer"
+cc  -fanalyzer -std=c11 -Wall -Wextra -Werror -pedantic -Wconversion -Wsign-conversion -Iruntime/recovery runtime/recovery/recovery.c tests/test_recovery.c  -o "build/host-analyzer/test_recovery"
+"build/host-analyzer/test_recovery"
+recovery policy tests passed
++ make HOST_BUILD=build/host-sanitized 'CFLAGS=-g -fsanitize=address,undefined -fno-sanitize-recover=all -fno-pie' LDFLAGS=-no-pie test
+mkdir -p "build/host-sanitized"
+cc  -g -fsanitize=address,undefined -fno-sanitize-recover=all -fno-pie -std=c11 -Wall -Wextra -Werror -pedantic -Wconversion -Wsign-conversion -Iruntime/recovery runtime/recovery/recovery.c tests/test_recovery.c -no-pie -o "build/host-sanitized/test_recovery"
+"build/host-sanitized/test_recovery"
+recovery policy tests passed
