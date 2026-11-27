@@ -4,7 +4,7 @@ Evidence-gated DMA recovery for QNX 8.0. The driver died. The device didn't.
 
 FIREWALL X is designed to keep DMA memory under supervisor ownership after a driver exits. A replacement generation receives a lease only after the old generation's access is revoked, device activity is verified as resolved, and the retirement contract passes. The project targets QNX Global Hackathon 2026 in **Developer Tooling & Host Tools**. [Specification](docs/SPEC.md) · [Hackathon rules](docs/HACKATHON.md)
 
-**Native feasibility is blocked** `[UNSUPPORTED]`. This machine has QEMU 8.2.2 with Intel IOMMU and EDU models but lacks an accessible licensed QNX 8.0 SDK and guest. Guest boot, hardware DMA enforcement and the native fault matrix remain open. [Phase 0 result](PHASE_0_RESULT.md) · [Owner actions](NEEDS_HUMAN.md)
+**Native feasibility is in progress.** The QNX 8.0 test guest boots on QEMU 8.2.2, enumerates EDU and initializes the Intel VT-d unit `[NATIVE-HW-EMULATED]`. Device transfer enforcement and the full native fault matrix remain open. [Phase 0 result](PHASE_0_RESULT.md)
 
 ## Run the portable checks
 

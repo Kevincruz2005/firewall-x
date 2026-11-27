@@ -19,9 +19,10 @@ resolve_image() {
 ifs=$(resolve_image "$QNX_IFS")
 accel=${QNX_ACCEL:-tcg}
 case "$accel" in
-    tcg) ;;
+    tcg) cpu=max ;;
     kvm)
         [[ -c /dev/kvm && -r /dev/kvm && -w /dev/kvm ]] || fail 'KVM requires readable and writable /dev/kvm'
+        cpu=host
         ;;
     *) fail 'QNX_ACCEL must be tcg or kvm' ;;
 esac
@@ -36,13 +37,18 @@ command -v timeout >/dev/null || fail 'GNU timeout is required'
 
 args=(
     -no-user-config -nodefaults
-    -machine pc-q35-8.2 -accel "$accel"
+    -machine pc-q35-8.2 -accel "$accel" -cpu "$cpu"
     -smp 1 -m 1024
     -device intel-iommu -device edu
     -display none -serial stdio -monitor none
     -nic none -no-reboot
     -snapshot -kernel "$ifs"
 )
+if [[ -n ${QNX_VTD_TRACE:-} ]]; then
+    [[ "$QNX_VTD_TRACE" == /* && "$QNX_VTD_TRACE" != *[,$'\n']* && ! -e "$QNX_VTD_TRACE" && ! -L "$QNX_VTD_TRACE" ]] ||
+        fail 'QNX_VTD_TRACE must be a new absolute path without commas or newlines'
+    args+=(-trace "enable=vtd_dmar_enable,file=$QNX_VTD_TRACE")
+fi
 if [[ -n ${QNX_DISK:-} ]]; then
     disk=$(resolve_image "$QNX_DISK")
     [[ "$disk" == *.vmdk ]] || fail 'QNX_DISK must be a trusted local VMDK image'
