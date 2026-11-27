@@ -1,6 +1,6 @@
 # DMA recovery contract
 
-For a fail-stop driver crash, FIREWALL X keeps supervisor-owned backing memory and device addresses reserved until the retired generation passes independent access and device checks. The portable implementation verifies the ordering of these checks. The native services that provide the observations are pending. [Specification](../docs/SPEC.md) · [Phase 0 result](../PHASE_0_RESULT.md)
+For a fail-stop driver crash, FIREWALL X keeps supervisor-owned backing memory and device addresses reserved until the retired generation passes independent access and device checks. The portable implementation verifies the ordering of these checks. The QNX supervisor handles IPC and process lifecycle, with hardware observations still pending. [Specification](../docs/SPEC.md) · [Phase 0 result](../PHASE_0_RESULT.md)
 
 ## Ownership and trust
 
@@ -8,7 +8,7 @@ The native supervisor, kernel and IOMMU are trusted. The supervisor owns pinned 
 
 The portable API assumes the supervisor serializes calls and supplies authenticated, generation-scoped events. The native transport must identify the particular driver instance and connection across PID reuse, bind kernel death notifications to that instance, and reject stale connections. Drivers and external diagnostics have no authority to provide revocation or quiescence observations. The crash model covers fail-stop drivers and stale completions. Arbitrary compromised hardware and malicious privileged drivers are outside the trust boundary. Supervisor termination still requires separate native testing. [Supervisor API](../runtime/supervisor/supervisor.h) · [Specification](../docs/SPEC.md)
 
-For driver requests, the trusted adapter binds one authenticated connection before the first request in each generation, including while the replacement is starting. The portable supervisor checks the connection identity, its assigned generation, the generation in the request, and the `ACTIVE` phase before reserving a lease or accepting a completion. The native adapter must validate the wire message and derive the sender identity from its own connection state. Trusted region metadata stays in the supervisor, and the driver receives only the lease handle. Backend and kernel events use the existing trusted entry points. [Supervisor API](../runtime/supervisor/supervisor.h)
+For driver requests, the trusted adapter binds one authenticated connection before the first request in each generation, including while the replacement is starting. The portable supervisor checks the connection identity, its assigned generation, the generation in the request, and the `ACTIVE` phase before reserving a lease or accepting a completion. The QNX adapter validates the wire message and derives the sender identity from kernel-provided connection metadata. Trusted region metadata stays in the supervisor, and the driver receives only the lease handle. Backend and kernel events use the existing trusted entry points. [Supervisor API](../runtime/supervisor/supervisor.h) · [QNX supervisor](../docs/QNX_SUPERVISOR.md)
 
 ## Transition evidence
 
