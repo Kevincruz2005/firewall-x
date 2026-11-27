@@ -45,6 +45,27 @@ def render_html(report):
         f'<li>{escape(row["name"])} · {escape(row["availability"])}</li>'
         for row in report["baselines"]
     )
+    deployment = ""
+    if report["qnx_deployment"]:
+        rows_deployment = "\n".join(
+            f'<tr><th scope="row">{escape(row["id"].capitalize())} withheld</th>'
+            f'<td>{escape(row["status"].capitalize())} {escape(row["label"])}</td>'
+            f'<td>{escape(row["serial_log"])}'
+            f'<details><summary>SHA-256</summary><code>{escape(row["serial_sha256"])}</code></details></td></tr>'
+            for row in report["qnx_deployment"]
+        )
+        deployment = f"""
+  <h2>QNX service verification</h2>
+  <p>QNX 8.0 verified resource-manager IPC, process security and driver lifecycle.
+    The device backend was simulated [HOST-SIM]. Hardware DMA enforcement remains unresolved.</p>
+  <div class="overflow" tabindex="0" role="region" aria-label="QNX service runs">
+    <table aria-label="QNX service runs">
+      <thead><tr><th scope="col">Simulated device check</th><th scope="col">Service result</th>
+        <th scope="col">Raw QNX serial log</th></tr></thead>
+      <tbody>{rows_deployment}</tbody>
+    </table>
+  </div>
+"""
     return f"""<!doctype html>
 <html lang="en">
 <meta charset="utf-8">
@@ -60,6 +81,7 @@ def render_html(report):
     <a href="fault_matrix.json">JSON report</a>
     <a href="fault_matrix.csv">CSV report</a>
   </nav>
+  {deployment}
   <h2 id="scenarios">Required scenarios</h2>
   <div class="overflow" tabindex="0" role="region" aria-labelledby="scenarios">
     <table aria-labelledby="scenarios">

@@ -1,4 +1,4 @@
-"""Report the required fault matrix and any portable host evidence."""
+"""Report the fault matrix, portable trials and verified QNX deployment runs."""
 
 import argparse
 import csv
@@ -6,6 +6,7 @@ import json
 from pathlib import Path
 
 from dashboard.report import render_html
+from proof.qnx_supervisor_oracle import verify as verify_qnx_deployment
 
 SCENARIOS = (
     ("normal-dma", "Normal DMA", "Correct data transfer"),
@@ -92,14 +93,34 @@ def read_host_evidence(path):
     return {"label": HOST_LABEL, "seed": data["seed"], "trials": data["trials"]}, results
 
 
-def build_report(host_evidence=None):
+def build_report(host_evidence=None, *, qnx_revocation_log=None, qnx_quiescence_log=None):
     metadata, host_results = (None, {}) if host_evidence is None else read_host_evidence(host_evidence)
+    deployment = []
+    for hold, serial in (("revocation", qnx_revocation_log), ("quiescence", qnx_quiescence_log)):
+        if serial is not None:
+            try:
+                verified = verify_qnx_deployment(serial, hold)
+            except (OSError, ValueError) as error:
+                raise ValueError(f"QNX {hold} deployment log {serial}: {error}") from error
+            deployment.append({
+                "id": hold,
+                "status": "passed",
+                "label": "[NATIVE-HW-EMULATED]",
+                "scope": "QNX 8.0 resource-manager IPC, process security and driver lifecycle",
+                "device_backend": verified["device_backend"],
+                "device_backend_label": HOST_LABEL,
+                "hardware_dma_enforcement": verified["hardware_dma_enforcement"],
+                "verified_cases": verified["verified_cases"],
+                "serial_log": str(serial) if serial.is_absolute() else f"./{serial}",
+                "serial_sha256": verified["serial_sha256"],
+            })
     return {
         "schema_version": 1,
         "release_status": "blocked",
         "native_reason": NATIVE_REASON,
         "host_scope": HOST_SCOPE,
         "host_suite": metadata,
+        "qnx_deployment": deployment,
         "scenarios": [
             {
                 "id": scenario_id,
@@ -128,18 +149,25 @@ def write_report(report, output_dir):
         writer.writerow([
             "type", "id", "name", "required_outcome", "native_status", "native_label",
             "host_label", "host_passed", "host_failed", "host_scope", "baseline_availability", "release_status",
+            "device_backend", "serial_log", "serial_sha256",
         ])
         for row in report["scenarios"]:
             host = row["host"] or {}
             writer.writerow([
                 "scenario", row["id"], row["scenario"], row["required_outcome"],
                 row["native_status"], row["native_label"], host.get("label"), host.get("passed"), host.get("failed"),
-                report["host_scope"] if host else "", "", report["release_status"],
+                report["host_scope"] if host else "", "", report["release_status"], "", "", "",
             ])
         for row in report["baselines"]:
             writer.writerow([
                 "baseline", row["id"], row["name"], "", "", row["label"], "", "", "", "",
-                row["availability"], report["release_status"],
+                row["availability"], report["release_status"], "", "", "",
+            ])
+        for row in report["qnx_deployment"]:
+            writer.writerow([
+                "qnx-deployment", row["id"], row["scope"], "", row["status"], row["label"],
+                row["device_backend_label"], "", "", "", "", report["release_status"],
+                row["device_backend"], row["serial_log"], row["serial_sha256"],
             ])
     (output_dir / "fault_matrix.html").write_text(render_html(report), encoding="utf-8")
 
@@ -148,10 +176,14 @@ def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--output-dir", type=Path, required=True)
     parser.add_argument("--host-evidence", type=Path)
+    parser.add_argument("--qnx-revocation-log", type=Path, help="raw serial log from the deployment revocation image")
+    parser.add_argument("--qnx-quiescence-log", type=Path, help="raw serial log from the deployment quiescence image")
     parser.add_argument("--require-native", action="store_true", help="fail if native evidence is unresolved")
     args = parser.parse_args(argv)
     try:
-        write_report(build_report(args.host_evidence), args.output_dir)
+        report = build_report(args.host_evidence, qnx_revocation_log=args.qnx_revocation_log,
+                              qnx_quiescence_log=args.qnx_quiescence_log)
+        write_report(report, args.output_dir)
     except (OSError, ValueError, RecursionError) as error:
         parser.error(str(error))
     if args.require_native:

@@ -43,4 +43,17 @@ In this sequence the first fixture terminates abruptly and its replacement exits
 
 The independent driver and guest harness check malformed requests, unauthorized connections, reused descriptor numbers, stale generations, duplicate completion, an exhausted pool and unavailable hardware. The harness uses `on` to launch an unrelated process with the same UID/GID as the managed driver and verifies denial at open. It uses `pidin` to inspect the running service’s effective ability configuration. The host oracle verifies the QNX observations, checks PID, generation and token transitions, and requires a retained lease and living supervisor in both terminal cases. Reproduction prints the private directory containing serial output and the JSON verdict. [QNX pidin](https://www.qnx.com/developers/docs/8.0/com.qnx.doc.neutrino.utilities/topic/p/pidin.html) · [Evidence index](../EVIDENCE_INDEX.md)
 
+Run the report from the repository root. Replace the two directory variables with the private paths printed for the corresponding boots.
+
+```sh
+make report
+python3 -m proof.fault_matrix \
+  --host-evidence build/evidence/host_trials.json \
+  --qnx-revocation-log "$revocation_run/serial-text.log" \
+  --qnx-quiescence-log "$quiescence_run/serial-text.log" \
+  --output-dir build/evidence/deployment-report
+```
+
+Either log can be supplied on its own. Each supplied log must pass the independent deployment verifier. The report includes a local path and SHA-256 for each verified input.
+
 QNX IPC, credentials, privilege restrictions and process lifecycle are `[NATIVE-HW-EMULATED]` evidence. Device-side revocation, quiescence and reclaimability in these tests are `[HOST-SIM]`. Phase 0 remains **UNRESOLVED** and `make test-native` still requires independent native DMA evidence. [Phase 0 result](../PHASE_0_RESULT.md)

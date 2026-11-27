@@ -83,3 +83,15 @@ class FaultMatrixTests(unittest.TestCase):
                     }), encoding="utf-8")
                     with self.assertRaises(ValueError):
                         build_report(path)
+
+    def test_rejects_a_self_reported_deployment_verdict(self):
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "verdict.json"
+            path.write_text(json.dumps({
+                "passed": True,
+                "transport": "resource-manager",
+                "hardware_dma_enforcement": "unavailable",
+                "verified_cases": ["hardware", "replacement", "revocation"],
+            }), encoding="utf-8")
+            with self.assertRaisesRegex(ValueError, "missing QNX 8.0 guest identity"):
+                build_report(qnx_revocation_log=path)

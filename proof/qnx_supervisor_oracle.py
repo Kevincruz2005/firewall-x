@@ -3,6 +3,7 @@
 import argparse
 import json
 import re
+from hashlib import sha256
 from pathlib import Path
 
 
@@ -165,6 +166,7 @@ def verify(serial, deployment_hold=None):
     }
     if deployed:
         result["service_abilities"] = "verified with QNX pidin"
+        result["serial_sha256"] = sha256(content).hexdigest()
     return result
 
 

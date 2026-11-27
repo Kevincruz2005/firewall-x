@@ -20,6 +20,8 @@ Open `build/evidence/fault_matrix.html` or read the adjacent JSON and CSV. The d
 
 With the QNX SDK environment loaded, `make test-qnx-deployment` boots QNX and verifies the `/dev/firewall` service, its process-security policy and driver lifecycle with a simulated device backend. The hardware acceptance gate remains open. [QNX startup and verification](docs/QNX_SUPERVISOR.md) · [Deployment evidence](EVIDENCE_INDEX.md)
 
+To add the QNX service results to a local report, pass the two raw serial logs printed by `make test-qnx-deployment`. The report rechecks each run and records its source and SHA-256 in JSON, CSV and HTML. [Report commands](docs/QNX_SUPERVISOR.md#evidence)
+
 Replay with `make HOST_SEED=123 HOST_ROUNDS=110 report`. A failing host trial exits nonzero and prints its scenario, round and exact replay command. `make test-native` and `make fault-matrix` write the current report and fail while native evidence is unresolved. [Test run](evidence/host/proof-report.log)
 
 ## Resume native feasibility
