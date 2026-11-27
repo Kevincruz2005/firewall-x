@@ -201,6 +201,15 @@ static bool run_driver(struct endpoint *connection, char **argv, pid_t pid, int 
 {
     const struct endpoint endpoint = *connection;
     struct fw_qnx_reply reply;
+    if (strcmp(argv[4], "crash-before-attach") == 0) {
+        if (!endpoint.deployed || generation != 2 || !check_worker_policy(pid) ||
+            !request(endpoint, FW_QNX_ACQUIRE, generation, 0, &reply, EACCES))
+            return false;
+        puts("FW_TEST replacement_unattached_lease denied");
+        if (kill(getpid(), SIGKILL) == -1)
+            perror("fixture termination before attach");
+        return false;
+    }
     if (strcmp(argv[4], "outsider") == 0) {
         if (!request(endpoint, FW_QNX_ATTACH, generation, 0, &reply, EACCES))
             return false;
@@ -276,7 +285,8 @@ int main(int argc, char **argv)
         (!deployed && !parse_number(argv[2], INT_MAX, &chid)) ||
         !parse_number(argv[3], UINT64_MAX, &generation) || generation == 0 ||
         (strcmp(argv[4], "normal") != 0 && strcmp(argv[4], "crash") != 0 &&
-         strcmp(argv[4], "outsider") != 0) || setvbuf(stdout, NULL, _IOLBF, 0) != 0)
+         strcmp(argv[4], "outsider") != 0 && strcmp(argv[4], "crash-before-attach") != 0) ||
+        setvbuf(stdout, NULL, _IOLBF, 0) != 0)
         return EXIT_FAILURE;
 
     const int id = connect_endpoint(deployed, (pid_t)pid, (int)chid);

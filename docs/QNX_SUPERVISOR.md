@@ -30,6 +30,7 @@ With the licensed QNX SDP 8.0 installed, build and run the diskless test images 
 source "$HOME/qnx800/qnxsdp-env.sh"
 make QNX_BUILD=build/qnx/deployment-tcg test-qnx-deployment
 QNX_ACCEL=kvm make QNX_BUILD=build/qnx/deployment-kvm test-qnx-deployment
+make QNX_BUILD=build/qnx/replacement-startup test-qnx-replacement-startup
 make QNX_BUILD=build/qnx/deployment-raw test-qnx-supervisor
 ```
 
@@ -40,6 +41,8 @@ make QNX_BUILD=build/qnx/deployment-raw test-qnx-supervisor
 ```
 
 In this sequence the first fixture terminates abruptly and its replacement exits orderly. Substitute `revocation-unverified` or `quiescence-unverified` for `verified` to observe a terminal hold. The integration target uses separate boots for the two terminal cases so each service can retain its lease until guest shutdown. The original local channel remains available through `make test-qnx-supervisor`.
+
+`make test-qnx-replacement-startup` exercises a separate terminal case. The replacement opens the service, checks that a lease request returns `EACCES` before attaching, and then terminates itself. The oracle checks the replacement PID, confirms generation 2 enters `FAILED_SAFE` with zero leases, and checks that the service remains alive. The original driver's simulated recovery checks still run before the replacement starts.
 
 ## Evidence
 

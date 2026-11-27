@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-if [[ $# -lt 1 || $# -gt 2 ]] || [[ $# == 2 && $2 != revocation && $2 != quiescence ]]; then
-    printf 'Usage: %s QNX_IFS [revocation|quiescence]\n' "$0" >&2
+if [[ $# -lt 1 || $# -gt 2 ]] || [[ $# == 2 && $2 != revocation && $2 != quiescence && $2 != replacement-startup ]]; then
+    printf 'Usage: %s QNX_IFS [revocation|quiescence|replacement-startup]\n' "$0" >&2
     exit 2
 fi
 
@@ -24,6 +24,9 @@ fi
 
 oracle_args=("$run_dir/serial-text.log")
 if [[ $# == 2 ]]; then
-    oracle_args+=("$2" --require-backing)
+    oracle_args+=("$2")
+    if [[ $2 != replacement-startup ]]; then
+        oracle_args+=(--require-backing)
+    fi
 fi
 python3 -m proof.qnx_supervisor_oracle "${oracle_args[@]}" | tee "$run_dir/oracle.json"

@@ -1,5 +1,5 @@
 .RECIPEPREFIX = >
-.PHONY: doctor build build-host qnx-toolchain-check qnx-phase0-image qnx-phase0-boot qnx-supervisor-image test-qnx-supervisor qnx-deployment-images test-qnx-deployment qemu test check-recovery test-native fault-matrix ai-eval report demo
+.PHONY: doctor build build-host qnx-toolchain-check qnx-phase0-image qnx-phase0-boot qnx-supervisor-image test-qnx-supervisor qnx-deployment-images test-qnx-deployment test-qnx-replacement-startup qemu test check-recovery test-native fault-matrix ai-eval report demo
 
 PYTHON ?= python3
 HOST_BUILD ?= build/host
@@ -73,6 +73,11 @@ qnx-deployment-images: qnx-supervisor-image
 test-qnx-deployment: qnx-deployment-images
 > bash scripts/test-qnx-supervisor.sh "$(abspath $(QNX_BUILD))/deployment-revocation.ifs" revocation
 > bash scripts/test-qnx-supervisor.sh "$(abspath $(QNX_BUILD))/deployment-quiescence.ifs" quiescence
+
+test-qnx-replacement-startup: qnx-supervisor-image
+> printf '%s\n' replacement-startup > "$(QNX_BUILD)/supervisor-replacement-startup"
+> FIREWALL_QNX_ARTIFACTS="$(abspath $(QNX_BUILD))" FIREWALL_QNX_CHECKS="$(abspath qnx/tests/supervisor.sh)" FIREWALL_QNX_MODE="$(abspath $(QNX_BUILD))/supervisor-replacement-startup" mkifs qnx/buildfiles/supervisor.build "$(QNX_BUILD)/deployment-replacement-startup.ifs"
+> bash scripts/test-qnx-supervisor.sh "$(abspath $(QNX_BUILD))/deployment-replacement-startup.ifs" replacement-startup
 
 $(HOST_BUILD)/test_recovery: $(RECOVERY_CORE) tests/test_recovery.c
 > mkdir -p "$(@D)"

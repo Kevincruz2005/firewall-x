@@ -9,6 +9,8 @@ from pathlib import Path
 
 CASES = ("hardware", "replacement", "revocation", "quiescence", "end")
 MAX_SERIAL_BYTES = 128 * 1024
+SERVICE_START = "FW service path=/dev/firewall uid=48000 gid=48000 driver_uid=48001 driver_gid=48001"
+DRIVER_POLICY = "FW_TEST driver uid=48001 gid=48001 signal_supervisor=denied public_channel=denied"
 
 
 def generation_events(lines, start, generation, token, normal, deployed):
@@ -20,7 +22,7 @@ def generation_events(lines, start, generation, token, normal, deployed):
     pid = match.group(1)
     expected = [f"FW spawn generation={generation} pid={pid}"]
     if deployed:
-        expected.append("FW_TEST driver uid=48001 gid=48001 signal_supervisor=denied public_channel=denied")
+        expected.append(DRIVER_POLICY)
     else:
         expected.append("FW_TEST outsider denied")
     expected.extend([
@@ -48,6 +50,47 @@ def simulated_checks(generation):
         f"FW verified generation={generation} check={check} backend=simulated"
         for check in ("revocation", "quiescence")
     ]
+
+
+def replacement_spawn_offset(lines, first):
+    restart = simulated_checks(1) + [
+        "FW reclaimable generation=1 backend=simulated",
+        "FW restarting retired=1 generation=2",
+    ]
+    if lines[first:first + len(restart)] != restart:
+        raise ValueError("replacement started before the simulated verification completed")
+    return first + len(restart)
+
+
+def verify_replacement_startup(cases, serial_lines, digest):
+    if tuple(cases) != ("replacement-startup", "end") or cases["end"]:
+        raise ValueError("missing replacement-startup case")
+    startup = cases["replacement-startup"]
+    if startup[:2] != ["FW backend=simulated verification=verified", SERVICE_START]:
+        raise ValueError("replacement-startup case requires the simulated backend")
+    first = generation_events(startup, 2, 1, 1, False, True)
+    second = replacement_spawn_offset(startup, first)
+    replacement = startup[second:]
+    spawn = re.fullmatch(r"FW spawn generation=2 pid=([1-9][0-9]*)", replacement[0]) if replacement else None
+    if spawn is None or replacement[1:] != [
+        DRIVER_POLICY,
+        "FW_TEST replacement_unattached_lease denied",
+        f"FW exit generation=2 pid={spawn[1]} kind=unexpected signal=9 notice=pulse",
+        "FW failed_safe generation=2 held=0 reason=lifecycle",
+        "FW_TEST hold_alive=0",
+    ]:
+        raise ValueError("replacement admitted before attach or startup failure did not hold safely")
+    if [line for line in serial_lines if line.startswith("FW_BACKING ")] != ["FW_BACKING allocated bytes=4096"]:
+        raise ValueError("startup failure did not retain the service backing")
+    return {
+        "passed": True,
+        "qnx_ipc_and_process_lifecycle": "observed in QNX 8.0",
+        "device_backend": "simulated",
+        "hardware_dma_enforcement": "unavailable",
+        "transport": "resource-manager",
+        "verified_cases": ["replacement-startup"],
+        "serial_sha256": digest,
+    }
 
 
 def verify_service_policy(lines, pid_marker):
@@ -141,6 +184,9 @@ def verify(serial, deployment_hold=None, *, require_backing=False):
             if current is None:
                 raise ValueError("evidence appeared before the case marker")
             cases[current].append(line)
+    if deployment_hold == "replacement-startup":
+        return verify_replacement_startup(cases, serial_lines, sha256(content).hexdigest())
+
     deployed = deployment_hold is not None
     check_backing = deployed and (require_backing or any(line.startswith("FW_BACKING ") for line in serial_lines))
     expected_cases = ("hardware", "replacement", deployment_hold, "end") if deployed else CASES
@@ -149,7 +195,7 @@ def verify(serial, deployment_hold=None, *, require_backing=False):
 
     absent = ["FW_TEST endpoint_absent=0"] if deployed else []
     outsider = ["FW_TEST same_uid_outsider denied", "FW_TEST outsider_exit=0"] if deployed else []
-    service = ["FW service path=/dev/firewall uid=48000 gid=48000 driver_uid=48001 driver_gid=48001"] if deployed else []
+    service = [SERVICE_START] if deployed else []
     if cases["hardware"] != ["FW backend=hardware status=unavailable", "FW_TEST hardware_exit=2"] + absent:
         raise ValueError("hardware mode did not refuse to start")
 
@@ -158,13 +204,7 @@ def verify(serial, deployment_hold=None, *, require_backing=False):
     if replacement[:len(prefix)] != prefix:
         raise ValueError("replacement case requires the explicit simulated backend")
     first = generation_events(replacement, len(prefix), 1, 1, False, deployed)
-    restart = simulated_checks(1) + [
-        "FW reclaimable generation=1 backend=simulated",
-        "FW restarting retired=1 generation=2",
-    ]
-    if replacement[first:first + len(restart)] != restart:
-        raise ValueError("replacement started before the simulated verification completed")
-    second = generation_events(replacement, first + len(restart), 2, 2, True, deployed)
+    second = generation_events(replacement, replacement_spawn_offset(replacement, first), 2, 2, True, deployed)
     if replacement[second:] != simulated_checks(2) + [
         "FW reclaimable generation=2 backend=simulated", "FW_TEST supervisor_exit=0"
     ] + outsider + absent:
@@ -214,11 +254,11 @@ def verify(serial, deployment_hold=None, *, require_backing=False):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("serial", type=Path)
-    parser.add_argument("deployment_hold", nargs="?", choices=("revocation", "quiescence"))
+    parser.add_argument("deployment_hold", nargs="?", choices=("revocation", "quiescence", "replacement-startup"))
     parser.add_argument("--require-backing", action="store_true")
     args = parser.parse_args()
-    if args.require_backing and args.deployment_hold is None:
-        parser.error("--require-backing requires a deployment hold case")
+    if args.require_backing and args.deployment_hold not in ("revocation", "quiescence"):
+        parser.error("--require-backing requires a revocation or quiescence case")
     try:
         result = verify(args.serial, args.deployment_hold, require_backing=args.require_backing)
     except (OSError, ValueError) as error:

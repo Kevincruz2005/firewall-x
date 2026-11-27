@@ -1,5 +1,23 @@
 toybox uname -s -r
 read -r transport < /proc/boot/supervisor-mode
+if [ "$transport" = replacement-startup ]; then
+    echo "FW_TEST case=replacement-startup"
+    log=/dev/shmem/fw-startup.log
+    fw-qnx-supervisor --service --simulate verified /proc/boot/fw-qnx-driver-fixture crash crash-before-attach > "$log" 2>&1 &
+    supervisor=$!
+    for attempt in 1 2 3 4 5; do
+        if toybox grep -q '^FW failed_safe generation=2 held=0 reason=lifecycle$' "$log"; then
+            break
+        fi
+        toybox sleep 1
+    done
+    toybox cat "$log"
+    kill -0 "$supervisor"
+    echo "FW_TEST hold_alive=$?"
+    echo "FW_TEST case=end"
+    shutdown
+    exit
+fi
 case "$transport" in
     local) set --; reasons='revocation quiescence' ;;
     revocation|quiescence) set -- --service; reasons=$transport ;;
