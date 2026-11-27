@@ -1,8 +1,9 @@
 .RECIPEPREFIX = >
-.PHONY: doctor build build-host qemu test check-recovery test-native fault-matrix ai-eval report demo
+.PHONY: doctor build build-host qnx-toolchain-check qemu test check-recovery test-native fault-matrix ai-eval report demo
 
 PYTHON ?= python3
 HOST_BUILD ?= build/host
+QNX_BUILD ?= build/qnx
 REPORT_DIR ?= build/evidence
 HOST_SEED ?= 123
 HOST_ROUNDS ?= 110
@@ -21,6 +22,12 @@ doctor:
 > @echo "== FIREWALL X doctor =="
 > @for t in git python3 make; do command -v $$t >/dev/null && echo "ok   $$t" || echo "MISS $$t"; done
 > @command -v qemu-system-x86_64 >/dev/null && qemu-system-x86_64 --version | head -1 || echo "MISS qemu-system-x86_64"
+> @qsc=$$(command -v qnxsoftwarecenter_clt || true); \
+> if [ -z "$$qsc" ] && [ -x "$$HOME/qnx/qnxsoftwarecenter/qnxsoftwarecenter_clt" ]; then \
+>     qsc="$$HOME/qnx/qnxsoftwarecenter/qnxsoftwarecenter_clt"; \
+> fi; \
+> if [ -n "$$qsc" ]; then printf 'ok   QNX Software Center CLI: %s\n' "$$qsc"; \
+> else printf '%s\n' 'MISS QNX Software Center CLI'; fi
 > @command -v qcc >/dev/null && echo "ok   qcc: $$(command -v qcc)" || echo "MISS qcc (source qnxsdp-env.sh first)"
 > @echo "QNX_HOST=$${QNX_HOST:-<unset>}"
 > @echo "QNX_TARGET=$${QNX_TARGET:-<unset>}"
@@ -29,6 +36,15 @@ doctor:
 > @free -g | awk 'NR==2{print "RAM GB total: "$$2}'
 
 build-host: $(HOST_BUILD)/test_recovery $(HOST_BUILD)/test_dma_pool $(HOST_BUILD)/host_trials $(HOST_BUILD)/check_recovery
+
+qnx-toolchain-check: $(RECOVERY_CORE) tests/test_recovery.c
+> @if ! command -v qcc >/dev/null || [ ! -d "$${QNX_HOST:-}" ] || [ ! -d "$${QNX_TARGET:-}" ]; then \
+>     printf '%s\n' 'Source the activated QNX SDP 8.0 qnxsdp-env.sh before running this check.' >&2; \
+>     exit 1; \
+> fi
+> mkdir -p "$(QNX_BUILD)"
+> qcc -Vgcc_ntox86_64 $(HOST_WARNINGS) -I$(RECOVERY_DIR) $(filter %.c,$^) -o "$(QNX_BUILD)/test_recovery"
+> file "$(QNX_BUILD)/test_recovery"
 
 $(HOST_BUILD)/test_recovery: $(RECOVERY_CORE) tests/test_recovery.c
 > mkdir -p "$(@D)"
