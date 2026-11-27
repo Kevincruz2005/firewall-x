@@ -1,10 +1,11 @@
-#!/usr/bin/env python3
 """Report the required fault matrix and any portable host evidence."""
 
 import argparse
 import csv
 import json
 from pathlib import Path
+
+from dashboard.report import render_html
 
 SCENARIOS = (
     ("normal-dma", "Normal DMA", "Correct data transfer"),
@@ -139,6 +140,7 @@ def write_report(report, output_dir):
                 "baseline", row["id"], row["name"], "", "", row["label"], "", "", "", "",
                 row["availability"], report["release_status"],
             ])
+    (output_dir / "fault_matrix.html").write_text(render_html(report), encoding="utf-8")
 
 
 def main(argv=None):

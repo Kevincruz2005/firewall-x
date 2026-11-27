@@ -7,7 +7,10 @@ license*
 *.ifs
 *.img
 *.qcow2
+*.vmdk
 *.iso
+ifs.bin
+qnx_sdp*.tar.gz*
 bsp*/
 sdp*/
 # Secrets

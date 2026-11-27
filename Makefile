@@ -1,5 +1,5 @@
 .RECIPEPREFIX = >
-.PHONY: doctor build build-host qemu test test-native fault-matrix ai-eval report demo
+.PHONY: doctor build build-host qemu test check-recovery test-native fault-matrix ai-eval report demo
 
 PYTHON ?= python3
 HOST_BUILD ?= build/host
@@ -28,7 +28,7 @@ doctor:
 > @echo "CPU virt flags: $$(grep -Eoc 'vmx|svm' /proc/cpuinfo)"
 > @free -g | awk 'NR==2{print "RAM GB total: "$$2}'
 
-build-host: $(HOST_BUILD)/test_recovery $(HOST_BUILD)/test_dma_pool $(HOST_BUILD)/host_trials
+build-host: $(HOST_BUILD)/test_recovery $(HOST_BUILD)/test_dma_pool $(HOST_BUILD)/host_trials $(HOST_BUILD)/check_recovery
 
 $(HOST_BUILD)/test_recovery: $(RECOVERY_CORE) tests/test_recovery.c
 > mkdir -p "$(@D)"
@@ -42,9 +42,17 @@ $(HOST_BUILD)/host_trials: $(RECOVERY_CORE) $(MEMORY_CORE) $(SUPERVISOR_CORE) pr
 > mkdir -p "$(@D)"
 > $(CC) $(CPPFLAGS) $(CFLAGS) $(HOST_WARNINGS) $(HOST_INCLUDES) $(filter %.c,$^) $(LDFLAGS) -o "$@"
 
+$(HOST_BUILD)/check_recovery: $(RECOVERY_CORE) proof/check_recovery.c
+> mkdir -p "$(@D)"
+> $(CC) $(CPPFLAGS) $(CFLAGS) $(HOST_WARNINGS) $(HOST_INCLUDES) $(filter %.c,$^) $(LDFLAGS) -o "$@"
+
+check-recovery: $(HOST_BUILD)/check_recovery
+> "$(HOST_BUILD)/check_recovery"
+
 test: build-host
 > "$(HOST_BUILD)/test_recovery"
 > "$(HOST_BUILD)/test_dma_pool"
+> "$(HOST_BUILD)/check_recovery"
 > "$(HOST_BUILD)/host_trials" "$(HOST_SEED)" "$(HOST_ROUNDS)" > "$(HOST_BUILD)/test-host-trials.json"
 > $(PYTHON) -m unittest discover -s tests -v
 
@@ -52,10 +60,10 @@ report: $(HOST_BUILD)/host_trials
 > mkdir -p "$(REPORT_DIR)"
 > @trial_status=0; \
 > "$(HOST_BUILD)/host_trials" "$(HOST_SEED)" "$(HOST_ROUNDS)" > "$(REPORT_DIR)/host_trials.json" || trial_status=$$?; \
-> $(PYTHON) proof/fault_matrix.py --host-evidence "$(REPORT_DIR)/host_trials.json" --output-dir "$(REPORT_DIR)" && exit "$$trial_status"
+> $(PYTHON) -m proof.fault_matrix --host-evidence "$(REPORT_DIR)/host_trials.json" --output-dir "$(REPORT_DIR)" && exit "$$trial_status"
 
 fault-matrix: report
-> $(PYTHON) proof/fault_matrix.py --host-evidence "$(REPORT_DIR)/host_trials.json" --output-dir "$(REPORT_DIR)" --require-native
+> $(PYTHON) -m proof.fault_matrix --host-evidence "$(REPORT_DIR)/host_trials.json" --output-dir "$(REPORT_DIR)" --require-native
 
 test-native: fault-matrix
 

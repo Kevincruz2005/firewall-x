@@ -2,5 +2,26 @@
 
 Evidence-gated DMA recovery for QNX 8.0. The driver died. The device didn't.
 
-Status: pre-feasibility. See `docs/SPEC.md` and `PROJECT_STATE.md`.
-(Replace with the real README at the documentation milestone. Every claim must trace to EVIDENCE_INDEX.md.)
+FIREWALL X is designed to keep DMA memory under supervisor ownership after a driver exits. A replacement generation receives a lease only after the old generation's access is revoked, device activity is verified as resolved, and the retirement contract passes. The project targets QNX Global Hackathon 2026 in **Developer Tooling & Host Tools**. [Specification](docs/SPEC.md) · [Hackathon rules](docs/HACKATHON.md)
+
+**Native feasibility is blocked** `[UNSUPPORTED]`. This machine has QEMU 8.2.2 with Intel IOMMU and EDU models but lacks an accessible licensed QNX 8.0 SDK and guest. Guest boot, hardware DMA enforcement and the native fault matrix remain open. [Phase 0 result](PHASE_0_RESULT.md) · [Owner actions](NEEDS_HUMAN.md)
+
+## Run the portable checks
+
+On a Linux host with a C11 compiler, GNU Make and Python 3, run these commands from the repository root.
+
+```sh
+make doctor
+make test
+make report
+```
+
+Open `build/evidence/fault_matrix.html` or read the adjacent JSON and CSV. The default seed produces 1,210 executions across 11 portable scenarios `[HOST-SIM]`. The model checker compares 4,320 transitions against an independent specification oracle `[MODEL-CHECKED]`. The memory oracle has five fixture-based tests `[UNIT]`. [Evidence index](EVIDENCE_INDEX.md)
+
+Replay with `make HOST_SEED=123 HOST_ROUNDS=110 report`. A failing host trial exits nonzero and prints its scenario, round and exact replay command. `make test-native` and `make fault-matrix` write the current report and fail while native evidence is unresolved. [Test run](evidence/host/proof-report.log)
+
+## Resume native feasibility
+
+Activate and install the QNX SDP 8.0 components listed in [Owner actions](NEEDS_HUMAN.md). Then source the installed `qnxsdp-env.sh` and follow [QNX and QEMU setup](docs/PREFLIGHT.md). The first target is a licensed x86-64 QNX IFS on the pinned `pc-q35-8.2` machine. Record the exact SDK version, available SMMUMAN and PCI components, guest boot output and verified device behavior. [Raw host probe](evidence/phase0/host-probe.log)
+
+See the [recovery contract](contracts/RECOVERY.md) for ownership, trust boundaries and verification requirements. [Development log](Development.md) records completed work. [Project state](PROJECT_STATE.md) tracks the next executable step.

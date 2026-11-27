@@ -40,16 +40,21 @@ class FaultMatrixTests(unittest.TestCase):
             }), encoding="utf-8")
             output_dir = root / "report"
             command = [
-                sys.executable, str(ROOT / "proof" / "fault_matrix.py"),
+                sys.executable, "-m", "proof.fault_matrix",
                 "--host-evidence", str(host_path), "--output-dir", str(output_dir),
             ]
-            subprocess.run(command, check=True, capture_output=True)
-            gate = subprocess.run([*command, "--require-native"], capture_output=True)
+            subprocess.run(command, check=True, capture_output=True, cwd=ROOT)
+            gate = subprocess.run([*command, "--require-native"], capture_output=True, cwd=ROOT)
             self.assertEqual(gate.returncode, 1)
             report = json.loads((output_dir / "fault_matrix.json").read_text(encoding="utf-8"))
             self.assertEqual(report["release_status"], "blocked")
             self.assertEqual(report["host_suite"]["trials"], 1200)
             self.assertTrue(all(row["native_status"] == "unresolved" for row in report["scenarios"]))
+            html = (output_dir / "fault_matrix.html").read_text(encoding="utf-8")
+            self.assertIn("Release blocked.", html)
+            self.assertIn("1,200 host trials at seed 123. 1 failure.", html)
+            self.assertIn("1199 passed, 1 failed", html)
+            self.assertEqual(html.count("[UNSUPPORTED]"), 19)
             with (output_dir / "fault_matrix.csv").open(newline="", encoding="utf-8") as stream:
                 rows = list(csv.DictReader(stream))
             self.assertEqual(len(rows), 22)
