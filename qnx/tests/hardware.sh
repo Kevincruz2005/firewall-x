@@ -25,8 +25,14 @@ case "$kind" in
             toybox grep -q '^FW_WL started' "$log" && break
             toybox sleep 1
         done
+        # The workload's own device (00:02.0) is observed while the service runs
+        # alongside it and again after the service has gone.
+        echo "FW_CHECKPOINT seq=9101 name=workload-alongside devfn=0x10 bar=0x0 pages=none"
+        read -r answer
         service
         echo "FW_TEST supervisor_exit=$?"
+        echo "FW_CHECKPOINT seq=9102 name=workload-after-service devfn=0x10 bar=0x0 pages=none"
+        read -r answer
         : > "$stop"
         wait "$workload"
         echo "FW_TEST workload_exit=$?"

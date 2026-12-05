@@ -60,10 +60,15 @@ class Run:
         self.text = "\n".join(self.lines)
         self.checkpoints = {}
         self.order = []
+        # Checkpoints that observe another device's VT-d context and no memory.
+        self.devices = {}
         for line in self._read("checkpoints.jsonl").splitlines():
             record = json.loads(line)
-            if record["name"] in self.checkpoints:
+            if record["name"] in self.checkpoints or record["name"] in self.devices:
                 raise ValueError(f"duplicate checkpoint {record['name']}")
+            if not record["pages"] and "access" not in record:
+                self.devices[record["name"]] = record
+                continue
             record["data"] = [self._page(entry["file"]) for entry in record["pages"]]
             if len(record["data"]) != POOL_PAGES + 2 or len(record.get("access", ())) != POOL_PAGES + 2:
                 raise ValueError(f"checkpoint {record['name']} is incomplete")
@@ -412,6 +417,16 @@ def judge_extras(run, scenario, verdict, facts):
         verdict.check("independent-workload-intact",
                       len(finished) == 1 and int(finished[0][0]) > 0 and finished[0][1] == "0"
                       and run.has("FW_TEST workload_exit=0"), finished)
+        # The other device must stay behind its own translation while the service
+        # runs and after the service has destroyed its domain.
+        supervised = {record["context"].get("domain_id") for record in run.checkpoints.values()}
+        contexts = [run.devices.get(name, {}).get("context", {})
+                    for name in ("workload-alongside", "workload-after-service")]
+        verdict.check("independent-device-confined-throughout",
+                      all(context.get("present") and context.get("translation_enabled")
+                          and context.get("translation_type") == 0
+                          and context.get("domain_id") not in supervised
+                          for context in contexts), contexts)
 
 
 def judge_supervisor_death(run, verdict, measurements):
