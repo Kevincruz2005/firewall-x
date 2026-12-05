@@ -19,7 +19,7 @@ from pathlib import Path
 
 
 PAGE_BYTES = 4096
-MAX_CHECKPOINTS = 20000
+MAX_CHECKPOINTS = 5000
 MAX_LINE = 16384
 VTD_BASE = 0xFED90000
 EDU_COMMAND = 0x98
@@ -107,6 +107,28 @@ def context_entry(qmp, devfn):
     return entry
 
 
+def page_access(qmp, context, address):
+    """Return what the device page tables currently permit at one device address."""
+    if not context.get("translation_enabled") or context.get("translation_type") == 2:
+        return "unrestricted"
+    if not context.get("present"):
+        return "-"
+    if context.get("translation_type") != 0 or context.get("address_width") not in (1, 2):
+        return "unsupported"
+    table = context["second_level_table"]
+    permitted = 3
+    for level in range(context["address_width"] + 2, 0, -1):
+        shift = 12 + 9 * (level - 1)
+        entry = qmp.words(table + ((address >> shift) & 0x1FF) * 8, 1, 8)[0]
+        permitted &= entry & 3
+        if not permitted:
+            return "-"
+        if level == 1 or entry & 0x80:
+            break
+        table = entry & 0x000FFFFFFFFFF000
+    return {1: "r", 2: "w", 3: "rw"}[permitted]
+
+
 def inspect(qmp, match, pages_dir, ordinal, pool):
     sequence, name, devfn, bar, pages = match.groups()
     record = {"seq": int(sequence), "ordinal": ordinal, "name": name,
@@ -115,8 +137,8 @@ def inspect(qmp, match, pages_dir, ordinal, pool):
         if pool is None:
             raise ValueError("pool checkpoint before the pool was announced")
         record["devfn"], record["bar"] = pool["devfn"], pool["bar"]
-        # The leased pages followed by the sentinel.
-        addresses = [pool["base"] + index * PAGE_BYTES for index in range(pool["pages"] + 1)]
+        # The leased pages followed by the sentinel and the canary.
+        addresses = [pool["base"] + index * PAGE_BYTES for index in range(pool["pages"] + 2)]
     else:
         addresses = [] if pages == "none" else [int(item, 16) for item in pages.split(",")]
     qmp.call("stop")
@@ -125,6 +147,9 @@ def inspect(qmp, match, pages_dir, ordinal, pool):
         if record["bar"]:
             command = qmp.words(record["bar"] + EDU_COMMAND, 1, 4)[0]
             record["engine_running"] = bool(command & 1)
+        if pages == "pool":
+            record["access"] = [page_access(qmp, record["context"], address)
+                                for address in addresses]
         for index, address in enumerate(addresses):
             if address % PAGE_BYTES:
                 raise ValueError("checkpoint page is not aligned")
@@ -158,7 +183,9 @@ def run(image, run_dir, accel, seconds, abort_pattern=None, edu_count=1):
                                stdin=subprocess.PIPE, stdout=subprocess.PIPE,
                                stderr=subprocess.STDOUT)
     try:
+        started = time.monotonic()
         with open(run_dir / "serial.log", "xb") as raw, \
+             open(run_dir / "timeline.log", "x", encoding="ascii", errors="replace") as timeline, \
              open(run_dir / "serial-text.log", "x", encoding="ascii", errors="replace") as text, \
              open(run_dir / "checkpoints.jsonl", "x", encoding="ascii") as records:
             while True:
@@ -170,6 +197,9 @@ def run(image, run_dir, accel, seconds, abort_pattern=None, edu_count=1):
                 clean = line.decode("ascii", "replace").replace("\r", "")
                 text.write(clean)
                 text.flush()
+                # Host arrival times, for diagnosing stalls. Never used in verdicts.
+                timeline.write(f"{time.monotonic() - started:9.3f} {clean}")
+                timeline.flush()
                 match = CHECKPOINT.fullmatch(clean.rstrip("\n"))
                 announced = POOL.fullmatch(clean.rstrip("\n"))
                 if announced:

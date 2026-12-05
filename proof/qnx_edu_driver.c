@@ -30,6 +30,9 @@ static const char *const point_names[CRASH_POINTS] = {
     "before-submit", "outstanding", "after-transfer", "after-complete", "normal"
 };
 
+#define READY_PATH "/dev/shmem/fw-gate-ready"
+#define GO_PATH "/dev/shmem/fw-gate-go"
+
 static int service = -1;
 static uint64_t generation;
 
@@ -123,8 +126,18 @@ static bool reject_stale(void)
     return true;
 }
 
+static bool checkpoint(const char *stage)
+{
+    char name[48];
+    snprintf(name, sizeof(name), "%s-g%" PRIu64, stage, generation);
+    REQUIRE(fw_checkpoint_pool(name));
+    return true;
+}
+
 static bool reuse_and_inspect(uint64_t *tokens)
 {
+    /* Nothing is leased yet: the host records what the device can still reach. */
+    REQUIRE(checkpoint("admitted"));
     for (unsigned slot = 0; slot < LEASES; ++slot) {
         struct fw_qnx_reply reply;
         REQUIRE(control(FW_QNX_ACQUIRE, generation, 0, &reply) == EOK);
@@ -140,12 +153,9 @@ static bool reuse_and_inspect(uint64_t *tokens)
         REQUIRE(dma(FW_QNX_DMA_WRITE, generation, tokens[slot], sizeof(marker), marker,
                     NULL) == EOK);
     }
-    char name[48];
-    snprintf(name, sizeof(name), "marked-g%" PRIu64, generation);
-    REQUIRE(fw_checkpoint_pool(name));
+    REQUIRE(checkpoint("marked"));
     pause_ms(SETTLE_MS);
-    snprintf(name, sizeof(name), "verify-g%" PRIu64, generation);
-    REQUIRE(fw_checkpoint_pool(name));
+    REQUIRE(checkpoint("verify"));
     return true;
 }
 
@@ -166,6 +176,7 @@ static bool round_trip(const uint64_t *tokens)
     REQUIRE(dma(FW_QNX_DMA_READ, generation, tokens[RX], sizeof(payload), NULL, &reply) == EOK);
     const bool matched = memcmp(reply.data, payload, sizeof(payload)) == 0;
     printf("FW_DRV roundtrip generation=%" PRIu64 " matched=%d\n", generation, matched ? 1 : 0);
+    REQUIRE(checkpoint("done"));
     return true;
 }
 
@@ -185,6 +196,10 @@ static bool die(enum crash_point point, const uint64_t *tokens)
         else if (point == CRASH_AFTER_COMPLETE)
             REQUIRE(complete(tokens[VICTIM]));
     }
+    /* The host stops the virtual clock here, so an outstanding transfer is still
+     * outstanding when this returns.
+     */
+    REQUIRE(checkpoint("dying"));
     if (kill(getpid(), SIGKILL) == -1)
         perror("terminate driver");
     return false;
@@ -199,10 +214,25 @@ static enum crash_point planned(uint64_t seed)
     return (enum crash_point)((value ^ (value >> 31)) % EXIT_NORMALLY);
 }
 
+/* Hold an admitted driver still while the guest script probes the service. */
+static bool wait_for_outsiders(void)
+{
+    const int fd = open(READY_PATH, O_WRONLY | O_CREAT | O_EXCL | O_CLOEXEC, 0644);
+    REQUIRE(fd != -1 && close(fd) == 0);
+    for (unsigned attempt = 0; attempt < POLL_LIMIT * 5; ++attempt) {
+        if (access(GO_PATH, F_OK) == 0)
+            return true;
+        pause_ms(5);
+    }
+    REQUIRE(false);
+}
+
 static bool run(const char *plan, uint64_t generations, uint64_t seed)
 {
     REQUIRE(control(FW_QNX_ACQUIRE, generation, 0, NULL) == EACCES);
     REQUIRE(control(FW_QNX_ATTACH, generation, 0, NULL) == EOK);
+    if (strcmp(plan, "gate") == 0)
+        REQUIRE(wait_for_outsiders());
     uint64_t tokens[LEASES] = { 0 };
     REQUIRE(reject_stale());
     REQUIRE(reuse_and_inspect(tokens));

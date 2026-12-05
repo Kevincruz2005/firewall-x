@@ -42,9 +42,17 @@ edu_count=${QNX_EDU_COUNT:-1}
 command -v qemu-system-x86_64 >/dev/null || fail 'qemu-system-x86_64 is required'
 command -v timeout >/dev/null || fail 'GNU timeout is required'
 
+machine=pc-q35-8.2
+if [[ "$edu_count" == 2 ]]; then
+    # SMMUMAN rejects the emulator's ACPI DMAR table when the second function is
+    # added to the default q35 machine and accepts it with the unused SATA
+    # controller removed. The cause is not established (DECISIONS.md D-023).
+    machine+=,sata=off
+fi
+
 args=(
     -no-user-config -nodefaults
-    -machine pc-q35-8.2 -accel "$accel" -cpu "$cpu"
+    -machine "$machine" -accel "$accel" -cpu "$cpu"
     -smp 1 -m "$ram_mib"
     -device intel-iommu -device edu
     -display none -serial stdio -monitor none

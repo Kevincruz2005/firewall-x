@@ -2,6 +2,10 @@
 read -r kind policy inject cycles plan < /proc/boot/hardware-mode
 echo "FW_TEST scenario kind=$kind policy=$policy inject=$inject cycles=$cycles plan=$plan"
 
+# Background jobs get /dev/null as stdin, so keep the serial line on fd 3: the
+# driver's checkpoints are answered over it.
+exec 3<&0
+
 service() {
     fw-qnx-supervisor --service --hardware --policy "$policy" --inject "$inject" \
         --pages 3 --cycles "$cycles" --diagnostics /proc/boot/fw-qnx-edu-driver "$plan"
@@ -17,7 +21,10 @@ case "$kind" in
         log=/dev/shmem/fw-workload.log
         fw-qnx-edu-workload "$stop" > "$log" 2>&1 &
         workload=$!
-        toybox sleep 1
+        for attempt in 1 2 3 4 5 6 7 8 9 10; do
+            toybox grep -q '^FW_WL started' "$log" && break
+            toybox sleep 1
+        done
         service
         echo "FW_TEST supervisor_exit=$?"
         : > "$stop"
@@ -26,9 +33,13 @@ case "$kind" in
         toybox cat "$log"
         ;;
     hold)
-        service <&0 &
+        service <&3 &
         supervisor=$!
-        toybox sleep 6
+        # No driver is left to share the serial line once the hold is announced.
+        waitfor /dev/shmem/fw-held 60
+        echo "FW_TEST hold_announced=$?"
+        # An observation interval: let any pending transfer resolve before looking.
+        toybox sleep 1
         kill -0 "$supervisor"
         echo "FW_TEST hold_alive=$?"
         on -u 48001:48001 /proc/boot/fw-qnx-edu-driver --expect-denied
@@ -36,11 +47,25 @@ case "$kind" in
         echo "FW_CHECKPOINT seq=9001 name=held devfn=0x00 bar=0x0 pages=pool"
         read -r answer
         ;;
+    ipc)
+        service <&3 &
+        supervisor=$!
+        waitfor /dev/shmem/fw-gate-ready 20
+        echo "FW_TEST gate_ready=$?"
+        for identity in 48001:48001 48002:48002 0:0; do
+            on -u "$identity" /proc/boot/fw-qnx-edu-driver --expect-denied
+            echo "FW_TEST outsider identity=$identity exit=$?"
+        done
+        : > /dev/shmem/fw-gate-go
+        wait "$supervisor"
+        echo "FW_TEST supervisor_exit=$?"
+        ;;
     supervisor-death)
         service
         echo "FW_TEST supervisor_exit=$?"
         echo "FW_CHECKPOINT seq=9001 name=supervisor-dead devfn=0x00 bar=0x0 pages=pool"
         read -r answer
+        # An observation interval, not a synchronization step.
         toybox sleep 1
         echo "FW_CHECKPOINT seq=9002 name=supervisor-after devfn=0x00 bar=0x0 pages=pool"
         read -r answer

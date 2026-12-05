@@ -39,6 +39,7 @@ pci-server=sbin/pci-server
 smmuman=sbin/smmuman
 ksh=bin/ksh
 on=bin/on
+waitfor=bin/waitfor
 shutdown=sbin/shutdown
 toybox=usr/bin/toybox
 fw-qnx-supervisor=${FIREWALL_QNX_ARTIFACTS}/fw-qnx-supervisor
