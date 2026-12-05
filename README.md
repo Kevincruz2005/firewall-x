@@ -4,7 +4,7 @@ Evidence-gated DMA recovery for QNX 8.0. The driver died. The device didn't.
 
 FIREWALL X is designed to keep DMA memory under supervisor ownership after a driver exits. A replacement generation receives a lease only after the old generation's access is revoked, device activity is verified as resolved, and the retirement contract passes. The project targets QNX Global Hackathon 2026 in **Developer Tooling & Host Tools**. [Specification](docs/SPEC.md) · [Hackathon rules](docs/HACKATHON.md)
 
-**Native feasibility is in progress.** The QNX 8.0 test guest boots on QEMU 8.2.2, enumerates EDU and initializes the Intel VT-d unit `[NATIVE-HW-EMULATED]`. Device transfer enforcement and the full native fault matrix remain open. [Phase 0 result](PHASE_0_RESULT.md)
+**Native feasibility passed.** On QNX 8.0 under QEMU 8.2.2 with emulated Intel VT-d, SMMUMAN rejects and records DMA to a revoked buffer, a transfer still outstanding after its driver is killed leaves the buffer unchanged, and the same crash without revocation corrupts it `[NATIVE-HW-EMULATED]`. One finding matters to anyone using SMMUMAN: on the tested version, a device attached to an object that has no mapping yet stays in pass-through although the call succeeds. The supervisor hardware backend and the full native fault matrix are in progress. [Phase 0 result](PHASE_0_RESULT.md)
 
 ## Run the portable checks
 
@@ -24,8 +24,16 @@ To add the QNX service results to a local report, pass the two raw serial logs p
 
 Replay with `make HOST_SEED=123 HOST_ROUNDS=110 report`. A failing host trial exits nonzero and prints its scenario, round and exact replay command. `make test-native` and `make fault-matrix` write the current report and fail while native evidence is unresolved. [Test run](evidence/host/proof-report.log)
 
-## Resume native feasibility
+## Run the native feasibility gate
 
-Activate and install the QNX SDP 8.0 components listed in [Owner actions](NEEDS_HUMAN.md). Then source the installed `qnxsdp-env.sh` and follow [QNX and QEMU setup](docs/PREFLIGHT.md). The first target is a licensed x86-64 QNX IFS on the pinned `pc-q35-8.2` machine. Record the exact SDK version, available SMMUMAN and PCI components, guest boot output and verified device behavior. [Raw host probe](evidence/phase0/host-probe.log)
+With the licensed QNX SDP 8.0 x86-64 components installed ([setup](docs/PREFLIGHT.md)):
+
+```sh
+source "$HOME/qnx800/qnxsdp-env.sh"
+make qnx-phase0-boot
+QNX_ACCEL=kvm make qnx-phase0-boot
+```
+
+The command boots a diskless QNX image, pauses the emulator at each checkpoint, reads memory and the VT-d tables from outside the guest, and prints the private directory holding the evidence.
 
 See the [recovery contract](contracts/RECOVERY.md) for ownership, trust boundaries and verification requirements. [Development log](Development.md) records completed work. [Project state](PROJECT_STATE.md) tracks the next executable step.
