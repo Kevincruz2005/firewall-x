@@ -16,7 +16,92 @@ th, td { border-bottom: 1px solid GrayText; padding: .7rem; vertical-align: top;
 thead th { background: Canvas; }
 td:last-child { white-space: nowrap; }
 nav { display: flex; flex-wrap: wrap; gap: .5rem 1rem; margin: 1.5rem 0; }
+.bad { background: #b3261e; color: #fff; font-weight: 600; }
+.access { display: block; font-size: .8rem; opacity: .75; }
+pre { overflow-x: auto; font-size: .8rem; }
 """
+
+
+POLICY_COLUMNS = (
+    ("recovery_trials", "Recovery trials"),
+    ("outstanding_at_death", "Transfer pending at death"),
+    ("reuse_while_transfer_pending", "Reused while pending"),
+    ("corrupted_reuse", "Reused buffers corrupted"),
+    ("generations_with_pool_reachable_before_grant", "Pool reachable before grant"),
+    ("generations_with_unrestricted_device", "Device unrestricted"),
+    ("runs_with_canary_corrupted", "Runs with canary overwritten"),
+)
+PAGE_NAMES = ("Buffer 0", "Buffer 1", "Buffer 2", "Sentinel", "Canary")
+
+
+def render_policies(native):
+    head = "".join(f'<th scope="col">{escape(title)}</th>' for _, title in POLICY_COLUMNS)
+    body = "".join(
+        f'<tr><th scope="row">{escape(name)}</th>' +
+        "".join(f"<td>{total[key]:,}</td>" for key, _ in POLICY_COLUMNS) + "</tr>"
+        for name, total in sorted(native["policies"].items()))
+    return f"""
+  <h2 id="policies">Recovery policies over identical crash plans {escape(native['label'])}</h2>
+  <p>unsafe is baseline (a), a negative control. static is baseline (b) and has no drain step.
+    dynamic is baseline (c). Names after + are injected mechanism faults.</p>
+  <div class="overflow" tabindex="0" role="region" aria-labelledby="policies">
+    <table aria-labelledby="policies">
+      <thead><tr><th scope="col">Policy</th>{head}</tr></thead><tbody>{body}</tbody>
+    </table>
+  </div>"""
+
+
+def render_cell(page):
+    marker, stale = (' class="bad"', " (stale)") if page["stale"] else ("", "")
+    return (f'<td{marker}>{escape(page["content"])}{stale}'
+            f'<span class="access">device: {escape(page["access"])}</span></td>')
+
+
+def render_timeline(timeline):
+    head = "".join(f'<th scope="col">{name}</th>' for name in PAGE_NAMES)
+    body = []
+    for row in timeline["rows"]:
+        cells = "".join(render_cell(page) for page in row["pages"])
+        pending = "yes" if row["transfer_pending"] else "no"
+        body.append(f'<tr><th scope="row">{escape(row["checkpoint"])}</th><td>{pending}</td>{cells}</tr>')
+    note = " Truncated to the first checkpoints." if timeline["truncated"] else ""
+    name = escape(timeline["scenario"])
+    events = escape("\n".join(timeline["events"]))
+    return f"""
+  <h3>{name}</h3>
+  <div class="overflow" tabindex="0" role="region" aria-label="{name} memory">
+    <table aria-label="{name} memory">
+      <thead><tr><th scope="col">Checkpoint</th><th scope="col">DMA pending</th>{head}</tr></thead>
+      <tbody>{"".join(body)}</tbody>
+    </table>
+  </div>
+  <details><summary>Supervisor events.{note}</summary><pre>{events}</pre></details>"""
+
+
+def render_native(report):
+    native = report.get("native")
+    if not native:
+        return ""
+    environment = native["environment"]
+    sensitivity = "rejected both" if native["oracle_rejects_violations"] else "DID NOT reject both"
+    failures = "".join(
+        f'<li>{escape(item["id"])}: {escape(", ".join(c["name"] for c in item["failed_checks"]))}</li>'
+        for item in native["scenarios"] if not item["passed"])
+    failures = f"<h3>Failed scenarios</h3><ul>{failures}</ul>" if failures else ""
+    timelines = "".join(render_timeline(item) for item in native["timelines"])
+    return f"""
+  <h2>Native run {escape(native['label'])}</h2>
+  <p>QNX 8.0 under {escape(environment['qemu'])} with {escape(environment['accel'].upper())},
+    commit <code>{escape(environment['commit'][:12])}</code>,
+    {environment['modified_tracked_files']} modified tracked files.
+    {len(native['scenarios'])} scenario boots, {native['protected_recovery_trials']:,} protected
+    recovery trials. Relabelled as protected, the violating baseline runs were checked again and
+    the judge {sensitivity}.</p>
+  {failures}
+  {render_policies(native)}
+  <h2>Memory ownership, from paused-machine snapshots</h2>
+  <p>Red cells hold an earlier generation's data after a later generation wrote that buffer.</p>
+  {timelines}"""
 
 
 def render_html(report):
@@ -35,10 +120,13 @@ def render_html(report):
     for row in report["scenarios"]:
         host = row["host"]
         outcome = f"{host['passed']} passed, {host['failed']} failed" if host else "No host coverage"
+        native = row["native_label"]
+        if row["native_evidence"]:
+            native = f"{row['native_status']} {native}: {', '.join(row['native_evidence'])}"
         rows.append(
             f'<tr><th scope="row">{escape(row["scenario"])}</th>'
             f'<td>{escape(row["required_outcome"])}</td>'
-            f'<td>{escape(row["native_label"])}</td><td>{escape(outcome)}</td></tr>'
+            f'<td>{escape(native)}</td><td>{escape(outcome)}</td></tr>'
         )
 
     baselines = "\n".join(
@@ -58,7 +146,7 @@ def render_html(report):
         deployment = f"""
   <h2>QNX service verification</h2>
   <p>QNX 8.0 verified resource-manager IPC, process security and driver lifecycle.
-    The device backend was simulated [HOST-SIM]. Hardware DMA enforcement remains unresolved.</p>
+    The device backend in these runs was simulated [HOST-SIM]; they say nothing about DMA.</p>
   <div class="overflow" tabindex="0" role="region" aria-label="QNX service runs">
     <table aria-label="QNX service runs">
       <thead><tr><th scope="col">Simulated device check</th><th scope="col">Service result</th>
@@ -83,6 +171,7 @@ def render_html(report):
     <a href="fault_matrix.csv">CSV report</a>
   </nav>
   {deployment}
+  {render_native(report)}
   <h2 id="scenarios">Required scenarios</h2>
   <div class="overflow" tabindex="0" role="region" aria-labelledby="scenarios">
     <table aria-labelledby="scenarios">

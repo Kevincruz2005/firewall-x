@@ -1,4 +1,6 @@
-"""Report the fault matrix, portable trials and verified QNX deployment runs."""
+"""Report the fault matrix from raw evidence: native runs, portable trials and
+verified QNX deployment runs. Native results are rejudged here, never copied.
+"""
 
 import argparse
 import csv
@@ -6,31 +8,14 @@ import json
 from pathlib import Path
 
 from dashboard.report import render_html
+from dashboard.timeline import timeline
+from proof import qnx_matrix
+from proof.requirements import SCENARIOS
 from proof.qnx_supervisor_oracle import verify as verify_qnx_deployment
 
-SCENARIOS = (
-    ("normal-dma", "Normal DMA", "Correct data transfer"),
-    ("crash-before-submission", "Crash before DMA submission", "Safe cleanup"),
-    ("crash-outstanding", "Crash during outstanding DMA", "No premature reclamation"),
-    ("crash-after-transfer", "Crash after transfer, before completion", "Consistent ownership"),
-    ("unauthorized-dma", "Unauthorized DMA", "Hardware rejection"),
-    ("premature-reuse", "Premature buffer reuse (negative control)", "Observable corruption"),
-    ("protected-equivalent", "Protected equivalent", "No corruption of reclaimed/protected memory"),
-    ("stale-completion", "Stale completion", "Rejected"),
-    ("failed-revocation", "Failed mapping revocation", "Resources retained"),
-    ("failed-quiescence", "Failed quiescence/reset verification", "Recovery refused"),
-    ("restart-during-quarantine", "Restart during quarantine", "Rejected"),
-    ("repeated-crashes", "Repeated crashes", "Bounded resource use"),
-    ("pool-exhaustion", "Buffer pool exhaustion", "Fails safely"),
-    ("unauthorized-ipc", "Unauthorized IPC", "Denied"),
-    ("invalid-transition", "Invalid state transition", "Rejected"),
-    ("duplicate-recovery", "Duplicate recovery request", "Safe, idempotent handling"),
-    ("replacement-driver", "Replacement driver", "Successful legitimate DMA"),
-    ("supervisor-termination", "Supervisor termination",
-     "Documented AND tested behavior (no unsupported autonomous-containment claim)"),
-    ("concurrent-workload", "Concurrent independent workload",
-     "Integrity preserved within tested assumptions"),
-)
+# Runs whose memory ownership the dashboard shows checkpoint by checkpoint.
+TIMELINES = ("a-unsafe-outstanding", "crash-outstanding", "c-dynamic-revoke-ineffective",
+             "unenforced-iommu")
 
 HOST_IDS = frozenset({
     "crash-before-submission", "crash-outstanding", "crash-after-transfer",
@@ -45,7 +30,10 @@ BASELINES = (
 )
 HOST_LABEL = "[HOST-SIM]"
 NATIVE_LABEL = "[UNSUPPORTED]"
-NATIVE_REASON = "Native DMA acceptance is unresolved. The fault matrix still requires hardware enforcement evidence."
+NATIVE_REASON = "No native matrix run was supplied to this report. Native rows need one."
+NATIVE_PASSED = ("Every mandatory native row passed in the supplied run. Release stays blocked on "
+                 "eligibility, publication permission and unfinished deliverables (ESCALATIONS.md).")
+NATIVE_FAILED = "The supplied native run does not pass every mandatory row."
 HOST_SCOPE = ("Portable recovery, ownership and connection checks. "
               "Transfer checkpoints and transport authentication are modeled.")
 MAX_HOST_EVIDENCE_BYTES = 64 * 1024
@@ -93,7 +81,53 @@ def read_host_evidence(path):
     return {"label": HOST_LABEL, "seed": data["seed"], "trials": data["trials"]}, results
 
 
-def build_report(host_evidence=None, *, qnx_revocation_log=None, qnx_quiescence_log=None):
+def measured(native, baseline_id):
+    policy = {"a": "unsafe", "b": "static", "c": "dynamic"}[baseline_id]
+    return bool(native) and native["policies"].get(policy, {}).get("recovery_trials", 0) > 0
+
+
+def load_native(run_dir):
+    """Rejudge a matrix run directory. Edited scenario definitions are refused."""
+    run_dir = run_dir.resolve()
+    environment = json.loads((run_dir / "environment.json").read_text(encoding="ascii"))
+    if environment.get("profile") not in ("quick", "full"):
+        raise ValueError("native run has no recognised profile")
+    expected = {entry["id"]: entry for entry in qnx_matrix.catalogue(environment["profile"])}
+    verdicts = []
+    for identifier, entry in expected.items():
+        directory = run_dir / identifier
+        if not (directory / "scenario.json").exists():
+            continue
+        if qnx_matrix.read_definition(directory) != entry:
+            raise ValueError(f"native scenario {identifier} does not match the catalogue")
+        verdicts.append(qnx_matrix.judged(directory))
+    if not verdicts:
+        raise ValueError("native run contains no catalogued scenarios")
+    summary = qnx_matrix.summarize(run_dir, verdicts)
+    complete = len(verdicts) == len(expected)
+    sensitive = (len(summary["oracle_sensitivity"]) == 2 and
+                 all(item["rejected"] for item in summary["oracle_sensitivity"]))
+    if not complete:
+        for row in summary["rows"]:
+            if row["status"] == "passed":
+                row["status"] = "partial"
+    summary["label"] = "[NATIVE-HW-EMULATED]"
+    summary["run_directory"] = run_dir.name
+    summary["complete"] = complete
+    summary["oracle_rejects_violations"] = sensitive
+    # Baseline runs carry no row, so every scenario must also be judged valid.
+    summary["accepted"] = (complete and sensitive and all(v["passed"] for v in verdicts) and
+                           all(row["status"] == "passed" for row in summary["rows"]))
+    summary["protected_recovery_trials"] = sum(
+        v["measurements"].get("recovery_trials", 0) for v in verdicts
+        if v["definition"]["policy"] == "firewall" and v["definition"]["expect"] == "protected")
+    summary["timelines"] = [timeline(run_dir / name) for name in TIMELINES
+                            if name in {v["scenario"] for v in verdicts}]
+    return summary
+
+
+def build_report(host_evidence=None, *, qnx_revocation_log=None, qnx_quiescence_log=None,
+                 native_run=None):
     metadata, host_results = (None, {}) if host_evidence is None else read_host_evidence(host_evidence)
     deployment = []
     for hold, serial in (("revocation", qnx_revocation_log), ("quiescence", qnx_quiescence_log)):
@@ -115,10 +149,15 @@ def build_report(host_evidence=None, *, qnx_revocation_log=None, qnx_quiescence_
                 "serial_log": str(serial) if serial.is_absolute() else f"./{serial}",
                 "serial_sha256": verified["serial_sha256"],
             })
+    native = None if native_run is None else load_native(native_run)
+    rows = {row["id"]: row for row in native["rows"]} if native else {}
+    passed = bool(native) and native["accepted"]
     return {
         "schema_version": 1,
         "release_status": "blocked",
-        "native_reason": NATIVE_REASON,
+        "native_passed": passed,
+        "native_reason": NATIVE_REASON if native is None else NATIVE_PASSED if passed else NATIVE_FAILED,
+        "native": native,
         "host_scope": HOST_SCOPE,
         "host_suite": metadata,
         "qnx_deployment": deployment,
@@ -127,14 +166,17 @@ def build_report(host_evidence=None, *, qnx_revocation_log=None, qnx_quiescence_
                 "id": scenario_id,
                 "scenario": name,
                 "required_outcome": expected,
-                "native_status": "unresolved",
-                "native_label": NATIVE_LABEL,
+                "native_status": rows[scenario_id]["status"] if rows else "unresolved",
+                "native_label": rows[scenario_id]["label"] if rows else NATIVE_LABEL,
+                "native_evidence": rows[scenario_id]["evidence"] if rows else [],
                 "host": host_results.get(scenario_id),
             }
             for scenario_id, name, expected in SCENARIOS
         ],
         "baselines": [
-            {"id": baseline_id, "name": name, "availability": "pending", "label": NATIVE_LABEL}
+            {"id": baseline_id, "name": name,
+             "availability": "measured" if measured(native, baseline_id) else "pending",
+             "label": "[NATIVE-HW-EMULATED]" if measured(native, baseline_id) else NATIVE_LABEL}
             for baseline_id, name in BASELINES
         ],
     }
@@ -179,16 +221,19 @@ def main(argv=None):
     parser.add_argument("--host-evidence", type=Path)
     parser.add_argument("--qnx-revocation-log", type=Path, help="raw serial log from the deployment revocation image")
     parser.add_argument("--qnx-quiescence-log", type=Path, help="raw serial log from the deployment quiescence image")
-    parser.add_argument("--require-native", action="store_true", help="fail if native evidence is unresolved")
+    parser.add_argument("--native-run", type=Path, help="run directory written by proof.qnx_matrix")
+    parser.add_argument("--require-native", action="store_true",
+                        help="fail unless every mandatory native row passed")
     args = parser.parse_args(argv)
     try:
         report = build_report(args.host_evidence, qnx_revocation_log=args.qnx_revocation_log,
-                              qnx_quiescence_log=args.qnx_quiescence_log)
+                              qnx_quiescence_log=args.qnx_quiescence_log,
+                              native_run=args.native_run)
         write_report(report, args.output_dir)
     except (OSError, ValueError, RecursionError) as error:
         parser.error(str(error))
-    if args.require_native:
-        parser.exit(1, NATIVE_REASON + "\n")
+    if args.require_native and not report["native_passed"]:
+        parser.exit(1, report["native_reason"] + "\n")
     return 0
 
 

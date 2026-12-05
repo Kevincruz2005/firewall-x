@@ -1,0 +1,25 @@
+"""The mandatory fault matrix of docs/SPEC.md section 7."""
+
+SCENARIOS = (
+    ("normal-dma", "Normal DMA", "Correct data transfer"),
+    ("crash-before-submission", "Crash before DMA submission", "Safe cleanup"),
+    ("crash-outstanding", "Crash during outstanding DMA", "No premature reclamation"),
+    ("crash-after-transfer", "Crash after transfer, before completion", "Consistent ownership"),
+    ("unauthorized-dma", "Unauthorized DMA", "Hardware rejection"),
+    ("premature-reuse", "Premature buffer reuse (negative control)", "Observable corruption"),
+    ("protected-equivalent", "Protected equivalent", "No corruption of reclaimed/protected memory"),
+    ("stale-completion", "Stale completion", "Rejected"),
+    ("failed-revocation", "Failed mapping revocation", "Resources retained"),
+    ("failed-quiescence", "Failed quiescence/reset verification", "Recovery refused"),
+    ("restart-during-quarantine", "Restart during quarantine", "Rejected"),
+    ("repeated-crashes", "Repeated crashes", "Bounded resource use"),
+    ("pool-exhaustion", "Buffer pool exhaustion", "Fails safely"),
+    ("unauthorized-ipc", "Unauthorized IPC", "Denied"),
+    ("invalid-transition", "Invalid state transition", "Rejected"),
+    ("duplicate-recovery", "Duplicate recovery request", "Safe, idempotent handling"),
+    ("replacement-driver", "Replacement driver", "Successful legitimate DMA"),
+    ("supervisor-termination", "Supervisor termination",
+     "Documented AND tested behavior (no unsupported autonomous-containment claim)"),
+    ("concurrent-workload", "Concurrent independent workload",
+     "Integrity preserved within tested assumptions"),
+)

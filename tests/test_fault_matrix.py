@@ -5,8 +5,12 @@ import subprocess
 import sys
 import tempfile
 import unittest
+from unittest import mock
 
+from proof import qnx_matrix
 from proof.fault_matrix import build_report
+from dashboard.report import render_html
+from test_qnx_matrix_oracle import Fixture
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -83,6 +87,35 @@ class FaultMatrixTests(unittest.TestCase):
                     }), encoding="utf-8")
                     with self.assertRaises(ValueError):
                         build_report(path)
+
+    def test_native_rows_are_rejudged_from_raw_evidence(self):
+        """Synthetic evidence: exercises the report path only."""
+        entry = qnx_matrix.scenario("crash-outstanding", ["crash-outstanding"], "protected",
+                                    "outstanding", 1)
+        fixture = Fixture()
+        fixture.corrupt_reused_buffer()
+        with tempfile.TemporaryDirectory() as directory, \
+                mock.patch.object(qnx_matrix, "catalogue", return_value=[entry]):
+            run = Path(directory)
+            (run / "environment.json").write_text(json.dumps(
+                {"profile": "quick", "accel": "kvm", "qemu": "synthetic", "commit": "0" * 40,
+                 "modified_tracked_files": 0}))
+            scenario = run / "crash-outstanding"
+            scenario.mkdir()
+            fixture.write(scenario)
+            (scenario / "scenario.json").write_text(json.dumps(entry))
+            (scenario / "verdict.json").write_text(json.dumps({"passed": True}))
+            report = build_report(native_run=run)
+            rows = {row["id"]: row for row in report["scenarios"]}
+            self.assertEqual("failed", rows["crash-outstanding"]["native_status"])
+            self.assertEqual("not-run", rows["normal-dma"]["native_status"])
+            self.assertFalse(report["native_passed"])
+            html = render_html(report)
+            self.assertIn("Release blocked.", html)
+            self.assertIn('class="bad"', html)
+            (scenario / "scenario.json").write_text(json.dumps(dict(entry, expect="baseline")))
+            with self.assertRaisesRegex(ValueError, "does not match the catalogue"):
+                build_report(native_run=run)
 
     def test_rejects_a_self_reported_deployment_verdict(self):
         with tempfile.TemporaryDirectory() as directory:

@@ -7,6 +7,9 @@ QNX_BUILD ?= build/qnx
 REPORT_DIR ?= build/evidence
 HOST_SEED ?= 123
 HOST_ROUNDS ?= 110
+# A run directory written by proof.qnx_matrix; the report rejudges its raw evidence.
+NATIVE_RUN ?=
+NATIVE_ARGS = $(if $(NATIVE_RUN),--native-run "$(NATIVE_RUN)")
 HOST_WARNINGS := -std=c11 -Wall -Wextra -Werror -pedantic -Wconversion -Wsign-conversion
 RECOVERY_DIR := runtime/recovery
 MEMORY_DIR := runtime/memory
@@ -118,10 +121,10 @@ report: $(HOST_BUILD)/host_trials
 > mkdir -p "$(REPORT_DIR)"
 > @trial_status=0; \
 > "$(HOST_BUILD)/host_trials" "$(HOST_SEED)" "$(HOST_ROUNDS)" > "$(REPORT_DIR)/host_trials.json" || trial_status=$$?; \
-> $(PYTHON) -m proof.fault_matrix --host-evidence "$(REPORT_DIR)/host_trials.json" --output-dir "$(REPORT_DIR)" && exit "$$trial_status"
+> $(PYTHON) -m proof.fault_matrix --host-evidence "$(REPORT_DIR)/host_trials.json" $(NATIVE_ARGS) --output-dir "$(REPORT_DIR)" && exit "$$trial_status"
 
 fault-matrix: report
-> $(PYTHON) -m proof.fault_matrix --host-evidence "$(REPORT_DIR)/host_trials.json" --output-dir "$(REPORT_DIR)" --require-native
+> $(PYTHON) -m proof.fault_matrix --host-evidence "$(REPORT_DIR)/host_trials.json" $(NATIVE_ARGS) --output-dir "$(REPORT_DIR)" --require-native
 
 test-native: fault-matrix
 

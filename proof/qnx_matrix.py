@@ -21,7 +21,7 @@ import tempfile
 from pathlib import Path
 
 from proof import qnx_matrix_oracle as oracle
-from proof.fault_matrix import SCENARIOS as ROWS
+from proof.requirements import SCENARIOS as ROWS
 from proof.qnx_harness import run as boot
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -135,8 +135,13 @@ def execute(entry, out, accel, artifacts):
     return judge_directory(directory)
 
 
-def judge_directory(directory):
-    entry = json.loads((directory / "scenario.json").read_text(encoding="ascii"))
+def read_definition(directory):
+    return json.loads((directory / "scenario.json").read_text(encoding="ascii"))
+
+
+def judged(directory):
+    """Judge one run directory from its raw evidence. Writes nothing."""
+    entry = read_definition(directory)
     verdict = oracle.judge(entry, directory)
     error = directory / "harness-error"
     if error.exists():
@@ -144,6 +149,11 @@ def judge_directory(directory):
         verdict["checks"].append({"name": "harness-completed", "passed": False,
                                   "detail": error.read_text(encoding="utf-8")[:400]})
     verdict["definition"] = entry
+    return verdict
+
+
+def judge_directory(directory):
+    verdict = judged(directory)
     (directory / "verdict.json").write_text(json.dumps(verdict, indent=1) + "\n", encoding="ascii")
     return verdict
 
@@ -181,7 +191,8 @@ def sensitivity(out, verdicts):
     return results
 
 
-def aggregate(out, verdicts):
+def summarize(out, verdicts):
+    """Combine judged runs without writing anything."""
     by_row = {identifier: [] for identifier, _, _ in ROWS}
     for verdict in verdicts:
         for row in verdict["definition"]["rows"]:
@@ -219,6 +230,12 @@ def aggregate(out, verdicts):
                               "failed_checks": [c for c in v["checks"] if not c["passed"]],
                               "measurements": v["measurements"]} for v in verdicts],
                "environment": json.loads((out / "environment.json").read_text(encoding="ascii"))}
+    return summary
+
+
+def aggregate(out, verdicts):
+    summary = summarize(out, verdicts)
+    rows = summary["rows"]
     (out / "matrix.json").write_text(json.dumps(summary, indent=1) + "\n", encoding="ascii")
     with (out / "matrix.csv").open("w", newline="", encoding="ascii") as stream:
         writer = csv.writer(stream)
