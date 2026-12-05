@@ -17,8 +17,14 @@ static bool change_mapping(struct fw_iommu_domain *domain, unsigned flags,
     return smmu_mapping_add(domain->object, flags, 0, 1, &entry, 0) >= 0;
 }
 
-bool fw_iommu_open(struct fw_iommu_domain *domain, pci_bdf_t device,
-                   uint64_t sentinel, size_t sentinel_bytes)
+static bool attach(struct fw_iommu_domain *domain)
+{
+    return smmu_device_add_pci(domain->object, PCI_BUS(domain->device),
+                               PCI_DEV(domain->device), PCI_FUNC(domain->device)) >= 0;
+}
+
+static bool open_domain(struct fw_iommu_domain *domain, pci_bdf_t device,
+                        uint64_t sentinel, size_t sentinel_bytes, bool mapping_first)
 {
     if (domain->object != NULL || domain->client || device == PCI_BDF_NONE) {
         errno = EINVAL;
@@ -33,15 +39,14 @@ bool fw_iommu_open(struct fw_iommu_domain *domain, pci_bdf_t device,
     domain->object = smmu_obj_create(SOCF_NONE);
     if (domain->object == NULL)
         goto fail;
-    /* The order is load-bearing: mapping first, then the device. */
+    if (mapping_first && !change_mapping(domain, SMF_READ, sentinel, sentinel_bytes))
+        goto fail;
+    if (!attach(domain))
+        goto fail;
+    /* QNX may ask the client to reissue mappings after an attach, and reissuing
+     * an unchanged read-only mapping is harmless when it does not.
+     */
     if (!change_mapping(domain, SMF_READ, sentinel, sentinel_bytes))
-        goto fail;
-    const int attached = smmu_device_add_pci(domain->object, PCI_BUS(device),
-                                             PCI_DEV(device), PCI_FUNC(device));
-    if (attached < 0)
-        goto fail;
-    /* QNX asks the client to reissue mappings when the attach returns a positive value. */
-    if (attached > 0 && !change_mapping(domain, SMF_READ, sentinel, sentinel_bytes))
         goto fail;
     return true;
 
@@ -50,6 +55,19 @@ fail:;
     fw_iommu_close(domain);
     errno = error;
     return false;
+}
+
+bool fw_iommu_open(struct fw_iommu_domain *domain, pci_bdf_t device,
+                   uint64_t sentinel, size_t sentinel_bytes)
+{
+    /* The order is load-bearing: mapping first, then the device. */
+    return open_domain(domain, device, sentinel, sentinel_bytes, true);
+}
+
+bool fw_iommu_open_device_first(struct fw_iommu_domain *domain, pci_bdf_t device,
+                                uint64_t sentinel, size_t sentinel_bytes)
+{
+    return open_domain(domain, device, sentinel, sentinel_bytes, false);
 }
 
 static bool overlaps_sentinel(const struct fw_iommu_domain *domain, uint64_t physical,

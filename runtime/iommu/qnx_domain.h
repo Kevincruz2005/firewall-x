@@ -34,6 +34,12 @@ struct fw_iommu_fault {
 bool fw_iommu_open(struct fw_iommu_domain *domain, pci_bdf_t device,
                    uint64_t sentinel, size_t sentinel_bytes);
 
+/* Fault injection only: the same domain built device first, mapping second, the
+ * order that leaves the function in pass-through on the observed build.
+ */
+bool fw_iommu_open_device_first(struct fw_iommu_domain *domain, pci_bdf_t device,
+                                uint64_t sentinel, size_t sentinel_bytes);
+
 /* Grant or remove device read/write access to whole supervisor-owned pages. A
  * successful revoke is not evidence that outstanding DMA has drained.
  */
