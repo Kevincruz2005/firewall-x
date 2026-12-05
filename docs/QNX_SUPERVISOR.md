@@ -1,64 +1,84 @@
-# QNX supervisor deployment
+# QNX supervisor
 
-`fw-qnx-supervisor --service` registers `/dev/firewall` as a QNX 8.0 resource manager. The device node is owned by UID/GID 48001 with mode `0600`. The managed driver opens it read/write and sends `FW_QNX_DCMD_CONTROL` with the request and reply layout defined in [qnx_protocol.h](../runtime/supervisor/qnx_protocol.h). The resource manager checks the local sender PID, exact message sizes and protocol version. An attach binds the kernel connection to its assigned generation. A different connection, including one reusing a closed descriptor number, cannot acquire or complete a lease for that generation. [QNX resource-manager registration](https://www.qnx.com/developers/docs/8.0/com.qnx.doc.neutrino.lib_ref/topic/r/resmgr_attach.html) · [QNX devctl](https://www.qnx.com/developers/docs/8.0/com.qnx.doc.neutrino.lib_ref/topic/d/devctl.html) · [QNX message metadata](https://www.qnx.com/developers/docs/8.0/com.qnx.doc.neutrino.lib_ref/topic/m/_msg_info.html)
+`fw-qnx-supervisor --service --hardware` is the FIREWALL X runtime on QNX 8.0. It owns one QEMU EDU DMA function, the IOMMU domain that confines it and every byte of DMA memory. Drivers run as separate unprivileged processes and reach the device only through `/dev/firewall`. When a driver dies, the supervisor quarantines its generation and starts a replacement only after it has seen the device refused access to every retired buffer and seen the engine stop. Otherwise it holds the resources in `FAILED_SAFE`. [Recovery contract](../contracts/RECOVERY.md) · [Decisions D-018 to D-024](../DECISIONS.md)
 
-The QNX process-death pulse wakes the service. A successful `waitpid` on the launched child establishes the PID and exit status. The service requires a finish request and exit status zero for orderly termination. Both exit paths quarantine the generation and inspect its held leases. A replacement starts only after the simulated revocation, quiescence and reclamation checks advance the portable policy. The new child must attach before it can receive a lease. Either unverified check leaves the supervisor running in `FAILED_SAFE` with the original lease retained. [QNX process-death events](https://www.qnx.com/developers/docs/8.0/com.qnx.doc.neutrino.lib_ref/topic/p/procmgr_event_notify_add.html) · [QNX waitpid](https://www.qnx.com/developers/docs/8.0/com.qnx.doc.neutrino.lib_ref/topic/w/waitpid.html)
+All results on this page are `[NATIVE-HW-EMULATED]`: QNX 8.0 on QEMU 8.2.2 `pc-q35-8.2` with emulated Intel VT-d, not a physical machine.
 
-`--simulate` records logical lease submissions and uses explicit fixture results for device verification. The service reports `ENOTSUP` when the admitted driver asks for hardware availability. `--hardware` returns status 2 before registering the endpoint or launching a driver. This deployment supports one held lease and one configured replacement per invocation.
+## Trust boundary
 
-The service owns one locked, contiguous `sysram` page allocated after dropping root. It closes the typed-memory descriptor before launching the driver, marks the mapping non-inheritable and checks its physical extent with `mem_offset64`. The physical address stays inside the supervisor. The simulation uses a separate fixture device address. A failed check retains both the lease and the backing allocation. Verified simulation exit releases the page because the service has never exposed it to a device. [QNX typed memory](https://www.qnx.com/developers/docs/8.0/com.qnx.doc.neutrino.sys_arch/topic/ipc_Typed_memory.html) · [QNX mmap](https://www.qnx.com/developers/docs/8.0/com.qnx.doc.neutrino.lib_ref/topic/m/mmap.html) · [QNX mem_offset64](https://www.qnx.com/developers/docs/8.0/com.qnx.doc.neutrino.lib_ref/topic/m/mem_offset.html)
+| Resource | Owner | Driver's view |
+|---|---|---|
+| PCI function (exclusive attach, command register, BAR0 registers) | Supervisor | None. The driver has no physical-memory or I/O abilities. |
+| SMMUMAN object and its mappings | Supervisor | None |
+| DMA pages (contiguous `sysram` typed memory), sentinel and canary pages | Supervisor | Opaque lease tokens |
+| Physical and device-visible addresses | Supervisor | Never sent to a driver |
+| Generation, lease state, recovery phase | Supervisor (portable policy in `runtime/`) | Generation number it was started with |
+
+Every driver operation is mediated (D-021). `FW_QNX_DCMD_CONTROL` attaches a generation, acquires and completes leases and finishes orderly. `FW_QNX_DCMD_DMA` copies up to 64 bytes into or out of a leased page, submits a transfer between a leased page and the device buffer, and reports whether the engine is running. Each request names a generation and a token. The resource manager checks the sender PID, the kernel connection bound at attach, exact message sizes and the protocol version before the portable policy sees the request. [Protocol](../runtime/supervisor/qnx_protocol.h)
+
+Trusted: the supervisor, the QNX kernel and SMMUMAN, the IOMMU. Out of scope: compromised hardware and privileged or malicious drivers.
+
+## Lifecycle
+
+1. **Claim, as root.** Find the EDU function, attach it exclusively, map BAR0, enable memory decoding with bus mastering off, refuse a device that is already running.
+2. **Confine.** Apply the locked ability policy below, which adds only SMMUMAN's `smmu/attach` ability to the simulated deployment's allowlist, and drop to UID/GID 48000.
+3. **Build the domain.** Allocate the pool, a sentinel page and a canary page. Map the sentinel read-only, then attach the function. On this SMMUMAN build the reverse order leaves the function in pass-through while every call succeeds (D-018). The canary is never mapped.
+4. **Attest.** Point the device at an unmapped page, once reading and once writing. Both must be refused and recorded by SMMUMAN before any grant (D-022). This is repeated before every generation.
+5. **Serve.** Spawn the driver as UID/GID 48001. A lease page is zeroed and then mapped read/write when granted. A completion for a transfer still in the engine is refused with `EBUSY`.
+6. **Retire on death.** The QNX death pulse and `waitpid` identify the exact child. The generation is quarantined. Every held page is revoked first, because EDU cannot cancel a started transfer (D-020). The supervisor waits up to 2 s for the engine's RUN bit to clear, then reads each revoked page with the device and requires SMMUMAN to record the refusal. It waits for the engine again, overwrites the device's internal buffer from the zero sentinel because EDU has no reset, and only then marks the generation reclaimable.
+7. **Restart.** Attest again, spawn the replacement, admit it at its first attach.
+
+Any failed or unknown observation enters `FAILED_SAFE`: bus mastering off, every lease, page and mapping retained, no replacement, and the process stays alive.
+
+## Observed limits
+
+- **Supervisor termination is not contained.** Killed with a transfer outstanding, the supervisor's SMMUMAN object disappears with it. Read from the paused machine immediately afterwards and again one second later, the EDU context entry was pass-through and VT-d translation was disabled. The pending transfer then landed in the dead supervisor's released page. FIREWALL X makes no containment claim for its own death (invariant 8). [Scenario `supervisor-termination`](../proof/qnx_matrix.py)
+- **Two EDU functions on the default q35 machine** made SMMUMAN reject the emulator's DMAR table. The concurrent-workload scenario removes the unused SATA controller (D-023). The cause is not established.
+- **QEMU records no fault for a write through a cached read-only translation**, so attestation probes unmapped pages (D-022).
+- **Device-specific.** The retirement ordering follows EDU's model: one engine, a RUN bit that clears after every attempt, no reset and a 28-bit DMA mask. Another device needs its own documented drain or reset. Device addresses equal physical addresses in this backend; the types stay distinct in the code.
+- **Mediated data path.** A copy per access and 64 bytes per message suit the evaluation, not a high-rate device.
 
 ## Process-security policy
 
-Use a trusted boot launcher and reserve UID/GID pairs 48000 and 48001 exclusively for the service and its managed driver. The launcher starts one service instance as root. The service creates the public channel, registers the pathname and subscribes to process-death notifications. It clears supplementary groups, applies locked QNX process abilities, and drops to UID/GID 48000 before serving IPC or spawning the driver. Startup fails if that transition fails. Launch arguments, environment and the driver executable come from the trusted boot configuration. [QNX process abilities](https://www.qnx.com/developers/docs/8.0/com.qnx.doc.neutrino.lib_ref/topic/p/procmgr_ability.html) · [QNX pathtrust](https://www.qnx.com/developers/docs/8.0/com.qnx.doc.security.system/topic/manual/pathtrust.html)
+Reserve UID/GID pairs 48000 and 48001 for the service and its managed driver. A trusted boot launcher starts one service instance as root. The service claims the PCI function, creates its channel, registers `/dev/firewall` and subscribes to process-death notifications, then clears supplementary groups, applies locked QNX process abilities and drops to UID/GID 48000 before serving IPC or spawning a driver. Startup fails if that transition fails. [QNX process abilities](https://www.qnx.com/developers/docs/8.0/com.qnx.doc.neutrino.lib_ref/topic/p/procmgr_ability.html) · [QNX pathtrust](https://www.qnx.com/developers/docs/8.0/com.qnx.doc.security.system/topic/manual/pathtrust.html)
 
 | Active non-root ability | Scope |
 |---|---|
+| `smmu/attach` (hardware backend only) | Looked up from SMMUMAN at startup. Lets the unprivileged service create its object and attach the claimed function. Non-inheritable. |
 | `spawn` and `settypeid` | Launch the configured child in type 0 on the verified boot image. These overrides are non-inheritable. |
 | `spawn_setuid` and `spawn_setgid` | Only UID/GID 48001. These overrides are non-inheritable. |
 | `wait` | Read exit status for the service's own child across UID separation. The service waits on the exact managed PID. The override is non-inheritable. |
 | `prot_exec` and `map_fixed` | Inherited loader allowances restricted to virtual addresses `0x400000–0x4fffff` in the respective process. The verified driver is a static x86-64 ELF on the trusted IFS. |
 | Other configured abilities | Locked denials include subsequent pathname registration, public channel creation, cross-UID signals, physical-memory mappings, I/O, interrupts, process debugging, untrusted execution and writable executable mappings. |
 
-The verified image uses `procnto-smp-instr -qt` and a static driver whose load segments fit the loader window. If incorporating the service into another image, use the same pathtrust configuration and verify the driver’s ELF load ranges and the platform’s active policy before enabling service startup. [QNX ability definitions](https://www.qnx.com/developers/docs/8.0/com.qnx.doc.security.system/topic/manual/abilities_reference.html) · [QNX spawn credentials](https://www.qnx.com/developers/docs/8.0/com.qnx.doc.neutrino.lib_ref/topic/p/posix_spawnattr_setcred.html)
+The verified images use `procnto-smp-instr -qt` and a static driver whose load segments fit the loader window. If incorporating the service into another image, use the same pathtrust configuration and verify the driver's ELF load ranges and the platform's active policy first. [QNX ability definitions](https://www.qnx.com/developers/docs/8.0/com.qnx.doc.security.system/topic/manual/abilities_reference.html)
 
-## Build and start
+## Build, run and verify
 
-With the licensed QNX SDP 8.0 installed, build and run the diskless test images from the repository root.
+With the licensed QNX SDP 8.0 installed, from the repository root:
 
 ```sh
 source "$HOME/qnx800/qnxsdp-env.sh"
-make QNX_BUILD=build/qnx/deployment-tcg test-qnx-deployment
-QNX_ACCEL=kvm make QNX_BUILD=build/qnx/deployment-kvm test-qnx-deployment
-make QNX_BUILD=build/qnx/replacement-startup test-qnx-replacement-startup
-make QNX_BUILD=build/qnx/deployment-raw test-qnx-supervisor
+make build          # host suite, supervisor, driver, workload, Phase 0 image
+make demo           # four short native scenes, narrated from judged evidence
+make test-native    # every native scenario and baseline, then the report
 ```
 
-`make qnx-deployment-images` builds the supervisor, static driver fixture and both deployment test images. To start the simulated service from a trusted boot script or root shell in the corresponding QNX image, place the two binaries in `/proc/boot` and run this command.
+`make test-native` takes about 40 minutes with KVM and four parallel emulators. Set `NATIVE_PROFILE=quick` for a few minutes, `NATIVE_ACCEL=tcg` without KVM, and `NATIVE_JOBS` for parallelism. It prints the private directory holding the evidence and writes `build/evidence/fault_matrix.html`. To report on an existing run, use `make report NATIVE_RUN=<directory>`; the report judges every scenario again from the raw evidence and refuses edited scenario definitions.
+
+Inside a hardware image the service starts like this, with the driver's plan as its last argument:
 
 ```sh
-/proc/boot/fw-qnx-supervisor --service --simulate verified /proc/boot/fw-qnx-driver-fixture crash normal
+/proc/boot/fw-qnx-supervisor --service --hardware [--policy firewall|dynamic|static|unsafe] \
+    [--inject NAME[,NAME]] [--pages N] [--cycles N] [--diagnostics] /proc/boot/fw-qnx-edu-driver PLAN
 ```
 
-In this sequence the first fixture terminates abruptly and its replacement exits orderly. Substitute `revocation-unverified` or `quiescence-unverified` for `verified` to observe a terminal hold. The integration target uses separate boots for the two terminal cases so each service can retain its lease until guest shutdown. The original local channel remains available through `make test-qnx-supervisor`.
+Only `firewall` is the product. The other policies and every `--inject` exist for the matched baselines and fault injection. [Guest test script](../qnx/tests/hardware.sh) · [Matrix runner](../proof/qnx_matrix.py)
 
-`make test-qnx-replacement-startup` exercises a separate terminal case. The replacement opens the service, checks that a lease request returns `EACCES` before attaching, and then terminates itself. The oracle checks the replacement PID, confirms generation 2 enters `FAILED_SAFE` with zero leases, and checks that the service remains alive. The original driver's simulated recovery checks still run before the replacement starts.
+## How verdicts are reached
 
-## Evidence
+At every checkpoint the guest blocks on the serial line while the host pauses the emulator and reads, through QMP and outside QNX, the pool pages, the sentinel and canary, the EDU RUN bit, the VT-d context entry and the second-level page-table permission of every pool page. Rejected device accesses come from the emulator's VT-d trace. The judge builds the expected bytes itself and uses guest console lines only for what only the guest sees, such as IPC results and exit status. Real violating baseline runs, relabelled as protected, must be rejected by the same judge. [Harness](../proof/qnx_harness.py) · [Judge](../proof/qnx_matrix_oracle.py) · [Judge tests](../tests/test_qnx_matrix_oracle.py)
 
-The independent driver and guest harness check malformed requests, unauthorized connections, reused descriptor numbers, stale generations, duplicate completion, an exhausted pool and unavailable hardware. The harness uses `on` to launch an unrelated process with the same UID/GID as the managed driver and verifies denial at open. It uses `pidin` to inspect the running service’s effective ability configuration. The host oracle verifies the QNX observations, checks PID, generation and token transitions, and requires a retained lease and living supervisor in both terminal cases. Reproduction prints the private directory containing serial output and the JSON verdict. [QNX pidin](https://www.qnx.com/developers/docs/8.0/com.qnx.doc.neutrino.utilities/topic/p/pidin.html) · [Evidence index](../EVIDENCE_INDEX.md)
+## Simulated backend
 
-Run the report from the repository root. Replace the two directory variables with the private paths printed for the corresponding boots.
-
-```sh
-make report
-python3 -m proof.fault_matrix \
-  --host-evidence build/evidence/host_trials.json \
-  --qnx-revocation-log "$revocation_run/serial-text.log" \
-  --qnx-quiescence-log "$quiescence_run/serial-text.log" \
-  --output-dir build/evidence/deployment-report
-```
-
-Either log can be supplied on its own. Each supplied log must pass the independent deployment verifier. The report includes a local path and SHA-256 for each verified input. Current runs include separate `pidin mapinfo` snapshots before the fixture terminates and during `FAILED_SAFE`. The oracle verifies that both snapshots show the same page in the same process. Saved runs from before the backing allocator still verify for their original IPC and lifecycle scope.
-
-QNX IPC, credentials, privilege restrictions and process lifecycle are `[NATIVE-HW-EMULATED]` evidence. Device-side revocation, quiescence and reclaimability in these tests are `[HOST-SIM]`. Phase 0 remains **UNRESOLVED** and `make test-native` still requires independent native DMA evidence. [Phase 0 result](../PHASE_0_RESULT.md)
+`--simulate MODE` keeps the earlier IPC, credential and lifecycle tests, with device observations supplied by the fixture `[HOST-SIM]`. They still run with `make test-qnx-supervisor`, `make test-qnx-deployment` and `make test-qnx-replacement-startup`, and their reports say nothing about DMA. `--hardware` with no further arguments only reports whether an EDU function is present.
