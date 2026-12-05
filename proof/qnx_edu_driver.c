@@ -82,10 +82,16 @@ static int dma(uint32_t operation, uint64_t named_generation, uint64_t token,
     return status;
 }
 
-/* The host judge builds the same bytes independently. */
+/* The host judge builds the same bytes independently: a header naming the
+ * generation and kind, so no two messages of a run are equal, then filler.
+ */
 static void pattern(uint8_t *out, unsigned kind)
 {
-    for (unsigned index = 0; index < FW_QNX_DMA_BYTES; ++index)
+    const uint8_t header[8] = { 'F', 'W', (uint8_t)kind, 0,
+                                (uint8_t)generation, (uint8_t)(generation >> 8),
+                                (uint8_t)(generation >> 16), (uint8_t)(generation >> 24) };
+    memcpy(out, header, sizeof(header));
+    for (unsigned index = sizeof(header); index < FW_QNX_DMA_BYTES; ++index)
         out[index] = (uint8_t)(generation * 131u + kind * 17u + index + 1u);
 }
 

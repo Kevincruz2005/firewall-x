@@ -26,9 +26,22 @@ STAGES = ("admitted", "marked", "verify", "done")
 CRASH_POINTS = ("before-submit", "outstanding", "after-transfer", "after-complete")
 
 
+HEADER_BYTES = 8
+
+
 def message(generation, kind):
-    return bytes((generation * 131 + kind * 17 + index + 1) & 0xFF
-                 for index in range(MESSAGE_BYTES))
+    """The driver's message: a header naming generation and kind, then filler."""
+    header = b"FW" + bytes([kind, 0]) + generation.to_bytes(4, "little")
+    return header + bytes((generation * 131 + kind * 17 + index + 1) & 0xFF
+                          for index in range(HEADER_BYTES, MESSAGE_BYTES))
+
+
+def decode(data):
+    """Return (generation, kind) when a page holds exactly one driver message."""
+    if len(data) != PAGE_BYTES or data[:2] != b"FW" or data[3] != 0:
+        return None
+    generation, kind = int.from_bytes(data[4:8], "little"), data[2]
+    return (generation, kind) if generation and data == page(generation, kind) else None
 
 
 def page(generation, kind):

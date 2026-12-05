@@ -144,6 +144,19 @@ class MatrixOracleTest(unittest.TestCase):
             definition = qnx_matrix.scenario("fixture", [], "protected", "outstanding", 1)
             self.assertFalse(oracle.judge(definition, Path(directory))["passed"])
 
+    def test_messages_are_unique_and_decodable_across_a_long_run(self):
+        seen = {}
+        for generation in range(1, 1201):
+            for kind in (0, 1, 2, oracle.PAYLOAD_KIND):
+                data = oracle.page(generation, kind)
+                self.assertNotIn(data, seen)
+                seen[data] = (generation, kind)
+                self.assertEqual((generation, kind), oracle.decode(data))
+        self.assertIsNone(oracle.decode(oracle.ZERO_PAGE))
+        damaged = bytearray(oracle.page(3, 2))
+        damaged[100] = 1
+        self.assertIsNone(oracle.decode(bytes(damaged)))
+
     def test_every_mandatory_row_has_a_scenario(self):
         for profile in ("quick", "full"):
             covered = {row for entry in qnx_matrix.catalogue(profile) for row in entry["rows"]}
