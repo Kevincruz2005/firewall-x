@@ -1,0 +1,209 @@
+"""Boot a QNX test image and inspect the paused machine at each guest checkpoint.
+
+The guest prints ``FW_CHECKPOINT`` lines and blocks. This host process stops the
+emulator, reads the VT-d context entry, the EDU engine state and the named
+physical pages through QMP, resumes and answers. None of those observations pass
+through QNX or the code under test.
+"""
+
+import argparse
+import json
+import os
+import re
+import socket
+import subprocess
+import sys
+import tempfile
+import time
+from pathlib import Path
+
+
+PAGE_BYTES = 4096
+MAX_CHECKPOINTS = 20000
+MAX_LINE = 16384
+VTD_BASE = 0xFED90000
+EDU_COMMAND = 0x98
+CHECKPOINT = re.compile(
+    r"FW_CHECKPOINT seq=(\d{1,6}) name=([a-z0-9-]{1,48}) devfn=0x([0-9a-f]{2}) "
+    r"bar=0x([0-9a-f]{1,16}) pages=(none|0x[0-9a-f]{1,16}(?:,0x[0-9a-f]{1,16}){0,3})"
+)
+
+
+class Qmp:
+    def __init__(self, path):
+        deadline = time.monotonic() + 10
+        while True:
+            self.socket = socket.socket(socket.AF_UNIX)
+            try:
+                self.socket.connect(path)
+                break
+            except OSError:
+                self.socket.close()
+                if time.monotonic() > deadline:
+                    raise
+                time.sleep(0.05)
+        self.socket.settimeout(10)
+        self.stream = self.socket.makefile("rwb")
+        self._read()
+        self.call("qmp_capabilities")
+
+    def _read(self):
+        line = self.stream.readline()
+        if not line:
+            raise OSError("QMP connection closed")
+        return json.loads(line)
+
+    def call(self, command, **arguments):
+        message = {"execute": command}
+        if arguments:
+            message["arguments"] = arguments
+        self.stream.write(json.dumps(message).encode() + b"\n")
+        self.stream.flush()
+        while True:
+            reply = self._read()
+            if "error" in reply:
+                raise OSError(f"QMP {command} failed: {reply['error']}")
+            if "return" in reply:
+                return reply["return"]
+
+    def words(self, address, count, width):
+        letter = {4: "w", 8: "g"}[width]
+        text = self.call("human-monitor-command",
+                         **{"command-line": f"xp /{count}{letter}x {address:#x}"})
+        values = []
+        for line in text.splitlines():
+            _, _, data = line.partition(":")
+            values.extend(int(token, 16) for token in re.findall(r"0x[0-9a-f]+", data))
+        if len(values) != count:
+            raise OSError(f"unexpected physical memory reply: {text!r}")
+        return values
+
+
+def context_entry(qmp, devfn):
+    """Walk the legacy-mode root and context tables for one bus 0 function."""
+    status = qmp.words(VTD_BASE + 0x1C, 1, 4)[0]
+    root_register = qmp.words(VTD_BASE + 0x20, 1, 8)[0]
+    entry = {"translation_enabled": bool(status & 0x80000000), "present": False}
+    if root_register & 0xC00:
+        entry["unsupported_table_mode"] = True
+        return entry
+    root = root_register & ~0xFFF
+    if not root:
+        return entry
+    root_low = qmp.words(root, 2, 8)[0]
+    if not root_low & 1:
+        return entry
+    low, high = qmp.words((root_low & 0x000FFFFFFFFFF000) + devfn * 16, 2, 8)
+    entry.update(
+        present=bool(low & 1),
+        translation_type=(low >> 2) & 3,
+        second_level_table=low & 0x000FFFFFFFFFF000,
+        address_width=high & 7,
+        domain_id=(high >> 8) & 0xFFFF,
+    )
+    return entry
+
+
+def inspect(qmp, match, pages_dir):
+    sequence, name, devfn, bar, pages = match.groups()
+    record = {"seq": int(sequence), "name": name, "devfn": int(devfn, 16),
+              "bar": int(bar, 16), "pages": []}
+    qmp.call("stop")
+    try:
+        record["context"] = context_entry(qmp, record["devfn"])
+        if record["bar"]:
+            command = qmp.words(record["bar"] + EDU_COMMAND, 1, 4)[0]
+            record["engine_running"] = bool(command & 1)
+        addresses = [] if pages == "none" else [int(item, 16) for item in pages.split(",")]
+        for index, address in enumerate(addresses):
+            if address % PAGE_BYTES:
+                raise ValueError("checkpoint page is not aligned")
+            filename = f"{record['seq']:05d}-{name}-{index}.bin"
+            qmp.call("pmemsave", val=address, size=PAGE_BYTES,
+                     filename=str(pages_dir / filename))
+            record["pages"].append({"address": address, "file": f"pages/{filename}"})
+    finally:
+        qmp.call("cont")
+    return record
+
+
+def run(image, run_dir, accel, seconds, abort_pattern=None):
+    """Return the emulator exit status. Evidence is written below run_dir."""
+    run_dir = run_dir.resolve()
+    pages_dir = run_dir / "pages"
+    pages_dir.mkdir(mode=0o700)
+    socket_dir = tempfile.mkdtemp(prefix="fwq-")
+    socket_path = os.path.join(socket_dir, "qmp")
+    environment = dict(
+        os.environ, QNX_IFS=str(Path(image).resolve()), QNX_DISK="", QNX_RAM_MIB="192",
+        QNX_ACCEL=accel, QNX_TIMEOUT_SECONDS=str(seconds), QNX_QMP_SOCKET=socket_path,
+        QNX_VTD_TRACE=str(run_dir / "vtd.log"),
+    )
+    launcher = Path(__file__).resolve().parent.parent / "scripts" / "run-qnx.sh"
+    abort = re.compile(abort_pattern) if abort_pattern else None
+    qmp = None
+    count = 0
+    process = subprocess.Popen(["bash", str(launcher)], env=environment,
+                               stdin=subprocess.PIPE, stdout=subprocess.PIPE,
+                               stderr=subprocess.STDOUT)
+    try:
+        with open(run_dir / "serial.log", "xb") as raw, \
+             open(run_dir / "serial-text.log", "x", encoding="ascii", errors="replace") as text, \
+             open(run_dir / "checkpoints.jsonl", "x", encoding="ascii") as records:
+            while True:
+                line = process.stdout.readline(MAX_LINE)
+                if not line:
+                    break
+                raw.write(line)
+                raw.flush()
+                clean = line.decode("ascii", "replace").replace("\r", "")
+                text.write(clean)
+                text.flush()
+                match = CHECKPOINT.fullmatch(clean.rstrip("\n"))
+                if match:
+                    count += 1
+                    if count > MAX_CHECKPOINTS:
+                        raise RuntimeError("checkpoint limit exceeded")
+                    if qmp is None:
+                        qmp = Qmp(socket_path)
+                    record = inspect(qmp, match, pages_dir)
+                    records.write(json.dumps(record, sort_keys=True) + "\n")
+                    records.flush()
+                    process.stdin.write(f"FW_GO {record['seq']}\n".encode())
+                    process.stdin.flush()
+                elif abort and abort.search(clean):
+                    process.terminate()
+                    break
+        return process.wait(timeout=seconds + 15)
+    finally:
+        if process.poll() is None:
+            process.kill()
+            process.wait()
+        if qmp is not None:
+            qmp.socket.close()
+        if os.path.exists(socket_path):
+            os.unlink(socket_path)
+        os.rmdir(socket_dir)
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("image", type=Path)
+    parser.add_argument("run_dir", type=Path, help="existing empty private directory")
+    parser.add_argument("--accel", choices=("tcg", "kvm"),
+                        default=os.environ.get("QNX_ACCEL", "tcg"))
+    parser.add_argument("--seconds", type=int, default=90)
+    parser.add_argument("--abort-pattern")
+    args = parser.parse_args()
+    if not 1 <= args.seconds <= 300:
+        parser.error("--seconds must be from 1 through 300")
+    os.umask(0o077)
+    try:
+        return run(args.image, args.run_dir, args.accel, args.seconds, args.abort_pattern)
+    except (OSError, ValueError, RuntimeError, subprocess.TimeoutExpired) as error:
+        print(f"harness: {error}", file=sys.stderr)
+        return 70
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

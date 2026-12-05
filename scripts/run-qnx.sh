@@ -59,6 +59,11 @@ if [[ -n ${QNX_VTD_TRACE:-} ]]; then
         -trace "enable=vtd_dmar_*,file=$QNX_VTD_TRACE"
     )
 fi
+if [[ -n ${QNX_QMP_SOCKET:-} ]]; then
+    [[ "$QNX_QMP_SOCKET" == /* && "$QNX_QMP_SOCKET" != *[,$'\n']* && ! -e "$QNX_QMP_SOCKET" ]] ||
+        fail 'QNX_QMP_SOCKET must be a new absolute path without commas or newlines'
+    args+=(-qmp "unix:$QNX_QMP_SOCKET,server=on,wait=off")
+fi
 if [[ -n ${QNX_DISK:-} ]]; then
     disk=$(resolve_image "$QNX_DISK")
     [[ "$disk" == *.vmdk ]] || fail 'QNX_DISK must be a trusted local VMDK image'

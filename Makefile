@@ -15,6 +15,8 @@ RECOVERY_CORE := $(RECOVERY_DIR)/recovery.c $(RECOVERY_DIR)/recovery.h
 MEMORY_CORE := $(MEMORY_DIR)/dma_pool.c $(MEMORY_DIR)/dma_pool.h
 SUPERVISOR_CORE := $(SUPERVISOR_DIR)/supervisor.c $(SUPERVISOR_DIR)/supervisor.h
 HOST_INCLUDES := -I$(RECOVERY_DIR) -I$(MEMORY_DIR) -I$(SUPERVISOR_DIR)
+NATIVE_CORE := runtime/iommu/qnx_domain.c runtime/drivers/qnx_edu.c
+NATIVE_INCLUDES := $(HOST_INCLUDES) -Iruntime/iommu -Iruntime/drivers -Iproof
 
 .DELETE_ON_ERROR:
 
@@ -47,7 +49,7 @@ qnx-toolchain-check: $(RECOVERY_CORE) tests/test_recovery.c
 > file "$(QNX_BUILD)/test_recovery"
 
 qnx-phase0-image: qnx-toolchain-check
-> qcc -Vgcc_ntox86_64 -D_QNX_SOURCE $(HOST_WARNINGS) proof/qnx_phase0.c proof/qnx_edu_probe.c -lsmmu -lpci -o "$(QNX_BUILD)/qnx_phase0"
+> qcc -Vgcc_ntox86_64 -D_QNX_SOURCE $(HOST_WARNINGS) $(NATIVE_INCLUDES) proof/qnx_phase0.c proof/qnx_checkpoint.c $(NATIVE_CORE) $(MEMORY_DIR)/qnx_backing.c -lsmmu -lpci -o "$(QNX_BUILD)/qnx_phase0"
 > FIREWALL_QNX_ARTIFACTS="$(abspath $(QNX_BUILD))" mkifs qnx/buildfiles/phase0.build "$(QNX_BUILD)/phase0.ifs"
 
 qnx-phase0-boot: qnx-phase0-image
