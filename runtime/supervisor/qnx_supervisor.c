@@ -1,15 +1,19 @@
 #include "qnx_protocol.h"
 #include "qnx_deployment.h"
 #include "qnx_backing.h"
+#include "qnx_hardware.h"
 #include "supervisor.h"
 
 #include <errno.h>
+#include <fcntl.h>
 #include <inttypes.h>
+#include <malloc.h>
 #include <signal.h>
 #include <spawn.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <sys/mman.h>
 #include <sys/neutrino.h>
 #include <sys/procmgr.h>
 #include <sys/wait.h>
@@ -29,6 +33,7 @@ struct qnx_supervisor {
     struct fw_qnx_backing backing;
     int chid;
     pid_t driver;
+    pid_t driver_retired;
     int scoid;
     int coid;
     bool finished;
@@ -36,6 +41,12 @@ struct qnx_supervisor {
     enum simulated_verification simulation;
     char *driver_path;
     char *replacement_arg;
+    unsigned replacements;
+    /* Native EDU backend. The simulated backend leaves these unused. */
+    bool hardware;
+    bool diagnostics;
+    struct fw_hardware device;
+    uint64_t inflight_token;
 };
 
 extern char **environ;
@@ -45,6 +56,28 @@ static bool initialize_pool(struct qnx_supervisor *server)
     /* The device address is a fixture value. No address is exported to hardware. */
     struct fw_dma_region region = { { 0x1000 }, { 0x2000 }, 4096 };
     size_t page_size = 4096;
+    if (server->hardware) {
+        struct fw_dma_region regions[FW_HW_MAX_PAGES];
+        if (!fw_hw_prepare(&server->device, server->device.pages)) {
+            perror("prepare the native EDU backend");
+            return false;
+        }
+        page_size = server->device.backing.page_size;
+        for (unsigned index = 0; index < server->device.pages; ++index) {
+            const uint64_t address = fw_hw_page_address(&server->device, index);
+            /* This backend maps device addresses equal to physical addresses.
+             * The types stay distinct: another backend need not.
+             */
+            regions[index] = (struct fw_dma_region) { { address }, { address }, page_size };
+        }
+        if (server->diagnostics)
+            printf("FW pool devfn=0x%02x bar=0x%" PRIx64 " base=0x%" PRIx64 " pages=%u\n",
+                   (unsigned)((PCI_DEV(server->device.edu.bdf) << 3) |
+                              PCI_FUNC(server->device.edu.bdf)),
+                   server->device.edu.bar, fw_hw_page_address(&server->device, 0),
+                   server->device.pages);
+        return fw_supervisor_init(&server->policy, 1, regions, server->device.pages, page_size);
+    }
     if (server->deployment) {
         if (!fw_qnx_backing_allocate(&server->backing, 1)) {
             perror("allocate QNX supervisor backing");
@@ -59,10 +92,18 @@ static bool initialize_pool(struct qnx_supervisor *server)
     return fw_supervisor_init(&server->policy, 1, &region, 1, page_size);
 }
 
+static void contain_device(struct qnx_supervisor *server)
+{
+    if (server->hardware && server->device.edu.handle != NULL)
+        printf("FW contained bus_master=%s\n",
+               fw_hw_contain(&server->device) ? "off" : "UNCHANGED");
+}
+
 _Noreturn void fw_qnx_hold(struct qnx_supervisor *server, const char *operation)
 {
     perror(operation);
     server->policy.recovery.phase = FW_RECOVERY_FAILED_SAFE;
+    contain_device(server);
     for (;;)
         pause();
 }
@@ -164,6 +205,20 @@ int fw_qnx_driver_request(struct qnx_supervisor *server, const struct _msg_info 
         struct fw_dma_region region;
         if (!fw_supervisor_driver_acquire(&server->policy, sender, generation, &lease, &region))
             return EAGAIN;
+        if (server->hardware) {
+            const unsigned index = (unsigned)((region.physical.value -
+                fw_hw_page_address(&server->device, 0)) / server->device.backing.page_size);
+            if (!fw_hw_grant(&server->device, index)) {
+                server->policy.recovery.phase = FW_RECOVERY_FAILED_SAFE;
+                contain_device(server);
+                return EIO;
+            }
+            if (server->diagnostics)
+                printf("FW lease generation=%" PRIu64 " token=%" PRIu64 " index=%u\n",
+                       lease.generation, lease.token, index);
+            *reply = (struct fw_qnx_reply) { lease.generation, lease.token };
+            return EOK;
+        }
         /* Simulation records a submission without touching the configured addresses. */
         if (!fw_supervisor_submit(&server->policy, lease)) {
             server->policy.recovery.phase = FW_RECOVERY_FAILED_SAFE;
@@ -173,13 +228,92 @@ int fw_qnx_driver_request(struct qnx_supervisor *server, const struct _msg_info 
         return EOK;
     }
     case FW_QNX_COMPLETE:
+        /* A completion claim for the transfer still in the engine is premature. */
+        if (server->hardware && request->token == server->inflight_token &&
+            fw_hw_busy(&server->device))
+            return EBUSY;
         return fw_supervisor_driver_complete(&server->policy, sender,
             (struct fw_dma_lease) { generation, request->token }) ? EOK : EINVAL;
     case FW_QNX_FINISH:
         server->finished = true;
         return EOK;
     case FW_QNX_HARDWARE_STATUS:
+        if (server->hardware) {
+            *reply = (struct fw_qnx_reply) { generation, server->device.pages };
+            return EOK;
+        }
         return server->deployment ? ENOTSUP : ENOSYS;
+    default:
+        return ENOSYS;
+    }
+}
+
+int fw_qnx_dma_request(struct qnx_supervisor *server, const struct _msg_info *info,
+                       const struct fw_qnx_dma_request *request, struct fw_qnx_dma_reply *reply)
+{
+    if (!fw_qnx_managed_sender(server, info))
+        return EACCES;
+    if (!server->hardware)
+        return ENOTSUP;
+    if (request->version != FW_QNX_PROTOCOL_VERSION)
+        return EPROTO;
+    const uint64_t generation = server->policy.recovery.generation;
+    if (request->generation != generation)
+        return ESTALE;
+    if (server->scoid != info->scoid || server->coid != info->coid || server->finished ||
+        server->policy.recovery.phase != FW_RECOVERY_ACTIVE)
+        return EACCES;
+    if (request->reserved != 0 || request->length > FW_QNX_DMA_BYTES)
+        return EINVAL;
+
+    *reply = (struct fw_qnx_dma_reply) { .generation = generation, .token = request->token };
+    if (request->operation == FW_QNX_DMA_STATUS) {
+        reply->busy = fw_hw_busy(&server->device) ? 1u : 0u;
+        return request->token == 0 && request->length == 0 ? EOK : EINVAL;
+    }
+
+    const struct fw_driver_connection sender = { generation, (uint64_t)info->scoid + 1 };
+    const struct fw_dma_lease lease = { generation, request->token };
+    struct fw_dma_region region;
+    if (request->length == 0 ||
+        !fw_supervisor_driver_region(&server->policy, sender, lease, &region))
+        return EINVAL;
+    const unsigned index = (unsigned)((region.physical.value -
+        fw_hw_page_address(&server->device, 0)) / server->device.backing.page_size);
+    const bool engine_busy = fw_hw_busy(&server->device);
+
+    switch (request->operation) {
+    case FW_QNX_DMA_WRITE:
+    case FW_QNX_DMA_READ:
+        if (engine_busy && request->token == server->inflight_token)
+            return EBUSY;
+        if (request->operation == FW_QNX_DMA_WRITE)
+            memcpy(fw_hw_page(&server->device, index), request->data, request->length);
+        else
+            memcpy(reply->data, fw_hw_page(&server->device, index), request->length);
+        reply->length = request->length;
+        return EOK;
+    case FW_QNX_DMA_TO_DEVICE:
+    case FW_QNX_DMA_FROM_DEVICE:
+        if (engine_busy)
+            return EBUSY;
+        if (!fw_supervisor_submit(&server->policy, lease))
+            return EINVAL;
+        if (!fw_hw_transfer(&server->device, index, request->length,
+                            request->operation == FW_QNX_DMA_FROM_DEVICE)) {
+            server->policy.recovery.phase = FW_RECOVERY_FAILED_SAFE;
+            contain_device(server);
+            return EIO;
+        }
+        server->inflight_token = request->token;
+        reply->length = request->length;
+        if (server->device.injection == FW_INJECT_DIE_AFTER_SUBMIT &&
+            request->operation == FW_QNX_DMA_FROM_DEVICE && index + 1 == server->device.pages) {
+            puts("FW supervisor terminating with a transfer outstanding");
+            fflush(stdout);
+            raise(SIGKILL);
+        }
+        return EOK;
     default:
         return ENOSYS;
     }
@@ -195,6 +329,7 @@ static bool recovery_event(struct qnx_supervisor *server, enum fw_recovery_event
 static void record_hold(struct qnx_supervisor *server, uint64_t generation, const char *reason)
 {
     server->policy.recovery.phase = FW_RECOVERY_FAILED_SAFE;
+    contain_device(server);
     struct fw_recovery_inventory inventory;
     if (!fw_supervisor_recovery_inventory(&server->policy, generation, &inventory)) {
         fprintf(stderr, "FW failed_safe generation=%" PRIu64 " inventory=unavailable reason=%s\n",
@@ -208,7 +343,41 @@ static void record_hold(struct qnx_supervisor *server, uint64_t generation, cons
                generation, inventory.leases[index].lease.token);
 }
 
-/* Return true only when verified simulated cleanup permits the server to exit. */
+/* Diagnostic for the bounded-resource scenario: heap in use and free sysram. */
+static void report_resources(const struct qnx_supervisor *server)
+{
+    const struct mallinfo heap = mallinfo();
+    struct posix_typed_mem_info memory = { 0 };
+    const int fd = posix_typed_mem_open("sysram", O_RDONLY | O_CLOEXEC,
+                                        POSIX_TYPED_MEM_ALLOCATE);
+    const bool measured = fd != -1 && posix_typed_mem_get_info(fd, &memory) == 0;
+    if (fd != -1 && close(fd) == -1)
+        perror("close sysram measurement");
+    printf("FW resources generation=%" PRIu64 " heap_used=%lu sysram_free=%zu measured=%d\n",
+           server->policy.recovery.generation,
+           (unsigned long)(heap.uordblks + heap.usmblks), (size_t)memory.posix_tmi_length,
+           measured ? 1 : 0);
+}
+
+/* Fault injection: ask for transitions the quarantined lifecycle must refuse. */
+static void attempt_illegal_requests(struct qnx_supervisor *server, uint64_t generation)
+{
+    const enum fw_recovery_phase before = server->policy.recovery.phase;
+    const bool restart = recovery_event(server, FW_RECOVERY_RESTART_REQUESTED,
+                                        FW_RECOVERY_UNVERIFIED);
+    const bool replacement = recovery_event(server, FW_RECOVERY_REPLACEMENT_CHECKED,
+                                            FW_RECOVERY_VERIFIED);
+    const bool reclaim = recovery_event(server, FW_RECOVERY_RECLAMATION_CHECKED,
+                                        FW_RECOVERY_VERIFIED);
+    struct fw_dma_lease lease;
+    struct fw_dma_region region;
+    const bool acquired = fw_supervisor_acquire(&server->policy, generation, &lease, &region);
+    printf("FW illegal_requests generation=%" PRIu64 " restart=%d replacement=%d reclaim=%d "
+           "acquire=%d phase_unchanged=%d\n", generation, restart, replacement, reclaim,
+           acquired, server->policy.recovery.phase == before);
+}
+
+/* Return true only when verified cleanup permits the server to exit. */
 static bool account_for_exit(struct qnx_supervisor *server, const char *notice)
 {
     if (server->driver <= 0)
@@ -229,6 +398,7 @@ static bool account_for_exit(struct qnx_supervisor *server, const char *notice)
     printf("FW exit generation=%" PRIu64 " pid=%jd kind=%s signal=%d notice=%s\n",
            generation, (intmax_t)reaped, normal ? "normal" : "unexpected",
            WIFSIGNALED(status) ? WTERMSIG(status) : 0, notice);
+    server->driver_retired = server->driver;
     server->driver = 0;
     server->scoid = -1;
     server->coid = -1;
@@ -248,36 +418,73 @@ static bool account_for_exit(struct qnx_supervisor *server, const char *notice)
                generation, slot->lease.token, slot->submitted, slot->completed);
     }
 
-    const enum fw_recovery_observation revocation = server->simulation == SIM_REVOCATION_UNVERIFIED ?
-        FW_RECOVERY_UNVERIFIED : FW_RECOVERY_VERIFIED;
-    const enum fw_recovery_observation quiescence = server->simulation == SIM_QUIESCENCE_UNVERIFIED ?
-        FW_RECOVERY_UNVERIFIED : FW_RECOVERY_VERIFIED;
-    if (!recovery_event(server, FW_RECOVERY_ACCESS_REVOCATION_CHECKED, revocation)) {
+    if (server->hardware && server->device.injection == FW_INJECT_ILLEGAL_REQUESTS)
+        attempt_illegal_requests(server, generation);
+
+    struct fw_hw_retirement observed;
+    const char *backend = "simulated";
+    if (server->hardware) {
+        backend = "edu";
+        fw_hw_retire(&server->device, &inventory, &observed);
+        printf("FW retirement generation=%" PRIu64 " policy=%s outstanding=%d held=%zu "
+               "revoked=%u probes_refused=%u reason=%s\n",
+               generation, fw_hw_policy_name(server->device.policy), observed.outstanding ? 1 : 0,
+               inventory.count, observed.revoked, observed.rejected_probes, observed.reason);
+        server->inflight_token = 0;
+    } else {
+        observed = (struct fw_hw_retirement) {
+            .revocation = server->simulation == SIM_REVOCATION_UNVERIFIED ?
+                FW_RECOVERY_UNVERIFIED : FW_RECOVERY_VERIFIED,
+            .quiescence = server->simulation == SIM_QUIESCENCE_UNVERIFIED ?
+                FW_RECOVERY_UNVERIFIED : FW_RECOVERY_VERIFIED,
+            .reclamation = FW_RECOVERY_VERIFIED
+        };
+    }
+    if (!recovery_event(server, FW_RECOVERY_ACCESS_REVOCATION_CHECKED, observed.revocation)) {
         record_hold(server, generation, "revocation");
         return false;
     }
-    printf("FW verified generation=%" PRIu64 " check=revocation backend=simulated\n", generation);
-    if (!recovery_event(server, FW_RECOVERY_DEVICE_QUIESCENCE_CHECKED, quiescence)) {
+    printf("FW verified generation=%" PRIu64 " check=revocation backend=%s\n", generation, backend);
+    if (!recovery_event(server, FW_RECOVERY_DEVICE_QUIESCENCE_CHECKED, observed.quiescence)) {
         record_hold(server, generation, "quiescence");
         return false;
     }
-    printf("FW verified generation=%" PRIu64 " check=quiescence backend=simulated\n", generation);
-    if (!recovery_event(server, FW_RECOVERY_RECLAMATION_CHECKED, FW_RECOVERY_VERIFIED)) {
+    printf("FW verified generation=%" PRIu64 " check=quiescence backend=%s\n", generation, backend);
+    if (!recovery_event(server, FW_RECOVERY_RECLAMATION_CHECKED, observed.reclamation)) {
         record_hold(server, generation, "reclamation");
         return false;
     }
-    printf("FW reclaimable generation=%" PRIu64 " backend=simulated\n", generation);
+    printf("FW reclaimable generation=%" PRIu64 " backend=%s\n", generation, backend);
 
-    if (normal && server->replacement_arg == NULL)
+    if (normal && server->replacements == 0) {
+        if (server->hardware) {
+            if (!fw_hw_release(&server->device)) {
+                record_hold(server, generation, "release");
+                return false;
+            }
+            puts("FW_BACKING released");
+        }
         return true;
-    if (server->replacement_arg != NULL &&
+    }
+    if (server->replacements != 0 &&
         recovery_event(server, FW_RECOVERY_RESTART_REQUESTED, FW_RECOVERY_UNVERIFIED)) {
         printf("FW restarting retired=%" PRIu64 " generation=%" PRIu64 "\n",
                generation, server->policy.recovery.generation);
-        char *replacement_arg = server->replacement_arg;
-        server->replacement_arg = NULL;
-        if (start_driver(server, replacement_arg))
+        if (server->diagnostics)
+            report_resources(server);
+        --server->replacements;
+        if (server->hardware && server->device.policy == FW_POLICY_FIREWALL &&
+            !fw_hw_attest(&server->device)) {
+            record_hold(server, server->policy.recovery.generation, "attestation");
             return false;
+        }
+        const pid_t retired = server->driver_retired;
+        if (start_driver(server, server->replacement_arg)) {
+            if (server->hardware && server->device.injection == FW_INJECT_ILLEGAL_REQUESTS)
+                printf("FW duplicate_notice pid=%jd accepted=%d\n", (intmax_t)retired,
+                       fw_qnx_driver_exited(server, retired, "duplicate") ? 1 : 0);
+            return false;
+        }
     }
     record_hold(server, server->policy.recovery.generation, "replacement");
     return false;
@@ -341,6 +548,64 @@ static void serve(struct qnx_supervisor *server)
     }
 }
 
+static bool parse_count(const char *text, unsigned limit, unsigned *value)
+{
+    char *end;
+    errno = 0;
+    const unsigned long parsed = strtoul(text, &end, 10);
+    if (text[0] < '0' || text[0] > '9' || errno != 0 || *end != '\0' || parsed > limit)
+        return false;
+    *value = (unsigned)parsed;
+    return true;
+}
+
+/* --hardware [--policy P] [--inject I] [--pages N] [--cycles N] [--device N]
+ *            [--diagnostics] /driver ARG
+ */
+static bool parse_hardware(struct qnx_supervisor *server, int argc, char **argv)
+{
+    server->hardware = true;
+    server->device.policy = FW_POLICY_FIREWALL;
+    server->device.pages = 3;
+    unsigned cycles = 0;
+    int next = 2;
+    while (next < argc && strncmp(argv[next], "--", 2) == 0) {
+        const char *option = argv[next++];
+        if (strcmp(option, "--diagnostics") == 0) {
+            server->diagnostics = true;
+            continue;
+        }
+        if (next >= argc)
+            return false;
+        const char *value = argv[next++];
+        if (strcmp(option, "--policy") == 0) {
+            if (!fw_hw_parse_policy(value, &server->device.policy))
+                return false;
+        } else if (strcmp(option, "--inject") == 0) {
+            if (!fw_hw_parse_injection(value, &server->device.injection))
+                return false;
+        } else if (strcmp(option, "--pages") == 0) {
+            if (!parse_count(value, FW_HW_MAX_PAGES, &server->device.pages) ||
+                server->device.pages == 0)
+                return false;
+        } else if (strcmp(option, "--cycles") == 0) {
+            if (!parse_count(value, 100000, &cycles))
+                return false;
+        } else if (strcmp(option, "--device") == 0) {
+            if (!parse_count(value, 7, &server->device.device_index))
+                return false;
+        } else {
+            return false;
+        }
+    }
+    if (argc - next != 2 || argv[next][0] != '/')
+        return false;
+    server->driver_path = argv[next];
+    server->replacement_arg = argv[next + 1];
+    server->replacements = cycles;
+    return true;
+}
+
 int main(int argc, char **argv)
 {
     const char *program = argv[0];
@@ -350,37 +615,51 @@ int main(int argc, char **argv)
         ++argv;
     }
     if (argc == 2 && strcmp(argv[1], "--hardware") == 0) {
-        fputs("FW backend=hardware status=unavailable\n", stderr);
-        return 2;
+        /* Availability probe only: nothing is claimed or configured. */
+        const bool present = pci_device_find(0, 0x1234, 0x11e8, PCI_CCODE_ANY) != PCI_BDF_NONE;
+        fprintf(stderr, "FW backend=hardware status=%s\n", present ? "present" : "unavailable");
+        return present ? EXIT_SUCCESS : 2;
     }
-    if ((argc != 5 && argc != 6) || strcmp(argv[1], "--simulate") != 0 || argv[3][0] != '/') {
-        fprintf(stderr, "Usage: %s [--service] --simulate MODE /driver ARG [REPLACEMENT_ARG]\n", program);
-        return EXIT_FAILURE;
+    static struct qnx_supervisor server;
+    const bool hardware = argc > 2 && strcmp(argv[1], "--hardware") == 0;
+    const char *verification = "device";
+    if (hardware) {
+        /* The native backend is offered only through the confined service. */
+        if (!deployment || !parse_hardware(&server, argc, argv)) {
+            fprintf(stderr, "Usage: %s --service --hardware [--policy firewall|dynamic|static|unsafe] "
+                    "[--inject NAME] [--pages N] [--cycles N] [--device N] [--diagnostics] "
+                    "/driver ARG\n", program);
+            return EXIT_FAILURE;
+        }
+    } else {
+        if ((argc != 5 && argc != 6) || strcmp(argv[1], "--simulate") != 0 || argv[3][0] != '/') {
+            fprintf(stderr, "Usage: %s [--service] --simulate MODE /driver ARG [REPLACEMENT_ARG]\n", program);
+            return EXIT_FAILURE;
+        }
+        verification = argv[2];
+        if (strcmp(argv[2], "verified") == 0)
+            server.simulation = SIM_VERIFIED;
+        else if (strcmp(argv[2], "revocation-unverified") == 0)
+            server.simulation = SIM_REVOCATION_UNVERIFIED;
+        else if (strcmp(argv[2], "quiescence-unverified") == 0)
+            server.simulation = SIM_QUIESCENCE_UNVERIFIED;
+        else {
+            fputs("Simulation mode must be verified, revocation-unverified or quiescence-unverified\n", stderr);
+            return EXIT_FAILURE;
+        }
+        server.driver_path = argv[3];
+        server.replacement_arg = argc == 6 ? argv[5] : NULL;
+        server.replacements = argc == 6 ? 1 : 0;
     }
     if (deployment && (getuid() != 0 || geteuid() != 0)) {
         fputs("Deployment startup requires root to attach /dev/firewall and drop credentials\n", stderr);
         return EXIT_FAILURE;
     }
-    enum simulated_verification simulation;
-    if (strcmp(argv[2], "verified") == 0)
-        simulation = SIM_VERIFIED;
-    else if (strcmp(argv[2], "revocation-unverified") == 0)
-        simulation = SIM_REVOCATION_UNVERIFIED;
-    else if (strcmp(argv[2], "quiescence-unverified") == 0)
-        simulation = SIM_QUIESCENCE_UNVERIFIED;
-    else {
-        fputs("Simulation mode must be verified, revocation-unverified or quiescence-unverified\n", stderr);
-        return EXIT_FAILURE;
-    }
+    server.deployment = deployment;
+    char *const first_arg = hardware ? server.replacement_arg : argv[4];
     if (setvbuf(stdout, NULL, _IOLBF, 0) != 0)
         return EXIT_FAILURE;
 
-    struct qnx_supervisor server = {
-        .deployment = deployment,
-        .simulation = simulation,
-        .driver_path = argv[3],
-        .replacement_arg = argc == 6 ? argv[5] : NULL
-    };
     const unsigned flags = _NTO_CHF_DISCONNECT | _NTO_CHF_FIXED_PRIORITY |
                            (deployment ? _NTO_CHF_UNBLOCK : 0u);
     server.chid = ChannelCreate(flags);
@@ -414,9 +693,24 @@ int main(int argc, char **argv)
     if (handle == -1) {
         perror("procmgr_event_notify_add");
     } else {
-        printf("FW backend=simulated verification=%s\n", argv[2]);
-        if ((!deployment || fw_qnx_deployment_constrain()) && initialize_pool(&server) &&
-            start_driver(&server, argv[4])) {
+        if (hardware)
+            printf("FW backend=edu policy=%s\n", fw_hw_policy_name(server.device.policy));
+        else
+            printf("FW backend=simulated verification=%s\n", verification);
+        /* The PCI function is claimed while privileged; everything after it is not. */
+        bool ready = (!hardware || fw_hw_claim(&server.device)) &&
+                     (!deployment || fw_qnx_deployment_constrain(hardware)) &&
+                     initialize_pool(&server);
+        if (ready && hardware && server.device.policy == FW_POLICY_FIREWALL &&
+            !fw_hw_attest(&server.device)) {
+            /* Refuse to admit any driver, and stay alive holding the resources. */
+            record_hold(&server, server.policy.recovery.generation, "attestation");
+            fw_qnx_deployment_serve(service);
+            ready = false;
+        } else if (ready) {
+            ready = start_driver(&server, first_arg);
+        }
+        if (ready) {
             if (deployment)
                 fw_qnx_deployment_serve(service);
             else

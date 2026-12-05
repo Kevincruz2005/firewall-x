@@ -44,6 +44,11 @@ bool fw_supervisor_driver_complete(struct fw_supervisor *state,
                                    struct fw_driver_connection sender,
                                    struct fw_dma_lease lease);
 
+/* Resolve a lease the authorized driver currently holds to its region. */
+bool fw_supervisor_driver_region(const struct fw_supervisor *state,
+                                 struct fw_driver_connection sender,
+                                 struct fw_dma_lease lease, struct fw_dma_region *region);
+
 /* Trusted supervisor operation. Driver messages go through the bound entry point. */
 bool fw_supervisor_acquire(struct fw_supervisor *state, uint64_t generation,
                            struct fw_dma_lease *lease, struct fw_dma_region *region);

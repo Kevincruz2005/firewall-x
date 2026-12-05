@@ -1,6 +1,7 @@
 #include "qnx_deployment.h"
 
 #include <errno.h>
+#include <smmu.h>
 #include <stddef.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -41,6 +42,28 @@ static int service_close_dup(resmgr_context_t *ctp, io_close_t *message, iofunc_
     return iofunc_close_dup_default(ctp, message, ocb);
 }
 
+static int service_dma(resmgr_context_t *ctp, io_devctl_t *message,
+                       struct fw_qnx_deployment *service)
+{
+    const ssize_t wire_bytes = (ssize_t)(sizeof(message->i) + sizeof(union fw_qnx_dma_control));
+    if (message->i.nbytes != sizeof(union fw_qnx_dma_control) ||
+        ctp->info.srcmsglen != wire_bytes || ctp->info.msglen != wire_bytes ||
+        ctp->info.dstmsglen != wire_bytes)
+        return EPROTO;
+
+    struct fw_qnx_dma_request request;
+    memcpy(&request, _DEVCTL_DATA(message->i), sizeof(request));
+    struct fw_qnx_dma_reply reply = { 0 };
+    const int error = fw_qnx_dma_request(service->server, &ctp->info, &request, &reply);
+    if (error != EOK)
+        return error;
+
+    memset(&message->o, 0, sizeof(message->o));
+    message->o.nbytes = sizeof(reply);
+    memcpy(_DEVCTL_DATA(message->o), &reply, sizeof(reply));
+    return _RESMGR_PTR(ctp, message, sizeof(message->o) + sizeof(reply));
+}
+
 static int service_control(resmgr_context_t *ctp, io_devctl_t *message, iofunc_ocb_t *ocb)
 {
     struct fw_qnx_deployment *service = (struct fw_qnx_deployment *)ocb->attr;
@@ -48,6 +71,8 @@ static int service_control(resmgr_context_t *ctp, io_devctl_t *message, iofunc_o
         return EACCES;
     if (ctp->rcvid <= 0 || ctp->offset != 0 || ctp->info.msglen < (ssize_t)sizeof(message->i))
         return EPROTO;
+    if (message->i.dcmd == FW_QNX_DCMD_DMA)
+        return service_dma(ctp, message, service);
     if (message->i.dcmd != FW_QNX_DCMD_CONTROL)
         return ENOTTY;
     const ssize_t wire_bytes = (ssize_t)(sizeof(message->i) + sizeof(union fw_qnx_control));
@@ -174,7 +199,7 @@ int fw_qnx_deployment_pulse(const struct fw_qnx_deployment *service)
     return service->death_pulse;
 }
 
-bool fw_qnx_deployment_constrain(void)
+bool fw_qnx_deployment_constrain(bool hardware)
 {
     const unsigned deny = PROCMGR_AOP_DENY | PROCMGR_AOP_LOCK | PROCMGR_AOP_INHERIT_YES;
     const unsigned allow = PROCMGR_AOP_ALLOW | PROCMGR_AOP_LOCK | PROCMGR_AOP_INHERIT_NO;
@@ -184,6 +209,18 @@ bool fw_qnx_deployment_constrain(void)
     /* The deployment driver is a static QNX x86-64 ELF in the boot image. */
     const uint64_t image_start = UINT64_C(0x400000);
     const uint64_t image_end = UINT64_C(0x4fffff);
+    /* SMMUMAN publishes its own ability. A repeated spawn allowance is a no-op
+     * for the simulated backend, which needs nothing from SMMUMAN.
+     */
+    unsigned smmu_ability = PROCMGR_AID_SPAWN;
+    if (hardware) {
+        const int found = procmgr_ability_lookup(SMMU_ABILITY_ATTACH_NAME);
+        if (found == -1) {
+            perror("look up the SMMUMAN attach ability");
+            return false;
+        }
+        smmu_ability = (unsigned)found;
+    }
     if (setgroups(0, NULL) == -1 || setgid(FW_SERVICE_ID) == -1) {
         perror("set QNX supervisor groups");
         return false;
@@ -193,6 +230,7 @@ bool fw_qnx_deployment_constrain(void)
                 (uint64_t)FW_SERVICE_ID, (uint64_t)FW_SERVICE_ID,
             PROCMGR_ADN_NONROOT | allow | PROCMGR_AID_SPAWN,
             PROCMGR_ADN_NONROOT | allow | PROCMGR_AID_WAIT,
+            PROCMGR_ADN_NONROOT | allow | smmu_ability,
             loader | PROCMGR_AID_PROT_EXEC, image_start, image_end,
             loader | PROCMGR_AID_MAP_FIXED, image_start, image_end,
             PROCMGR_ADN_NONROOT | scoped | PROCMGR_AID_SETTYPEID, (uint64_t)0, (uint64_t)0,

@@ -50,6 +50,22 @@ bool fw_supervisor_driver_complete(struct fw_supervisor *state,
            fw_supervisor_complete(state, lease);
 }
 
+bool fw_supervisor_driver_region(const struct fw_supervisor *state,
+                                 struct fw_driver_connection sender,
+                                 struct fw_dma_lease lease, struct fw_dma_region *region)
+{
+    if (!authorized_driver(state, sender, lease.generation) ||
+        !fw_dma_pool_owns(&state->pool, &state->recovery, lease))
+        return false;
+    for (size_t index = 0; index < state->pool.count; ++index) {
+        if (state->pool.slots[index].lease.token == lease.token) {
+            *region = state->pool.slots[index].region;
+            return true;
+        }
+    }
+    return false;
+}
+
 bool fw_supervisor_acquire(struct fw_supervisor *state, uint64_t generation,
                            struct fw_dma_lease *lease, struct fw_dma_region *region)
 {

@@ -1,5 +1,5 @@
 .RECIPEPREFIX = >
-.PHONY: doctor build build-host qnx-toolchain-check qnx-phase0-image qnx-phase0-boot qnx-supervisor-image test-qnx-supervisor qnx-deployment-images test-qnx-deployment test-qnx-replacement-startup qemu test check-recovery test-native fault-matrix ai-eval report demo
+.PHONY: doctor build build-host qnx-toolchain-check qnx-supervisor-binary qnx-hardware-artifacts qnx-phase0-image qnx-phase0-boot qnx-supervisor-image test-qnx-supervisor qnx-deployment-images test-qnx-deployment test-qnx-replacement-startup qemu test check-recovery test-native fault-matrix ai-eval report demo
 
 PYTHON ?= python3
 HOST_BUILD ?= build/host
@@ -55,8 +55,15 @@ qnx-phase0-image: qnx-toolchain-check
 qnx-phase0-boot: qnx-phase0-image
 > bash scripts/test-qnx-phase0.sh "$(abspath $(QNX_BUILD))/phase0.ifs"
 
-qnx-supervisor-image: qnx-toolchain-check
-> qcc -Vgcc_ntox86_64 -D_QNX_SOURCE $(HOST_WARNINGS) $(HOST_INCLUDES) $(filter %.c,$(RECOVERY_CORE) $(MEMORY_CORE) $(SUPERVISOR_CORE)) $(MEMORY_DIR)/qnx_backing.c $(SUPERVISOR_DIR)/qnx_supervisor.c $(SUPERVISOR_DIR)/qnx_deployment.c -o "$(QNX_BUILD)/fw-qnx-supervisor"
+qnx-supervisor-binary: qnx-toolchain-check
+> qcc -Vgcc_ntox86_64 -D_QNX_SOURCE $(HOST_WARNINGS) $(NATIVE_INCLUDES) $(filter %.c,$(RECOVERY_CORE) $(MEMORY_CORE) $(SUPERVISOR_CORE)) $(MEMORY_DIR)/qnx_backing.c $(NATIVE_CORE) $(SUPERVISOR_DIR)/qnx_supervisor.c $(SUPERVISOR_DIR)/qnx_deployment.c $(SUPERVISOR_DIR)/qnx_hardware.c -lsmmu -lpci -o "$(QNX_BUILD)/fw-qnx-supervisor"
+
+# The driver stays a static ELF: the confined supervisor allows executable maps only there.
+qnx-hardware-artifacts: qnx-supervisor-binary
+> qcc -Vgcc_ntox86_64 -static -D_QNX_SOURCE $(HOST_WARNINGS) -I$(SUPERVISOR_DIR) -I$(RECOVERY_DIR) -I$(MEMORY_DIR) -Iproof proof/qnx_edu_driver.c proof/qnx_checkpoint.c -o "$(QNX_BUILD)/fw-qnx-edu-driver"
+> qcc -Vgcc_ntox86_64 -D_QNX_SOURCE $(HOST_WARNINGS) $(NATIVE_INCLUDES) proof/qnx_edu_workload.c $(NATIVE_CORE) $(MEMORY_DIR)/qnx_backing.c -lsmmu -lpci -o "$(QNX_BUILD)/fw-qnx-edu-workload"
+
+qnx-supervisor-image: qnx-supervisor-binary
 > qcc -Vgcc_ntox86_64 -static -D_QNX_SOURCE $(HOST_WARNINGS) -I$(SUPERVISOR_DIR) proof/qnx_supervisor_driver.c -o "$(QNX_BUILD)/fw-qnx-driver-fixture"
 > printf '%s\n' local > "$(QNX_BUILD)/supervisor-local"
 > FIREWALL_QNX_ARTIFACTS="$(abspath $(QNX_BUILD))" FIREWALL_QNX_CHECKS="$(abspath qnx/tests/supervisor.sh)" FIREWALL_QNX_MODE="$(abspath $(QNX_BUILD))/supervisor-local" mkifs qnx/buildfiles/supervisor.build "$(QNX_BUILD)/supervisor.ifs"

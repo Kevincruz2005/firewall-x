@@ -32,12 +32,51 @@ union fw_qnx_control {
     struct fw_qnx_reply reply;
 };
 
+/* Supervisor-mediated data path of the hardware backend. A driver never sees an
+ * address, never maps DMA memory and never touches the device.
+ */
+enum { FW_QNX_DMA_BYTES = 64 };
+
+enum fw_qnx_dma_operation {
+    FW_QNX_DMA_WRITE = 1,   /* copy bytes into the leased buffer */
+    FW_QNX_DMA_READ,        /* copy bytes out of the leased buffer */
+    FW_QNX_DMA_TO_DEVICE,   /* submit a memory-to-device transfer */
+    FW_QNX_DMA_FROM_DEVICE, /* submit a device-to-memory transfer */
+    FW_QNX_DMA_STATUS       /* report whether the engine is running */
+};
+
+struct fw_qnx_dma_request {
+    uint32_t version;
+    uint32_t operation;
+    uint64_t generation;
+    uint64_t token;
+    uint32_t length;
+    uint32_t reserved;
+    uint8_t data[FW_QNX_DMA_BYTES];
+};
+
+struct fw_qnx_dma_reply {
+    uint64_t generation;
+    uint64_t token;
+    uint32_t length;
+    uint32_t busy;
+    uint8_t data[FW_QNX_DMA_BYTES];
+};
+
+union fw_qnx_dma_control {
+    struct fw_qnx_dma_request request;
+    struct fw_qnx_dma_reply reply;
+};
+
 #ifdef __QNXNTO__
 #include <devctl.h>
 #define FW_QNX_DCMD_CONTROL __DIOTF(_DCMD_MISC, 0x46, union fw_qnx_control)
+#define FW_QNX_DCMD_DMA __DIOTF(_DCMD_MISC, 0x47, union fw_qnx_dma_control)
 #endif
 
 _Static_assert(sizeof(struct fw_qnx_request) == 24, "unexpected request layout");
 _Static_assert(sizeof(struct fw_qnx_reply) == 16, "unexpected reply layout");
+_Static_assert(sizeof(struct fw_qnx_dma_request) == 96, "unexpected DMA request layout");
+_Static_assert(sizeof(struct fw_qnx_dma_reply) == 88, "unexpected DMA reply layout");
 
 #endif
