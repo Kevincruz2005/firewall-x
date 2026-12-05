@@ -39,19 +39,10 @@ static bool await_reply(const char *expected)
     return false;
 }
 
-bool fw_checkpoint(const char *name, unsigned bdf_devfn, uint64_t bar,
-                   const uint64_t *pages, size_t page_count)
+static unsigned sequence;
+
+static bool published(const char *name)
 {
-    static unsigned sequence;
-    if (page_count > FW_CHECKPOINT_PAGES)
-        return false;
-    ++sequence;
-    printf("FW_CHECKPOINT seq=%u name=%s devfn=0x%02x bar=0x%" PRIx64 " pages=",
-           sequence, name, bdf_devfn, bar);
-    for (size_t index = 0; index < page_count; ++index)
-        printf("%s0x%" PRIx64, index == 0 ? "" : ",", pages[index]);
-    if (page_count == 0)
-        printf("none");
     printf("\n");
     if (fflush(stdout) != 0)
         return false;
@@ -62,4 +53,26 @@ bool fw_checkpoint(const char *name, unsigned bdf_devfn, uint64_t bar,
         return false;
     }
     return true;
+}
+
+bool fw_checkpoint(const char *name, unsigned bdf_devfn, uint64_t bar,
+                   const uint64_t *pages, size_t page_count)
+{
+    if (page_count > FW_CHECKPOINT_PAGES)
+        return false;
+    ++sequence;
+    printf("FW_CHECKPOINT seq=%u name=%s devfn=0x%02x bar=0x%" PRIx64 " pages=",
+           sequence, name, bdf_devfn, bar);
+    for (size_t index = 0; index < page_count; ++index)
+        printf("%s0x%" PRIx64, index == 0 ? "" : ",", pages[index]);
+    if (page_count == 0)
+        printf("none");
+    return published(name);
+}
+
+bool fw_checkpoint_pool(const char *name)
+{
+    ++sequence;
+    printf("FW_CHECKPOINT seq=%u name=%s devfn=0x00 bar=0x0 pages=pool", sequence, name);
+    return published(name);
 }

@@ -25,8 +25,11 @@ VTD_BASE = 0xFED90000
 EDU_COMMAND = 0x98
 CHECKPOINT = re.compile(
     r"FW_CHECKPOINT seq=(\d{1,6}) name=([a-z0-9-]{1,48}) devfn=0x([0-9a-f]{2}) "
-    r"bar=0x([0-9a-f]{1,16}) pages=(none|0x[0-9a-f]{1,16}(?:,0x[0-9a-f]{1,16}){0,3})"
+    r"bar=0x([0-9a-f]{1,16}) pages=(none|pool|0x[0-9a-f]{1,16}(?:,0x[0-9a-f]{1,16}){0,3})"
 )
+# Announced by the trusted supervisor; lets other participants checkpoint the pool.
+POOL = re.compile(r"FW pool devfn=0x([0-9a-f]{2}) bar=0x([0-9a-f]{1,16}) "
+                  r"base=0x([0-9a-f]{1,16}) pages=([1-8])")
 
 
 class Qmp:
@@ -104,21 +107,28 @@ def context_entry(qmp, devfn):
     return entry
 
 
-def inspect(qmp, match, pages_dir):
+def inspect(qmp, match, pages_dir, ordinal, pool):
     sequence, name, devfn, bar, pages = match.groups()
-    record = {"seq": int(sequence), "name": name, "devfn": int(devfn, 16),
-              "bar": int(bar, 16), "pages": []}
+    record = {"seq": int(sequence), "ordinal": ordinal, "name": name,
+              "devfn": int(devfn, 16), "bar": int(bar, 16), "pages": []}
+    if pages == "pool":
+        if pool is None:
+            raise ValueError("pool checkpoint before the pool was announced")
+        record["devfn"], record["bar"] = pool["devfn"], pool["bar"]
+        # The leased pages followed by the sentinel.
+        addresses = [pool["base"] + index * PAGE_BYTES for index in range(pool["pages"] + 1)]
+    else:
+        addresses = [] if pages == "none" else [int(item, 16) for item in pages.split(",")]
     qmp.call("stop")
     try:
         record["context"] = context_entry(qmp, record["devfn"])
         if record["bar"]:
             command = qmp.words(record["bar"] + EDU_COMMAND, 1, 4)[0]
             record["engine_running"] = bool(command & 1)
-        addresses = [] if pages == "none" else [int(item, 16) for item in pages.split(",")]
         for index, address in enumerate(addresses):
             if address % PAGE_BYTES:
                 raise ValueError("checkpoint page is not aligned")
-            filename = f"{record['seq']:05d}-{name}-{index}.bin"
+            filename = f"{ordinal:05d}-{name}-{index}.bin"
             qmp.call("pmemsave", val=address, size=PAGE_BYTES,
                      filename=str(pages_dir / filename))
             record["pages"].append({"address": address, "file": f"pages/{filename}"})
@@ -127,7 +137,7 @@ def inspect(qmp, match, pages_dir):
     return record
 
 
-def run(image, run_dir, accel, seconds, abort_pattern=None):
+def run(image, run_dir, accel, seconds, abort_pattern=None, edu_count=1):
     """Return the emulator exit status. Evidence is written below run_dir."""
     run_dir = run_dir.resolve()
     pages_dir = run_dir / "pages"
@@ -137,11 +147,12 @@ def run(image, run_dir, accel, seconds, abort_pattern=None):
     environment = dict(
         os.environ, QNX_IFS=str(Path(image).resolve()), QNX_DISK="", QNX_RAM_MIB="192",
         QNX_ACCEL=accel, QNX_TIMEOUT_SECONDS=str(seconds), QNX_QMP_SOCKET=socket_path,
-        QNX_VTD_TRACE=str(run_dir / "vtd.log"),
+        QNX_VTD_TRACE=str(run_dir / "vtd.log"), QNX_EDU_COUNT=str(edu_count),
     )
     launcher = Path(__file__).resolve().parent.parent / "scripts" / "run-qnx.sh"
     abort = re.compile(abort_pattern) if abort_pattern else None
     qmp = None
+    pool = None
     count = 0
     process = subprocess.Popen(["bash", str(launcher)], env=environment,
                                stdin=subprocess.PIPE, stdout=subprocess.PIPE,
@@ -160,13 +171,19 @@ def run(image, run_dir, accel, seconds, abort_pattern=None):
                 text.write(clean)
                 text.flush()
                 match = CHECKPOINT.fullmatch(clean.rstrip("\n"))
+                announced = POOL.fullmatch(clean.rstrip("\n"))
+                if announced:
+                    pool = {"devfn": int(announced.group(1), 16),
+                            "bar": int(announced.group(2), 16),
+                            "base": int(announced.group(3), 16),
+                            "pages": int(announced.group(4))}
                 if match:
                     count += 1
                     if count > MAX_CHECKPOINTS:
                         raise RuntimeError("checkpoint limit exceeded")
                     if qmp is None:
                         qmp = Qmp(socket_path)
-                    record = inspect(qmp, match, pages_dir)
+                    record = inspect(qmp, match, pages_dir, count, pool)
                     records.write(json.dumps(record, sort_keys=True) + "\n")
                     records.flush()
                     process.stdin.write(f"FW_GO {record['seq']}\n".encode())

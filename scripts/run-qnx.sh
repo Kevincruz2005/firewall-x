@@ -36,6 +36,9 @@ if [[ ! "$ram_mib" =~ ^[1-9][0-9]{2,3}$ ]] || (( ram_mib < 128 || ram_mib > 4096
     fail 'QNX_RAM_MIB must be an integer from 128 through 4096'
 fi
 
+edu_count=${QNX_EDU_COUNT:-1}
+[[ "$edu_count" == 1 || "$edu_count" == 2 ]] || fail 'QNX_EDU_COUNT must be 1 or 2'
+
 command -v qemu-system-x86_64 >/dev/null || fail 'qemu-system-x86_64 is required'
 command -v timeout >/dev/null || fail 'GNU timeout is required'
 
@@ -48,6 +51,9 @@ args=(
     -nic none -no-reboot
     -snapshot -kernel "$ifs"
 )
+if [[ "$edu_count" == 2 ]]; then
+    args+=(-device edu)
+fi
 if [[ -n ${QNX_VTD_TRACE:-} ]]; then
     [[ "$QNX_VTD_TRACE" == /* && "$QNX_VTD_TRACE" != *[,$'\n']* && ! -e "$QNX_VTD_TRACE" && ! -L "$QNX_VTD_TRACE" ]] ||
         fail 'QNX_VTD_TRACE must be a new absolute path without commas or newlines'

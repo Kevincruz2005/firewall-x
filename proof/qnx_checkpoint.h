@@ -15,4 +15,9 @@ enum { FW_CHECKPOINT_PAGES = 4 };
 bool fw_checkpoint(const char *name, unsigned bdf_devfn, uint64_t bar,
                    const uint64_t *pages, size_t page_count);
 
+/* For a participant that knows no addresses: ask the host to read the pool, the
+ * device and the context entry the supervisor announced.
+ */
+bool fw_checkpoint_pool(const char *name);
+
 #endif
