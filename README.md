@@ -2,38 +2,45 @@
 
 Evidence-gated DMA recovery for QNX 8.0. The driver died. The device didn't.
 
-FIREWALL X is designed to keep DMA memory under supervisor ownership after a driver exits. A replacement generation receives a lease only after the old generation's access is revoked, device activity is verified as resolved, and the retirement contract passes. The project targets QNX Global Hackathon 2026 in **Developer Tooling & Host Tools**. [Specification](docs/SPEC.md) · [Hackathon rules](docs/HACKATHON.md)
+When a driver process dies, a DMA transfer it started keeps running and can write into memory that has already been handed to its replacement. FIREWALL X is a QNX supervisor that owns the device, the IOMMU domain and every DMA buffer. Drivers never see an address. When one dies, the supervisor quarantines its generation and starts a replacement only after it has seen the device refused access to each retired buffer and seen the engine stop. If it cannot establish that, it holds everything in `FAILED_SAFE` instead of guessing. The project targets QNX Global Hackathon 2026 in **Developer Tooling & Host Tools**. [Specification](docs/SPEC.md) · [Hackathon rules](docs/HACKATHON.md)
 
-**Native feasibility passed.** On QNX 8.0 under QEMU 8.2.2 with emulated Intel VT-d, SMMUMAN rejects and records DMA to a revoked buffer, a transfer still outstanding after its driver is killed leaves the buffer unchanged, and the same crash without revocation corrupts it `[NATIVE-HW-EMULATED]`. One finding matters to anyone using SMMUMAN: on the tested version, a device attached to an object that has no mapping yet stays in pass-through although the call succeeds. The supervisor hardware backend and the full native fault matrix are in progress. [Phase 0 result](PHASE_0_RESULT.md)
+## Results
 
-## Run the portable checks
+All results are from QNX 8.0 on QEMU 8.2.2 with emulated Intel VT-d and the EDU DMA device `[NATIVE-HW-EMULATED]`, judged from outside the guest by reading the paused machine's memory and IOMMU page tables. [Evidence index](EVIDENCE_INDEX.md)
 
-On a Linux host with a C11 compiler, GNU Make and Python 3, run these commands from the repository root.
+- All 19 mandatory fault-matrix rows passed in one full run: 35 boots and 1,070 recovery trials, 275 of them with DMA in flight when the driver was killed. No reused buffer changed.
+- Over the same crash plans, unsafe immediate reuse and static SMMUMAN isolation corrupted the reused buffer in 81 of 81 in-flight crashes. A competent dynamic baseline that unmaps and drains had no corruption either, the same as FIREWALL X.
+- FIREWALL X differs from that baseline when a mechanism fails silently. On the tested SMMUMAN build, attaching a device before its first mapping succeeds but leaves it unrestricted. The baseline then ran with the device unrestricted and a stray device write hit a page that was never mapped; FIREWALL X refused to admit a driver. With a revocation that reports success and removes nothing (synthetic), the baseline handed out buffers the device could still reach; FIREWALL X held them.
+- Killing the supervisor itself is not contained: the device was left unrestricted. This is documented, not claimed.
+
+Publication of these results waits on the owner's QNX license permission ([E-002](ESCALATIONS.md)).
+
+## Run it
+
+Portable checks need only a C11 compiler, GNU Make and Python 3:
 
 ```sh
 make doctor
-make test
-make report
+make test      # unit tests, 1,320 host trials, model checker, judge tests
+make report    # build/evidence/fault_matrix.html
 ```
 
-Open `build/evidence/fault_matrix.html` or read the adjacent JSON and CSV. The default seed produces 1,320 executions across 12 portable scenarios `[HOST-SIM]`. The model checker compares 4,320 transitions against an independent specification oracle `[MODEL-CHECKED]`. The memory oracle has five fixture-based tests `[UNIT]`. [Evidence index](EVIDENCE_INDEX.md)
-
-With the QNX SDK environment loaded, `make test-qnx-deployment` boots QNX and verifies the `/dev/firewall` service, its process-security policy and driver lifecycle with a simulated device backend. The hardware acceptance gate remains open. [QNX startup and verification](docs/QNX_SUPERVISOR.md) · [Deployment evidence](EVIDENCE_INDEX.md)
-
-To add the QNX service results to a local report, pass the two raw serial logs printed by `make test-qnx-deployment`. The report rechecks each run and records its source and SHA-256 in JSON, CSV and HTML. [Report commands](docs/QNX_SUPERVISOR.md#evidence)
-
-Replay with `make HOST_SEED=123 HOST_ROUNDS=110 report`. A failing host trial exits nonzero and prints its scenario, round and exact replay command. `make test-native` and `make fault-matrix` write the current report and fail while native evidence is unresolved. [Test run](evidence/host/proof-report.log)
-
-## Run the native feasibility gate
-
-With the licensed QNX SDP 8.0 x86-64 components installed ([setup](docs/PREFLIGHT.md)):
+Native runs need the licensed QNX SDP 8.0 x86-64 components and QEMU ([setup](docs/PREFLIGHT.md)):
 
 ```sh
 source "$HOME/qnx800/qnxsdp-env.sh"
-make qnx-phase0-boot
-QNX_ACCEL=kvm make qnx-phase0-boot
+make build
+make demo                         # four short native scenes, narrated from judged evidence
+make test-native                  # every native scenario and baseline (about 40 min with KVM)
+NATIVE_PROFILE=quick make test-native
+make qnx-phase0-boot              # the original feasibility gate
 ```
 
-The command boots a diskless QNX image, pauses the emulator at each checkpoint, reads memory and the VT-d tables from outside the guest, and prints the private directory holding the evidence.
+Each command prints the private directory under `evidence/raw-local/` that holds serial logs, page dumps and verdicts. `make report NATIVE_RUN=<directory>` judges a saved run again from its raw evidence.
 
-See the [recovery contract](contracts/RECOVERY.md) for ownership, trust boundaries and verification requirements. [Development log](Development.md) records completed work. [Project state](PROJECT_STATE.md) tracks the next executable step.
+## Read more
+
+- [QNX supervisor](docs/QNX_SUPERVISOR.md): trust boundary, lifecycle, process-security policy, observed limits.
+- [Recovery contract](contracts/RECOVERY.md): transition evidence and the baseline definitions.
+- [Phase 0 result](PHASE_0_RESULT.md): how native enforcement was established, including the attach-order finding.
+- [Decisions](DECISIONS.md) · [Project state](PROJECT_STATE.md) · [Development log](Development.md)

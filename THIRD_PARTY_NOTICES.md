@@ -6,6 +6,6 @@ List every external dependency with version/commit pin and license. Do NOT inclu
 |---|---|---|---|
 | QEMU system emulator | Ubuntu package `1:8.2.2+ds-0ubuntu1.18`, machine `pc-q35-8.2` | GPL-2.0 and component-specific licenses recorded in the local package copyright file | Optional installed host executable for QNX virtual hardware. See the [upstream license](https://github.com/qemu/qemu/blob/v8.2.2/COPYING). |
 | QEMU EDU | Model within the QEMU package above | MIT | Optional emulated PCI device. See the [upstream device source and notice](https://github.com/qemu/qemu/blob/v8.2.2/hw/misc/edu.c). |
-| QNX SDP and QNX OS | 8.0 required, installed version pending | Applicable QNX license certificate and terms | Independently licensed native development and guest runtime dependency. See the [license setup](NEEDS_HUMAN.md). |
+| QNX SDP and QNX OS | SDP 8.0.0 (`qnx800` installation), guest `QNX 8.0.0 x86pc`, `qcc` GCC 12.2.0, SMMUMAN core 0.1.0.06031 | Applicable QNX license certificate and terms | Independently licensed native development and guest runtime dependency. Built images, libraries and SDK files are never committed or redistributed. See the [license setup](NEEDS_HUMAN.md). |
 
 The repository contains original FIREWALL X source and local test evidence. QEMU, GCC, GNU Make and Python are installed separately. The host proof code uses the Python standard library and C standard library.
