@@ -192,6 +192,9 @@ int fw_qnx_driver_request(struct qnx_supervisor *server, const struct _msg_info 
                                          generation, FW_RECOVERY_VERIFIED) != FW_RECOVERY_ADVANCED)
             return EIO;
         printf("FW attached generation=%" PRIu64 " pid=%jd\n", generation, (intmax_t)info->pid);
+        if (server->hardware && fw_hw_injected(&server->device, FW_INJECT_STRAY_WRITE))
+            printf("FW stray_write generation=%" PRIu64 " submitted=%d\n", generation,
+                   fw_hw_stray_write(&server->device) ? 1 : 0);
         return EOK;
     }
 
@@ -307,7 +310,7 @@ int fw_qnx_dma_request(struct qnx_supervisor *server, const struct _msg_info *in
         }
         server->inflight_token = request->token;
         reply->length = request->length;
-        if (server->device.injection == FW_INJECT_DIE_AFTER_SUBMIT &&
+        if (fw_hw_injected(&server->device, FW_INJECT_DIE_AFTER_SUBMIT) &&
             request->operation == FW_QNX_DMA_FROM_DEVICE && index + 1 == server->device.pages) {
             puts("FW supervisor terminating with a transfer outstanding");
             fflush(stdout);
@@ -326,6 +329,18 @@ static bool recovery_event(struct qnx_supervisor *server, enum fw_recovery_event
         server->policy.recovery.generation, observation) == FW_RECOVERY_ADVANCED;
 }
 
+/* Test synchronization only: lets the guest script wait for the terminal hold
+ * itself, not for a delay. Nothing reads it as evidence.
+ */
+static void announce_hold(const struct qnx_supervisor *server)
+{
+    if (!server->hardware || !server->diagnostics)
+        return;
+    const int fd = open("/dev/shmem/fw-held", O_WRONLY | O_CREAT | O_EXCL | O_CLOEXEC, 0644);
+    if (fd == -1 || close(fd) == -1)
+        perror("announce terminal hold");
+}
+
 static void record_hold(struct qnx_supervisor *server, uint64_t generation, const char *reason)
 {
     server->policy.recovery.phase = FW_RECOVERY_FAILED_SAFE;
@@ -334,6 +349,7 @@ static void record_hold(struct qnx_supervisor *server, uint64_t generation, cons
     if (!fw_supervisor_recovery_inventory(&server->policy, generation, &inventory)) {
         fprintf(stderr, "FW failed_safe generation=%" PRIu64 " inventory=unavailable reason=%s\n",
                 generation, reason);
+        announce_hold(server);
         return;
     }
     printf("FW failed_safe generation=%" PRIu64 " held=%zu reason=%s\n",
@@ -341,6 +357,7 @@ static void record_hold(struct qnx_supervisor *server, uint64_t generation, cons
     for (size_t index = 0; index < inventory.count; ++index)
         printf("FW retained generation=%" PRIu64 " token=%" PRIu64 "\n",
                generation, inventory.leases[index].lease.token);
+    announce_hold(server);
 }
 
 /* Diagnostic for the bounded-resource scenario: heap in use and free sysram. */
@@ -418,7 +435,7 @@ static bool account_for_exit(struct qnx_supervisor *server, const char *notice)
                generation, slot->lease.token, slot->submitted, slot->completed);
     }
 
-    if (server->hardware && server->device.injection == FW_INJECT_ILLEGAL_REQUESTS)
+    if (server->hardware && fw_hw_injected(&server->device, FW_INJECT_ILLEGAL_REQUESTS))
         attempt_illegal_requests(server, generation);
 
     struct fw_hw_retirement observed;
@@ -480,7 +497,7 @@ static bool account_for_exit(struct qnx_supervisor *server, const char *notice)
         }
         const pid_t retired = server->driver_retired;
         if (start_driver(server, server->replacement_arg)) {
-            if (server->hardware && server->device.injection == FW_INJECT_ILLEGAL_REQUESTS)
+            if (server->hardware && fw_hw_injected(&server->device, FW_INJECT_ILLEGAL_REQUESTS))
                 printf("FW duplicate_notice pid=%jd accepted=%d\n", (intmax_t)retired,
                        fw_qnx_driver_exited(server, retired, "duplicate") ? 1 : 0);
             return false;
@@ -582,7 +599,7 @@ static bool parse_hardware(struct qnx_supervisor *server, int argc, char **argv)
             if (!fw_hw_parse_policy(value, &server->device.policy))
                 return false;
         } else if (strcmp(option, "--inject") == 0) {
-            if (!fw_hw_parse_injection(value, &server->device.injection))
+            if (!fw_hw_parse_injections(value, &server->device.injections))
                 return false;
         } else if (strcmp(option, "--pages") == 0) {
             if (!parse_count(value, FW_HW_MAX_PAGES, &server->device.pages) ||

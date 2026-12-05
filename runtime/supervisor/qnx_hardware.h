@@ -13,12 +13,14 @@
 #include <stdbool.h>
 #include <stdint.h>
 
-/* What gates retirement of a dead driver's buffers. Everything else is shared,
- * so the three baselines differ from FIREWALL X only in this.
+/* The recovery policy under test. FIREWALL X and baseline C differ only in the
+ * attestation before grants and the probes that confirm each revocation.
  */
 enum fw_hw_policy {
     FW_POLICY_FIREWALL,
-    /* Baseline C: remove mappings and wait for the engine, trusting the results. */
+    /* Baseline C: remove mappings, wait for the engine and scrub the device
+     * buffer, trusting that each call did what it reported.
+     */
     FW_POLICY_DYNAMIC,
     /* Baseline B: the pool stays mapped for the life of the service. */
     FW_POLICY_STATIC,
@@ -40,7 +42,9 @@ enum fw_hw_injection {
     /* Request restart while quarantined, then deliver the death notice twice. */
     FW_INJECT_ILLEGAL_REQUESTS,
     /* The supervisor kills itself right after submitting into the last page. */
-    FW_INJECT_DIE_AFTER_SUBMIT
+    FW_INJECT_DIE_AFTER_SUBMIT,
+    /* The device writes a page that was never leased, as each driver attaches. */
+    FW_INJECT_STRAY_WRITE
 };
 
 enum { FW_HW_MAX_PAGES = 8 };
@@ -51,7 +55,8 @@ struct fw_hardware {
     struct fw_qnx_backing backing;
     unsigned pages;
     enum fw_hw_policy policy;
-    enum fw_hw_injection injection;
+    /* Bit (1u << injection) for each requested fault. */
+    unsigned injections;
     unsigned device_index;
 };
 
@@ -68,12 +73,14 @@ struct fw_hw_retirement {
 
 const char *fw_hw_policy_name(enum fw_hw_policy policy);
 bool fw_hw_parse_policy(const char *text, enum fw_hw_policy *policy);
-bool fw_hw_parse_injection(const char *text, enum fw_hw_injection *injection);
+/* "none" or a comma-separated list of injection names. */
+bool fw_hw_parse_injections(const char *text, unsigned *injections);
+bool fw_hw_injected(const struct fw_hardware *hardware, enum fw_hw_injection injection);
 
 /* Privileged startup: claim the PCI function and map its registers. */
 bool fw_hw_claim(struct fw_hardware *hardware);
 
-/* Allocate pages plus a sentinel and build the domain for the chosen policy. */
+/* Allocate the pool, a sentinel and a canary and build the domain. */
 bool fw_hw_prepare(struct fw_hardware *hardware, unsigned pages);
 
 /* Observe the device being refused a read and a write of an unmapped page.
@@ -87,6 +94,9 @@ unsigned char *fw_hw_page(const struct fw_hardware *hardware, unsigned index);
 /* Clear a freshly leased page and, except under the static baseline, map it. */
 bool fw_hw_grant(struct fw_hardware *hardware, unsigned index);
 bool fw_hw_busy(const struct fw_hardware *hardware);
+
+/* Fault injection: direct the device at the never-leased canary page. */
+bool fw_hw_stray_write(struct fw_hardware *hardware);
 bool fw_hw_transfer(struct fw_hardware *hardware, unsigned index, uint32_t bytes,
                     bool to_memory);
 

@@ -7,7 +7,9 @@
 enum {
     PROBE_BYTES = 4,
     DRAIN_MS = 2000,
-    PROBE_MS = 1000
+    PROBE_MS = 1000,
+    STRAY_BYTES = 64,
+    CANARY_FILL = 0xc5
 };
 
 static const char *const policy_names[] = {
@@ -24,7 +26,8 @@ static const char *const injection_names[] = {
     [FW_INJECT_REVOKE_INEFFECTIVE] = "revoke-ineffective",
     [FW_INJECT_DRAIN_TIMEOUT] = "drain-timeout",
     [FW_INJECT_ILLEGAL_REQUESTS] = "illegal-requests",
-    [FW_INJECT_DIE_AFTER_SUBMIT] = "die-after-submit"
+    [FW_INJECT_DIE_AFTER_SUBMIT] = "die-after-submit",
+    [FW_INJECT_STRAY_WRITE] = "stray-write"
 };
 
 const char *fw_hw_policy_name(enum fw_hw_policy policy)
@@ -43,15 +46,36 @@ bool fw_hw_parse_policy(const char *text, enum fw_hw_policy *policy)
     return false;
 }
 
-bool fw_hw_parse_injection(const char *text, enum fw_hw_injection *injection)
+bool fw_hw_parse_injections(const char *text, unsigned *injections)
 {
-    for (size_t index = 0; index < sizeof(injection_names) / sizeof(injection_names[0]); ++index) {
-        if (strcmp(text, injection_names[index]) == 0) {
-            *injection = (enum fw_hw_injection)index;
-            return true;
-        }
+    unsigned mask = 0;
+    if (strcmp(text, "none") == 0) {
+        *injections = 0;
+        return true;
     }
-    return false;
+    for (;;) {
+        const size_t length = strcspn(text, ",");
+        bool known = false;
+        for (size_t index = 1; index < sizeof(injection_names) / sizeof(injection_names[0]); ++index) {
+            if (strlen(injection_names[index]) == length &&
+                strncmp(text, injection_names[index], length) == 0) {
+                mask |= 1u << index;
+                known = true;
+            }
+        }
+        if (!known)
+            return false;
+        if (text[length] == '\0')
+            break;
+        text += length + 1;
+    }
+    *injections = mask;
+    return true;
+}
+
+bool fw_hw_injected(const struct fw_hardware *hardware, enum fw_hw_injection injection)
+{
+    return (hardware->injections & (1u << injection)) != 0;
 }
 
 bool fw_hw_claim(struct fw_hardware *hardware)
@@ -85,8 +109,10 @@ bool fw_hw_prepare(struct fw_hardware *hardware, unsigned pages)
         errno = EINVAL;
         return false;
     }
-    /* One extra page is the sentinel, which is never leased. */
-    if (!fw_qnx_backing_allocate(&hardware->backing, (size_t)pages + 1))
+    /* Two extra pages are never leased: the read-only sentinel and a canary that
+     * is never mapped at all.
+     */
+    if (!fw_qnx_backing_allocate(&hardware->backing, (size_t)pages + 2))
         return false;
     hardware->pages = pages;
     /* The scrub transfer fills the whole device buffer from the sentinel page. */
@@ -97,7 +123,8 @@ bool fw_hw_prepare(struct fw_hardware *hardware, unsigned pages)
         return false;
     }
     memset(hardware->backing.cpu, 0, hardware->backing.bytes);
-    const bool opened = hardware->injection == FW_INJECT_ATTACH_FIRST ?
+    memset(fw_hw_page(hardware, pages + 1), CANARY_FILL, hardware->backing.page_size);
+    const bool opened = fw_hw_injected(hardware, FW_INJECT_ATTACH_FIRST) ?
         fw_iommu_open_device_first(&hardware->domain, hardware->edu.bdf,
                                    sentinel_address(hardware), hardware->backing.page_size) :
         fw_iommu_open(&hardware->domain, hardware->edu.bdf, sentinel_address(hardware),
@@ -156,6 +183,12 @@ bool fw_hw_grant(struct fw_hardware *hardware, unsigned index)
                           hardware->backing.page_size);
 }
 
+bool fw_hw_stray_write(struct fw_hardware *hardware)
+{
+    return fw_edu_start(hardware->edu.registers,
+                        fw_hw_page_address(hardware, hardware->pages + 1), 0, STRAY_BYTES, true);
+}
+
 bool fw_hw_transfer(struct fw_hardware *hardware, unsigned index, uint32_t bytes,
                     bool to_memory)
 {
@@ -188,12 +221,12 @@ static bool revoke_held(struct fw_hardware *hardware,
             result->reason = "inventory";
             return false;
         }
-        if (hardware->injection == FW_INJECT_REVOKE_ERROR) {
+        if (fw_hw_injected(hardware, FW_INJECT_REVOKE_ERROR)) {
             result->reason = "revoke-call-failed";
             return false;
         }
         /* An ineffective revoke reports success and removes nothing. */
-        if (hardware->injection != FW_INJECT_REVOKE_INEFFECTIVE &&
+        if (!fw_hw_injected(hardware, FW_INJECT_REVOKE_INEFFECTIVE) &&
             !fw_iommu_revoke(&hardware->domain, fw_hw_page_address(hardware, index),
                              hardware->backing.page_size)) {
             result->reason = "revoke-call-failed";
@@ -206,7 +239,17 @@ static bool revoke_held(struct fw_hardware *hardware,
 
 static unsigned drain_bound(const struct fw_hardware *hardware)
 {
-    return hardware->injection == FW_INJECT_DRAIN_TIMEOUT ? 0 : DRAIN_MS;
+    return fw_hw_injected(hardware, FW_INJECT_DRAIN_TIMEOUT) ? 0 : DRAIN_MS;
+}
+
+/* The device has no reset: overwrite its buffer from the zeroed sentinel so the
+ * next generation cannot read the previous one's data back.
+ */
+static bool scrub(struct fw_hardware *hardware)
+{
+    return fw_edu_start(hardware->edu.registers, sentinel_address(hardware), 0,
+                        FW_EDU_BUFFER_BYTES, false) &&
+           fw_edu_wait_idle(hardware->edu.registers, DRAIN_MS);
 }
 
 static void retire_dynamic(struct fw_hardware *hardware,
@@ -224,6 +267,10 @@ static void retire_dynamic(struct fw_hardware *hardware,
     }
     result->revocation = FW_RECOVERY_VERIFIED;
     result->quiescence = FW_RECOVERY_VERIFIED;
+    if (!scrub(hardware)) {
+        result->reason = "scrub";
+        return;
+    }
     result->reclamation = FW_RECOVERY_VERIFIED;
 }
 
@@ -258,12 +305,7 @@ static void retire_firewall(struct fw_hardware *hardware,
         return;
     }
     result->quiescence = FW_RECOVERY_VERIFIED;
-    /* The device has no reset: overwrite its buffer from the zeroed sentinel so
-     * the next generation cannot read the previous one's data back.
-     */
-    if (!fw_edu_start(hardware->edu.registers, sentinel_address(hardware), 0,
-                      FW_EDU_BUFFER_BYTES, false) ||
-        !fw_edu_wait_idle(hardware->edu.registers, DRAIN_MS)) {
+    if (!scrub(hardware)) {
         result->reason = "scrub";
         return;
     }
