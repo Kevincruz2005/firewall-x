@@ -8,7 +8,7 @@ When a driver process dies, a DMA transfer it started keeps running and can writ
 
 All results are from QNX 8.0 on QEMU 8.2.2 with emulated Intel VT-d and the EDU DMA device `[NATIVE-HW-EMULATED]`, judged from outside the guest by reading the paused machine's memory and IOMMU page tables. [Evidence index](EVIDENCE_INDEX.md)
 
-- All 19 mandatory fault-matrix rows passed in one full run: 35 boots and 1,070 recovery trials, 275 of them with DMA in flight when the driver was killed. No reused buffer changed.
+- All 19 mandatory fault-matrix rows passed in a full run from a clean checkout: 35 boots and 1,076 recovery trials, 278 of them with DMA in flight when the driver was killed. No reused buffer changed. An earlier full run gave identical counts.
 - Over the same crash plans, unsafe immediate reuse and static SMMUMAN isolation corrupted the reused buffer in 81 of 81 in-flight crashes. A competent dynamic baseline that unmaps and drains had no corruption either, the same as FIREWALL X.
 - FIREWALL X differs from that baseline when a mechanism fails silently. On the tested SMMUMAN build, attaching a device before its first mapping succeeds but leaves it unrestricted. The baseline then ran with the device unrestricted and a stray device write hit a page that was never mapped; FIREWALL X refused to admit a driver. With a revocation that reports success and removes nothing (synthetic), the baseline handed out buffers the device could still reach; FIREWALL X held them.
 - Killing the supervisor itself is not contained: the device was left unrestricted. This is documented, not claimed.
