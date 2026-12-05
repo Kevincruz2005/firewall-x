@@ -10,6 +10,12 @@ HOST_ROUNDS ?= 110
 # A run directory written by proof.qnx_matrix; the report rejudges its raw evidence.
 NATIVE_RUN ?=
 NATIVE_ARGS = $(if $(NATIVE_RUN),--native-run "$(NATIVE_RUN)")
+NATIVE_PROFILE ?= full
+NATIVE_ACCEL ?= kvm
+NATIVE_JOBS ?= 4
+ifeq ($(origin NATIVE_OUT), undefined)
+NATIVE_OUT := evidence/raw-local/qnx-matrix-$(shell date -u +%Y%m%dT%H%M%SZ)
+endif
 HOST_WARNINGS := -std=c11 -Wall -Wextra -Werror -pedantic -Wconversion -Wsign-conversion
 RECOVERY_DIR := runtime/recovery
 MEMORY_DIR := runtime/memory
@@ -126,13 +132,21 @@ report: $(HOST_BUILD)/host_trials
 fault-matrix: report
 > $(PYTHON) -m proof.fault_matrix --host-evidence "$(REPORT_DIR)/host_trials.json" $(NATIVE_ARGS) --output-dir "$(REPORT_DIR)" --require-native
 
-test-native: fault-matrix
+# Boots every native scenario, then reports by rejudging the raw evidence.
+test-native: qnx-hardware-artifacts $(HOST_BUILD)/host_trials
+> @status=0; \
+> $(PYTHON) -m proof.qnx_matrix --profile "$(NATIVE_PROFILE)" --accel "$(NATIVE_ACCEL)" \
+>     --jobs "$(NATIVE_JOBS)" --out "$(NATIVE_OUT)" || status=$$?; \
+> $(MAKE) --no-print-directory fault-matrix NATIVE_RUN="$(abspath $(NATIVE_OUT))" || status=$$?; \
+> exit $$status
 
 qemu:
 > bash scripts/run-qnx.sh
 
-build demo:
-> @printf '%s\n' 'Native FIREWALL X runtime is unfinished. See PHASE_0_RESULT.md and NEEDS_HUMAN.md.' >&2; exit 1
+build: build-host qnx-hardware-artifacts qnx-phase0-image
+
+demo: qnx-hardware-artifacts
+> $(PYTHON) -m proof.demo --accel "$(NATIVE_ACCEL)"
 
 ai-eval:
 > @printf '%s\n' 'Blind AI evaluation is pending a verified native DMA path. See TASKS.md.' >&2; exit 1
