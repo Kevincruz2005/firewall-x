@@ -10,7 +10,7 @@
  *   late-irq      every interrupt reaches the handler 250 ms after it fires
  *
  * The harness injects faults only through the device and the interrupt path,
- * never by changing the driver.
+ * never by changing the driver. Interrupts are delivered by MSI (platform.c).
  */
 #include <nuttx/config.h>
 #include <nuttx/debug.h>
@@ -155,30 +155,36 @@ void pci_disable_irq(FAR struct pci_device_s *dev)
     apply_command();
 }
 
-/* This harness offers legacy interrupts only. The driver's MSI half then takes
- * its own error path, unchanged.
+/* The device's interrupt reaches the handler by MSI in both halves of the
+ * driver (platform.c), so the MSI half gets the same single vector.
  */
+static atomic_uint releases;
+
 int pci_alloc_irq(FAR struct pci_device_s *dev, FAR int *irq, int num)
 {
     (void)dev;
-    (void)irq;
-    printf("FW_NX call pci_alloc_irq num=%d result=unsupported\n", num);
-    return -ENOTSUP;
+    const int line = nx_platform_irq_number();
+    printf("FW_NX call pci_alloc_irq num=%d line=%d\n", num, line);
+    if (irq == NULL || num != 1 || line < 0)
+        return -EINVAL;
+    *irq = line;
+    return 1;
 }
 
 int pci_release_irq(FAR struct pci_device_s *dev, FAR int *irq, int num)
 {
     (void)dev;
-    printf("FW_NX call pci_release_irq irq=%d num=%d\n", irq == NULL ? -1 : *irq, num);
+    const unsigned ordinal = atomic_fetch_add(&releases, 1) + 1;
+    printf("FW_NX call pci_release_irq irq=%d num=%d ordinal=%u\n", irq == NULL ? -1 : *irq, num,
+           ordinal);
     return OK;
 }
 
 int pci_connect_irq(FAR struct pci_device_s *dev, FAR int *irq, int num)
 {
     (void)dev;
-    (void)irq;
-    (void)num;
-    return -ENOTSUP;
+    printf("FW_NX call pci_connect_irq irq=%d num=%d\n", irq == NULL ? -1 : *irq, num);
+    return irq != NULL && num == 1 && *irq == nx_platform_irq_number() ? OK : -EINVAL;
 }
 
 /* Interrupt delivery, NuttX style: the handler runs only while attached and

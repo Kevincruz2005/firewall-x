@@ -12,11 +12,14 @@
 #include "qnx_domain.h"
 #include "qnx_edu.h"
 
+#include <pci/cap_msi.h>
+
 #include <errno.h>
 #include <inttypes.h>
 #include <pthread.h>
 #include <stdatomic.h>
 #include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
 #include <sys/mman.h>
 #include <sys/neutrino.h>
@@ -253,21 +256,39 @@ static pthread_t irq_thread;
 static atomic_bool irq_running;
 static void (*irq_deliver)(void);
 static int irq_line = -1;
+static pci_cap_t msi_cap;
 static atomic_int irq_state; /* 0 starting, 1 attached, -1 failed */
 
 int nx_platform_irq_number(void)
 {
     if (irq_line >= 0)
         return irq_line;
+    /* On this q35 machine pci-server reports the BIOS legacy line, which the
+     * IOAPIC does not use for PCI, so the device's interrupt is delivered by
+     * MSI. EDU then raises every interrupt as an MSI whatever its INTx state.
+     */
+    const int_t index = pci_device_find_capid(edu.bdf, CAPID_MSI);
+    pci_cap_t cap = NULL;
+    pci_err_t error = index < 0 ? PCI_ERR_ENOTSUP : pci_device_read_cap(edu.bdf, &cap, (uint_t)index);
+    if (error == PCI_ERR_OK)
+        error = cap_msi_set_nirq(edu.handle, cap, 1);
+    if (error == PCI_ERR_OK)
+        error = pci_device_cfg_cap_enable(edu.handle, pci_reqType_e_MANDATORY, cap);
+    if (error != PCI_ERR_OK) {
+        printf("FW_NX msi_unavailable error=%s\n", pci_strerror(error));
+        free(cap);
+        return -1;
+    }
+    msi_cap = cap;
     int_t count = 1;
     pci_irq_t irq[1];
-    const pci_err_t error = pci_device_read_irq(edu.handle, &count, irq);
+    error = pci_device_read_irq(edu.handle, &count, irq);
     if (error != PCI_ERR_OK || count < 1) {
         printf("FW_NX irq_unavailable error=%s\n", pci_strerror(error));
         return -1;
     }
     irq_line = irq[0];
-    printf("FW_NX irq line=%d\n", irq_line);
+    printf("FW_NX irq line=%d delivery=msi\n", irq_line);
     return irq_line;
 }
 

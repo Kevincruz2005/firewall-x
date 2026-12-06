@@ -1,0 +1,44 @@
+# Diskless QNX image that runs one build of the NuttX EDU driver once.
+[search=${QNX_TARGET}/x86_64:${QNX_TARGET}/x86_64/boot/sys]
+[image=12m]
+[virtual=x86_64,multiboot] nuttx-boot = {
+    startup-x86 -D8250..115200 -v
+    PATH=/proc/boot
+    LD_LIBRARY_PATH=/proc/boot
+    procnto-smp-instr
+}
+
+[+script] nuttx-start = {
+    devc-ser8250 -b115200 &
+    waitfor /dev/ser1 5
+    reopen /dev/ser1
+    slogger2 &
+    PCI_HW_MODULE=/proc/boot/pci_hw-Intel_x86.so pci-server &
+    waitfor /dev/pci 5
+    smmuman smmu vtd require
+    waitfor /dev/smmuman 5
+    [+session] ksh /proc/boot/nuttx-checks &
+}
+
+nuttx-checks=${FIREWALL_NUTTX_CHECKS}
+nuttx-mode=${FIREWALL_NUTTX_MODE}
+
+/usr/lib/ldqnx-64.so.2=usr/lib/ldqnx-64.so.2
+libc.so.6=lib/libc.so.6
+libgcc_s.so.1=lib/libgcc_s.so.1
+libslog2.so.1=lib/libslog2.so.1
+libsecpol.so.1=lib/libsecpol.so.1
+libfsnotify.so.1=lib/libfsnotify.so.1
+libm.so.3=lib/libm.so.3
+libz.so.2=usr/lib/libz.so.2
+libpci.so.3.0=lib/libpci.so.3.0
+pci_hw-Intel_x86.so=lib/dll/pci/pci_hw-Intel_x86.so.3.1
+/lib/dll/pci/pci_cap-0x05.so=lib/dll/pci/pci_cap-0x05.so.3.0
+smmu-vtd.so=lib/dll/smmu-vtd.so
+devc-ser8250=sbin/devc-ser8250
+slogger2=bin/slogger2
+pci-server=sbin/pci-server
+smmuman=sbin/smmuman
+ksh=bin/ksh
+shutdown=sbin/shutdown
+fw-nuttx-edu=${FIREWALL_NUTTX_PROGRAM}

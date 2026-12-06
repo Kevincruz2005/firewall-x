@@ -1,5 +1,5 @@
 .RECIPEPREFIX = >
-.PHONY: doctor build build-host qnx-toolchain-check qnx-supervisor-binary qnx-hardware-artifacts qnx-phase0-image qnx-phase0-boot qnx-supervisor-image test-qnx-supervisor qnx-deployment-images test-qnx-deployment test-qnx-replacement-startup qemu test check-recovery test-native fault-matrix ai-eval report demo
+.PHONY: doctor build build-host qnx-toolchain-check qnx-supervisor-binary qnx-hardware-artifacts qnx-nuttx-edu qnx-phase0-image qnx-phase0-boot qnx-supervisor-image test-qnx-supervisor qnx-deployment-images test-qnx-deployment test-qnx-replacement-startup qemu test check-recovery test-native fault-matrix ai-eval report demo
 
 PYTHON ?= python3
 HOST_BUILD ?= build/host
@@ -72,6 +72,18 @@ qnx-hardware-artifacts: qnx-supervisor-binary
 > qcc -Vgcc_ntox86_64 -static -D_QNX_SOURCE $(HOST_WARNINGS) -I$(SUPERVISOR_DIR) -I$(RECOVERY_DIR) -I$(MEMORY_DIR) -Iproof proof/qnx_edu_driver.c proof/qnx_checkpoint.c -o "$(QNX_BUILD)/fw-qnx-edu-driver"
 > qcc -Vgcc_ntox86_64 -D_QNX_SOURCE $(HOST_WARNINGS) $(NATIVE_INCLUDES) proof/qnx_edu_workload.c $(NATIVE_CORE) $(MEMORY_DIR)/qnx_backing.c -lsmmu -lpci -o "$(QNX_BUILD)/fw-qnx-edu-workload"
 
+# The third-party NuttX driver on QNX. NUTTX_DRIVER may name a mutant; the
+# vendored file is never edited. Third-party code is built without -Werror.
+NUTTX_DRIVER ?= third_party/nuttx/drivers/pci/pci_qemu_edu.c
+NUTTX_OUT ?= $(QNX_BUILD)/fw-nuttx-edu
+NUTTX_SHIM_SOURCES := ai/nuttx/nuttx_api.c ai/nuttx/platform.c proof/qnx_checkpoint.c $(NATIVE_CORE) $(MEMORY_DIR)/qnx_backing.c
+
+# The adaptation layer keeps the strict warnings; the driver object is linked in.
+qnx-nuttx-edu:
+> mkdir -p "$(dir $(NUTTX_OUT))"
+> qcc -Vgcc_ntox86_64 -D_QNX_SOURCE -std=gnu11 -Wall -Wextra -Iai/nuttx/include -c "$(NUTTX_DRIVER)" -o "$(NUTTX_OUT).o"
+> qcc -Vgcc_ntox86_64 -D_QNX_SOURCE $(HOST_WARNINGS) -Iai/nuttx/include -Iai/nuttx $(NATIVE_INCLUDES) $(NUTTX_SHIM_SOURCES) "$(NUTTX_OUT).o" -lsmmu -lpci -o "$(NUTTX_OUT)"
+
 qnx-supervisor-image: qnx-supervisor-binary
 > qcc -Vgcc_ntox86_64 -static -D_QNX_SOURCE $(HOST_WARNINGS) -I$(SUPERVISOR_DIR) proof/qnx_supervisor_driver.c -o "$(QNX_BUILD)/fw-qnx-driver-fixture"
 > printf '%s\n' local > "$(QNX_BUILD)/supervisor-local"
@@ -143,7 +155,7 @@ test-native: qnx-hardware-artifacts $(HOST_BUILD)/host_trials
 qemu:
 > bash scripts/run-qnx.sh
 
-build: build-host qnx-hardware-artifacts qnx-phase0-image
+build: build-host qnx-hardware-artifacts qnx-nuttx-edu qnx-phase0-image
 
 demo: qnx-hardware-artifacts
 > $(PYTHON) -m proof.demo --accel "$(NATIVE_ACCEL)"
