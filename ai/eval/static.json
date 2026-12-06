@@ -1,0 +1,78 @@
+{
+ "compiler": "gcc (Ubuntu 13.3.0-6ubuntu2~24.04.1) 13.3.0",
+ "command": "gcc -std=gnu11 -O0 -Wall -Wextra -fanalyzer -fdiagnostics-color=never -Iai/nuttx/include -c",
+ "original_warnings": [
+  "-Wsign-compare in pci_qemu_edu_test_dma x3",
+  "-Wunused-parameter in pci_qemu_edu_interrupt x2"
+ ],
+ "flagged": {
+  "M002": [
+   "-Wanalyzer-use-of-uninitialized-value in pci_qemu_edu_test_dma x2"
+  ],
+  "M013": [
+   "-Wanalyzer-use-of-uninitialized-value in pci_qemu_edu_test_intx x2",
+   "-Wuninitialized in pci_qemu_edu_test_intx x1"
+  ],
+  "M029": [
+   "-Wanalyzer-use-of-uninitialized-value in pci_qemu_edu_test_poll x2",
+   "-Wuninitialized in pci_qemu_edu_test_poll x1"
+  ],
+  "M034": [
+   "-Wshift-count-overflow in pci_qemu_edu_test_dma x1"
+  ],
+  "M047": [
+   "-Wanalyzer-use-of-uninitialized-value in pci_qemu_edu_test_dma x2"
+  ],
+  "M049": [
+   "-Wanalyzer-use-of-uninitialized-value in pci_qemu_edu_probe x1"
+  ],
+  "M050": [
+   "-Woverflow in pci_qemu_edu_test_poll x1"
+  ],
+  "M057": [
+   "-Wanalyzer-use-of-uninitialized-value in pci_qemu_edu_test_dma x2"
+  ],
+  "M075": [
+   "-Wanalyzer-use-of-uninitialized-value in pci_qemu_edu_probe x1",
+   "-Wuninitialized in pci_qemu_edu_probe x1"
+  ],
+  "M101": [
+   "-Wanalyzer-use-of-uninitialized-value in pci_qemu_edu_interrupt x1",
+   "-Wuninitialized in pci_qemu_edu_interrupt x1"
+  ],
+  "M110": [
+   "-Wanalyzer-use-of-uninitialized-value in pci_qemu_edu_test_poll x2",
+   "-Wuninitialized in pci_qemu_edu_test_poll x1"
+  ],
+  "M112": [
+   "-Wunused-function in (file) x1"
+  ],
+  "M113": [
+   "-Wunused-parameter in pci_qemu_edu_write_reg64 x3"
+  ],
+  "M131": [
+   "-Wdiv-by-zero in pci_qemu_edu_test_dma x1"
+  ],
+  "M135": [
+   "-Wanalyzer-use-of-uninitialized-value in pci_qemu_edu_probe x1",
+   "-Wmaybe-uninitialized in pci_qemu_edu_probe x1"
+  ],
+  "M141": [
+   "-Wanalyzer-use-of-uninitialized-value in pci_qemu_edu_test_poll x2",
+   "-Wuninitialized in pci_qemu_edu_test_poll x1"
+  ],
+  "M171": [
+   "-Wunused-parameter in pci_qemu_edu_write_reg32 x3"
+  ],
+  "M180": [
+   "-Wanalyzer-use-of-uninitialized-value in pci_qemu_edu_test_dma x2",
+   "-Wmaybe-uninitialized in pci_qemu_edu_test_dma x1"
+  ],
+  "M186": [
+   "-Wdiv-by-zero in pci_qemu_edu_test_dma x1"
+  ],
+  "M194": [
+   "-Woverflow in pci_qemu_edu_test_intx x1"
+  ]
+ }
+}
