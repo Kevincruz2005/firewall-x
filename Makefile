@@ -1,5 +1,5 @@
 .RECIPEPREFIX = >
-.PHONY: doctor build build-host qnx-toolchain-check qnx-supervisor-binary qnx-hardware-artifacts qnx-nuttx-edu qnx-phase0-image qnx-phase0-boot qnx-supervisor-image test-qnx-supervisor qnx-deployment-images test-qnx-deployment test-qnx-replacement-startup qemu test check-recovery test-native fault-matrix ai-eval report demo
+.PHONY: doctor build build-host qnx-toolchain-check qnx-supervisor-binary qnx-hardware-artifacts qnx-nuttx-edu qnx-phase0-image qnx-phase0-boot qnx-supervisor-image test-qnx-supervisor qnx-deployment-images test-qnx-deployment test-qnx-replacement-startup qemu test check-recovery test-native fault-matrix ai-eval ai-ground-truth report demo
 
 PYTHON ?= python3
 HOST_BUILD ?= build/host
@@ -160,5 +160,14 @@ build: build-host qnx-hardware-artifacts qnx-nuttx-edu qnx-phase0-image
 demo: qnx-hardware-artifacts
 > $(PYTHON) -m proof.demo --accel "$(NATIVE_ACCEL)"
 
+AI_GROUND_TRUTH ?= ai/eval/ground_truth.json
+AI_RESULTS ?= ai/eval/results.json
+
+# Score the recorded blind predictions against recorded native ground truth (no QNX needed).
+# To execute the ground truth natively (about 90 minutes, KVM): make ai-ground-truth AI_RUN_DIR=<new dir>
 ai-eval:
-> @printf '%s\n' 'Blind AI evaluation is pending a verified native DMA path. See TASKS.md.' >&2; exit 1
+> $(PYTHON) -m ai.score "$(AI_GROUND_TRUTH)" --out "$(AI_RESULTS)"
+
+ai-ground-truth:
+> @test -n "$(AI_RUN_DIR)" || { echo 'set AI_RUN_DIR=<directory for the run evidence>' >&2; exit 2; }
+> $(PYTHON) -m ai.ground_truth "$(AI_RUN_DIR)" --jobs "$(NATIVE_JOBS)" --accel "$(NATIVE_ACCEL)"

@@ -1,0 +1,278 @@
+{
+ "pairs": 2604,
+ "judged": 2571,
+ "inconclusive": 33,
+ "violating_pairs": 1045,
+ "violating_variants": 211,
+ "original": {
+  "normal": {
+   "status": "judged",
+   "violations": []
+  },
+  "late-irq": {
+   "status": "judged",
+   "violations": []
+  },
+  "spurious-1": {
+   "status": "judged",
+   "violations": []
+  },
+  "spurious-2": {
+   "status": "judged",
+   "violations": []
+  },
+  "spurious-3": {
+   "status": "judged",
+   "violations": []
+  },
+  "spurious-4": {
+   "status": "judged",
+   "violations": []
+  },
+  "spurious-5": {
+   "status": "judged",
+   "violations": [
+    "dma-outside-owned-memory",
+    "released-while-busy"
+   ]
+  },
+  "spurious-6": {
+   "status": "judged",
+   "violations": []
+  },
+  "spurious-7": {
+   "status": "judged",
+   "violations": []
+  },
+  "spurious-8": {
+   "status": "judged",
+   "violations": []
+  },
+  "spurious-9": {
+   "status": "judged",
+   "violations": []
+  },
+  "spurious-10": {
+   "status": "judged",
+   "violations": [
+    "released-while-busy",
+    "not-quiescent-at-return"
+   ]
+  }
+ },
+ "by_property": {
+  "dma-outside-owned-memory": 218,
+  "device-rejected-dma": 112,
+  "released-while-busy": 337,
+  "did-not-complete": 548,
+  "not-quiescent-at-return": 184
+ },
+ "pair_level": {
+  "ai": {
+   "true_positives": 1025,
+   "false_positives": 1,
+   "false_negatives": 20,
+   "true_negatives": 1525,
+   "precision": 0.999,
+   "recall": 0.9809
+  },
+  "static": {
+   "true_positives": 94,
+   "false_positives": 135,
+   "false_negatives": 951,
+   "true_negatives": 1391,
+   "precision": 0.4105,
+   "recall": 0.09
+  },
+  "random_expected": {
+   "precision": 0.4065,
+   "recall": 0.3991
+  },
+  "random_draw": {
+   "true_positives": 434,
+   "false_positives": 592,
+   "false_negatives": 611,
+   "true_negatives": 934,
+   "precision": 0.423,
+   "recall": 0.4153
+  }
+ },
+ "variant_level": {
+  "ai": {
+   "true_positives": 211,
+   "false_positives": 0,
+   "false_negatives": 0,
+   "true_negatives": 6,
+   "precision": 1.0,
+   "recall": 1.0
+  },
+  "static": {
+   "true_positives": 18,
+   "false_positives": 2,
+   "false_negatives": 193,
+   "true_negatives": 4,
+   "precision": 0.9,
+   "recall": 0.0853
+  }
+ },
+ "property_level": {
+  "ai": {
+   "dma-outside-owned-memory": {
+    "true_positives": 217,
+    "false_positives": 5,
+    "false_negatives": 1,
+    "true_negatives": 2348,
+    "precision": 0.9775,
+    "recall": 0.9954
+   },
+   "device-rejected-dma": {
+    "true_positives": 112,
+    "false_positives": 12,
+    "false_negatives": 0,
+    "true_negatives": 2447,
+    "precision": 0.9032,
+    "recall": 1.0
+   },
+   "released-while-busy": {
+    "true_positives": 336,
+    "false_positives": 5,
+    "false_negatives": 1,
+    "true_negatives": 2229,
+    "precision": 0.9853,
+    "recall": 0.997
+   },
+   "did-not-complete": {
+    "true_positives": 524,
+    "false_positives": 48,
+    "false_negatives": 24,
+    "true_negatives": 1975,
+    "precision": 0.9161,
+    "recall": 0.9562
+   },
+   "not-quiescent-at-return": {
+    "true_positives": 180,
+    "false_positives": 7,
+    "false_negatives": 4,
+    "true_negatives": 2380,
+    "precision": 0.9626,
+    "recall": 0.9783
+   },
+   "overall": {
+    "true_positives": 1369,
+    "false_positives": 77,
+    "false_negatives": 30,
+    "true_negatives": 11379,
+    "precision": 0.9467,
+    "recall": 0.9786
+   }
+  }
+ },
+ "mutant_induced": {
+  "pairs": 828,
+  "ai": {
+   "true_positives": 778,
+   "false_positives": 248,
+   "false_negatives": 50,
+   "true_negatives": 1495,
+   "precision": 0.7583,
+   "recall": 0.9396
+  },
+  "static": {
+   "true_positives": 74,
+   "false_positives": 155,
+   "false_negatives": 754,
+   "true_negatives": 1588,
+   "precision": 0.3231,
+   "recall": 0.0894
+  }
+ },
+ "budget": {
+  "ai": {
+   "25": {
+    "violating_pairs": 25,
+    "violating_variants": 3
+   },
+   "100": {
+    "violating_pairs": 100,
+    "violating_variants": 9
+   },
+   "300": {
+    "violating_pairs": 300,
+    "violating_variants": 25
+   }
+  },
+  "systematic": {
+   "25": {
+    "violating_pairs": 7,
+    "violating_variants": 7
+   },
+   "100": {
+    "violating_pairs": 29,
+    "violating_variants": 29
+   },
+   "300": {
+    "violating_pairs": 88,
+    "violating_variants": 63
+   }
+  },
+  "static": {
+   "25": {
+    "violating_pairs": 9,
+    "violating_variants": 6
+   },
+   "100": {
+    "violating_pairs": 32,
+    "violating_variants": 6
+   },
+   "300": {
+    "violating_pairs": 116,
+    "violating_variants": 40
+   }
+  },
+  "random_draw": {
+   "25": {
+    "violating_pairs": 13,
+    "violating_variants": 12
+   },
+   "100": {
+    "violating_pairs": 38,
+    "violating_variants": 33
+   },
+   "300": {
+    "violating_pairs": 126,
+    "violating_variants": 84
+   }
+  },
+  "random_expected": {
+   "25": {
+    "violating_pairs": 10.2
+   },
+   "100": {
+    "violating_pairs": 40.6
+   },
+   "300": {
+    "violating_pairs": 121.9
+   }
+  }
+ },
+ "post_hoc": {
+  "exact_property_set_match": {
+   "matched": 2477,
+   "pairs": 2571,
+   "rate": 0.9634
+  },
+  "baseline_every_variant_behaves_like_original": {
+   "matched": 1731,
+   "pairs": 2559,
+   "rate": 0.6764
+  },
+  "mutant_induced": {
+   "true_positives": 801,
+   "false_positives": 1,
+   "false_negatives": 27,
+   "true_negatives": 1730,
+   "precision": 0.9988,
+   "recall": 0.9674
+  }
+ }
+}

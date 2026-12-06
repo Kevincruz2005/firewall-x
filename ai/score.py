@@ -127,15 +127,51 @@ def score(ground):
     return result
 
 
+def post_hoc(ground):
+    """Added after the results were seen; reported separately from the pre-registered metrics.
+
+    The pre-registered mutant-induced metric compares the AI's "any violation" with
+    "differs from ORIGINAL", which counts a correct original-like prediction as a false
+    positive. Here the AI is judged by exact property-set match and by whether its
+    predicted set differs from its own prediction for ORIGINAL.
+    """
+    pairs = {tuple(name.split("|")): value for name, value in ground["pairs"].items()}
+    universe = {key for key, value in pairs.items() if value["status"] == "judged"}
+    predictions = ai_predictions()
+
+    def predicted(key):
+        entry = predictions.get(key)
+        return frozenset(entry[0]) if entry and entry[1] >= THRESHOLD else frozenset()
+
+    def actual(key):
+        return frozenset(pairs[key]["violations"])
+
+    variants_only = {key for key in universe if key[0] != "ORIGINAL"}
+    truth = {key for key in variants_only if ("ORIGINAL", key[1]) in universe
+             and actual(key) != actual(("ORIGINAL", key[1]))}
+    claimed = {key for key in variants_only if predicted(key) != predicted(("ORIGINAL", key[1]))}
+    exact = sum(predicted(key) == actual(key) for key in universe)
+    same = sum(actual(("ORIGINAL", key[1])) == actual(key) for key in variants_only)
+    return {
+        "exact_property_set_match": {"matched": exact, "pairs": len(universe),
+                                     "rate": ratio(exact, len(universe))},
+        "baseline_every_variant_behaves_like_original": {
+            "matched": same, "pairs": len(variants_only), "rate": ratio(same, len(variants_only))},
+        "mutant_induced": binary(truth, claimed, variants_only),
+    }
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("ground_truth", type=Path)
     parser.add_argument("--out", type=Path, default=predict.EVAL / "results.json")
     arguments = parser.parse_args()
-    result = score(json.loads(arguments.ground_truth.read_text()))
+    ground = json.loads(arguments.ground_truth.read_text())
+    result = score(ground)
+    result["post_hoc"] = post_hoc(ground)
     arguments.out.write_text(json.dumps(result, indent=1) + "\n", encoding="utf-8")
     print(json.dumps({key: result[key] for key in
-                      ("judged", "inconclusive", "violating_pairs", "pair_level", "budget")},
+                      ("judged", "inconclusive", "violating_pairs", "pair_level", "budget", "post_hoc")},
                      indent=1))
 
 
