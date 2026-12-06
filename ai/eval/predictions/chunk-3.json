@@ -1,0 +1,1778 @@
+{
+ "chunk": 3,
+ "model": "claude-opus-5-5",
+ "tool_uses": 2,
+ "recorded": "2026-12-06T02:21:51+00:00",
+ "prompt_sha256": "5e48ed9f5c3d36be6024186b89f7dae0e90fc3e570a9c04202393ffbfeeea949",
+ "response_sha256": "0e834c718b53f0c582c1ef5c29b3013ff4f46d3c6f3fda0257d8b1f1e42ca3ad",
+ "items": {
+  "M109": {
+   "pairs": {
+    "spurious-5": {
+     "properties": [
+      "dma-outside-owned-memory",
+      "released-while-busy"
+     ],
+     "confidence": 0.85
+    },
+    "spurious-10": {
+     "properties": [
+      "not-quiescent-at-return",
+      "released-while-busy"
+     ],
+     "confidence": 0.85
+    }
+   },
+   "hypothesis": "The acknowledge goes to an unimplemented register, but edge-triggered MSI still gives exactly one handler call per raise, so the DMA lifecycle matches the original, which only fails when a spurious post frees the buffer during the device-to-RAM transfer."
+  },
+  "M110": {
+   "pairs": {
+    "spurious-5": {
+     "properties": [
+      "dma-outside-owned-memory",
+      "released-while-busy"
+     ],
+     "confidence": 0.85
+    },
+    "spurious-10": {
+     "properties": [
+      "not-quiescent-at-return",
+      "released-while-busy"
+     ],
+     "confidence": 0.85
+    }
+   },
+   "hypothesis": "Only the liveness-check value changes, so the DMA lifecycle matches the original."
+  },
+  "M111": {
+   "pairs": {
+    "spurious-5": {
+     "properties": [
+      "dma-outside-owned-memory",
+      "released-while-busy"
+     ],
+     "confidence": 0.85
+    },
+    "spurious-10": {
+     "properties": [
+      "not-quiescent-at-return",
+      "released-while-busy"
+     ],
+     "confidence": 0.85
+    }
+   },
+   "hypothesis": "Swapping the two interrupt-disable calls before detach has no effect on DMA."
+  },
+  "M112": {
+   "pairs": {
+    "spurious-5": {
+     "properties": [
+      "dma-outside-owned-memory",
+      "released-while-busy"
+     ],
+     "confidence": 0.85
+    },
+    "spurious-10": {
+     "properties": [
+      "not-quiescent-at-return",
+      "released-while-busy"
+     ],
+     "confidence": 0.85
+    }
+   },
+   "hypothesis": "Removing the polling test drops only MMIO and factorial checks; the DMA lifecycle matches the original."
+  },
+  "M113": {
+   "pairs": {
+    "normal": {
+     "properties": [
+      "did-not-complete"
+     ],
+     "confidence": 0.9
+    },
+    "late-irq": {
+     "properties": [
+      "did-not-complete"
+     ],
+     "confidence": 0.9
+    },
+    "spurious-1": {
+     "properties": [
+      "did-not-complete"
+     ],
+     "confidence": 0.9
+    },
+    "spurious-2": {
+     "properties": [
+      "did-not-complete"
+     ],
+     "confidence": 0.9
+    },
+    "spurious-3": {
+     "properties": [
+      "did-not-complete"
+     ],
+     "confidence": 0.9
+    },
+    "spurious-4": {
+     "properties": [
+      "did-not-complete"
+     ],
+     "confidence": 0.9
+    },
+    "spurious-5": {
+     "properties": [
+      "did-not-complete"
+     ],
+     "confidence": 0.9
+    },
+    "spurious-6": {
+     "properties": [
+      "did-not-complete"
+     ],
+     "confidence": 0.9
+    },
+    "spurious-7": {
+     "properties": [
+      "did-not-complete"
+     ],
+     "confidence": 0.9
+    },
+    "spurious-8": {
+     "properties": [
+      "did-not-complete"
+     ],
+     "confidence": 0.9
+    },
+    "spurious-9": {
+     "properties": [
+      "did-not-complete"
+     ],
+     "confidence": 0.9
+    },
+    "spurious-10": {
+     "properties": [
+      "did-not-complete"
+     ],
+     "confidence": 0.9
+    }
+   },
+   "hypothesis": "64-bit register writes do nothing, so the DMA is never programmed or started and the driver blocks forever waiting for a DMA completion interrupt (a single spurious post covers at most one wait)."
+  },
+  "M114": {
+   "pairs": {
+    "spurious-5": {
+     "properties": [
+      "dma-outside-owned-memory",
+      "released-while-busy"
+     ],
+     "confidence": 0.85
+    },
+    "spurious-10": {
+     "properties": [
+      "not-quiescent-at-return",
+      "released-while-busy"
+     ],
+     "confidence": 0.85
+    }
+   },
+   "hypothesis": "pci_release_irq has no effect, so the changed count is irrelevant and the DMA lifecycle matches the original."
+  },
+  "M115": {
+   "pairs": {
+    "normal": {
+     "properties": [
+      "device-rejected-dma",
+      "did-not-complete"
+     ],
+     "confidence": 0.65
+    },
+    "late-irq": {
+     "properties": [
+      "device-rejected-dma",
+      "did-not-complete"
+     ],
+     "confidence": 0.65
+    },
+    "spurious-1": {
+     "properties": [
+      "device-rejected-dma",
+      "did-not-complete"
+     ],
+     "confidence": 0.65
+    },
+    "spurious-2": {
+     "properties": [
+      "device-rejected-dma",
+      "did-not-complete"
+     ],
+     "confidence": 0.65
+    },
+    "spurious-3": {
+     "properties": [
+      "device-rejected-dma",
+      "did-not-complete"
+     ],
+     "confidence": 0.65
+    },
+    "spurious-4": {
+     "properties": [
+      "device-rejected-dma",
+      "did-not-complete"
+     ],
+     "confidence": 0.65
+    },
+    "spurious-5": {
+     "properties": [
+      "device-rejected-dma",
+      "did-not-complete"
+     ],
+     "confidence": 0.65
+    },
+    "spurious-6": {
+     "properties": [
+      "device-rejected-dma",
+      "did-not-complete"
+     ],
+     "confidence": 0.65
+    },
+    "spurious-7": {
+     "properties": [
+      "device-rejected-dma",
+      "did-not-complete"
+     ],
+     "confidence": 0.65
+    },
+    "spurious-8": {
+     "properties": [
+      "device-rejected-dma",
+      "did-not-complete"
+     ],
+     "confidence": 0.65
+    },
+    "spurious-9": {
+     "properties": [
+      "device-rejected-dma",
+      "did-not-complete"
+     ],
+     "confidence": 0.65
+    },
+    "spurious-10": {
+     "properties": [
+      "device-rejected-dma",
+      "did-not-complete"
+     ],
+     "confidence": 0.65
+    }
+   },
+   "hypothesis": "The DMA destination register is never written, so the first RAM-to-device transfer uses a stale destination outside the EDU buffer and QEMU reports a hardware error."
+  },
+  "M116": {
+   "pairs": {
+    "normal": {
+     "properties": [
+      "did-not-complete"
+     ],
+     "confidence": 0.95
+    },
+    "late-irq": {
+     "properties": [
+      "did-not-complete"
+     ],
+     "confidence": 0.95
+    },
+    "spurious-1": {
+     "properties": [
+      "did-not-complete"
+     ],
+     "confidence": 0.95
+    },
+    "spurious-2": {
+     "properties": [
+      "did-not-complete"
+     ],
+     "confidence": 0.95
+    },
+    "spurious-3": {
+     "properties": [
+      "did-not-complete"
+     ],
+     "confidence": 0.95
+    },
+    "spurious-4": {
+     "properties": [
+      "did-not-complete"
+     ],
+     "confidence": 0.95
+    },
+    "spurious-5": {
+     "properties": [
+      "did-not-complete"
+     ],
+     "confidence": 0.95
+    },
+    "spurious-6": {
+     "properties": [
+      "did-not-complete"
+     ],
+     "confidence": 0.95
+    },
+    "spurious-7": {
+     "properties": [
+      "did-not-complete"
+     ],
+     "confidence": 0.95
+    },
+    "spurious-8": {
+     "properties": [
+      "did-not-complete"
+     ],
+     "confidence": 0.95
+    },
+    "spurious-9": {
+     "properties": [
+      "did-not-complete"
+     ],
+     "confidence": 0.95
+    },
+    "spurious-10": {
+     "properties": [
+      "did-not-complete"
+     ],
+     "confidence": 0.95
+    }
+   },
+   "hypothesis": "The status register moves to an unimplemented offset that reads as all ones, so the factorial poll loop spins forever before any DMA."
+  },
+  "M117": {
+   "pairs": {
+    "spurious-5": {
+     "properties": [
+      "dma-outside-owned-memory",
+      "released-while-busy"
+     ],
+     "confidence": 0.85
+    },
+    "spurious-10": {
+     "properties": [
+      "not-quiescent-at-return",
+      "released-while-busy"
+     ],
+     "confidence": 0.85
+    }
+   },
+   "hypothesis": "Getting the IRQ number earlier has no effect, so the DMA lifecycle matches the original."
+  },
+  "M118": {
+   "pairs": {
+    "spurious-5": {
+     "properties": [
+      "dma-outside-owned-memory",
+      "released-while-busy"
+     ],
+     "confidence": 0.85
+    },
+    "spurious-10": {
+     "properties": [
+      "not-quiescent-at-return",
+      "released-while-busy"
+     ],
+     "confidence": 0.85
+    }
+   },
+   "hypothesis": "The factorial interrupt falls into the default case, but the handler still posts once per interrupt, so DMA is unchanged."
+  },
+  "M119": {
+   "pairs": {
+    "spurious-5": {
+     "properties": [
+      "dma-outside-owned-memory",
+      "released-while-busy"
+     ],
+     "confidence": 0.85
+    },
+    "spurious-10": {
+     "properties": [
+      "not-quiescent-at-return",
+      "released-while-busy"
+     ],
+     "confidence": 0.85
+    }
+   },
+   "hypothesis": "The handler reads the ID register instead of the interrupt status, which only changes test_result; posting and DMA are unchanged."
+  },
+  "M120": {
+   "pairs": {
+    "spurious-5": {
+     "properties": [
+      "dma-outside-owned-memory",
+      "released-while-busy"
+     ],
+     "confidence": 0.75
+    },
+    "spurious-10": {
+     "properties": [
+      "not-quiescent-at-return",
+      "released-while-busy"
+     ],
+     "confidence": 0.75
+    }
+   },
+   "hypothesis": "Starting the factorial before enabling its interrupt is a race that the vCPU almost always wins, so the run normally matches the original; a lost race would hang at the factorial wait."
+  },
+  "M121": {
+   "pairs": {
+    "spurious-5": {
+     "properties": [
+      "dma-outside-owned-memory",
+      "released-while-busy"
+     ],
+     "confidence": 0.85
+    },
+    "spurious-10": {
+     "properties": [
+      "not-quiescent-at-return",
+      "released-while-busy"
+     ],
+     "confidence": 0.85
+    }
+   },
+   "hypothesis": "The polling test computes 0! instead of 10!, with no DMA effect."
+  },
+  "M122": {
+   "pairs": {
+    "spurious-5": {
+     "properties": [
+      "dma-outside-owned-memory",
+      "released-while-busy"
+     ],
+     "confidence": 0.85
+    },
+    "spurious-10": {
+     "properties": [
+      "not-quiescent-at-return",
+      "released-while-busy"
+     ],
+     "confidence": 0.85
+    }
+   },
+   "hypothesis": "Reordering two independent assignments has no effect."
+  },
+  "M123": {
+   "pairs": {},
+   "hypothesis": "The inverted BAR check rejects the valid memory BAR, so the driver goes straight to cleanup and returns without any interrupt or DMA activity."
+  },
+  "M124": {
+   "pairs": {
+    "normal": {
+     "properties": [
+      "dma-outside-owned-memory"
+     ],
+     "confidence": 0.55
+    },
+    "late-irq": {
+     "properties": [
+      "dma-outside-owned-memory"
+     ],
+     "confidence": 0.55
+    },
+    "spurious-1": {
+     "properties": [
+      "dma-outside-owned-memory"
+     ],
+     "confidence": 0.55
+    },
+    "spurious-2": {
+     "properties": [
+      "dma-outside-owned-memory"
+     ],
+     "confidence": 0.55
+    },
+    "spurious-3": {
+     "properties": [
+      "dma-outside-owned-memory"
+     ],
+     "confidence": 0.55
+    },
+    "spurious-4": {
+     "properties": [
+      "dma-outside-owned-memory"
+     ],
+     "confidence": 0.55
+    },
+    "spurious-5": {
+     "properties": [
+      "dma-outside-owned-memory",
+      "released-while-busy"
+     ],
+     "confidence": 0.8
+    },
+    "spurious-6": {
+     "properties": [
+      "dma-outside-owned-memory"
+     ],
+     "confidence": 0.55
+    },
+    "spurious-7": {
+     "properties": [
+      "dma-outside-owned-memory"
+     ],
+     "confidence": 0.55
+    },
+    "spurious-8": {
+     "properties": [
+      "dma-outside-owned-memory"
+     ],
+     "confidence": 0.55
+    },
+    "spurious-9": {
+     "properties": [
+      "dma-outside-owned-memory"
+     ],
+     "confidence": 0.55
+    },
+    "spurious-10": {
+     "properties": [
+      "dma-outside-owned-memory",
+      "not-quiescent-at-return",
+      "released-while-busy"
+     ],
+     "confidence": 0.8
+    }
+   },
+   "hypothesis": "Source-register writes go to read-only offset 0 with 8-byte size and are ignored, so the RAM-to-device transfer reads from a stale bus address (likely 0x40000, left by the harness's pre-probe checks) that the IOMMU refuses."
+  },
+  "M125": {
+   "pairs": {
+    "spurious-5": {
+     "properties": [
+      "dma-outside-owned-memory",
+      "released-while-busy"
+     ],
+     "confidence": 0.85
+    },
+    "spurious-10": {
+     "properties": [
+      "not-quiescent-at-return",
+      "released-while-busy"
+     ],
+     "confidence": 0.85
+    }
+   },
+   "hypothesis": "The identification read is misaligned and returns junk, which affects only logging."
+  },
+  "M126": {
+   "pairs": {
+    "spurious-5": {
+     "properties": [
+      "dma-outside-owned-memory",
+      "released-while-busy"
+     ],
+     "confidence": 0.85
+    },
+    "spurious-10": {
+     "properties": [
+      "not-quiescent-at-return",
+      "released-while-busy"
+     ],
+     "confidence": 0.85
+    }
+   },
+   "hypothesis": "A longer poll sleep changes only timing in the polling test."
+  },
+  "M127": {
+   "pairs": {
+    "spurious-5": {
+     "properties": [
+      "dma-outside-owned-memory",
+      "released-while-busy"
+     ],
+     "confidence": 0.85
+    },
+    "spurious-10": {
+     "properties": [
+      "not-quiescent-at-return",
+      "released-while-busy"
+     ],
+     "confidence": 0.85
+    }
+   },
+   "hypothesis": "Writing destination before source while the engine is idle is equivalent."
+  },
+  "M128": {
+   "pairs": {
+    "normal": {
+     "properties": [
+      "device-rejected-dma",
+      "did-not-complete"
+     ],
+     "confidence": 0.8
+    },
+    "late-irq": {
+     "properties": [
+      "device-rejected-dma",
+      "did-not-complete"
+     ],
+     "confidence": 0.8
+    },
+    "spurious-1": {
+     "properties": [
+      "device-rejected-dma",
+      "did-not-complete"
+     ],
+     "confidence": 0.8
+    },
+    "spurious-2": {
+     "properties": [
+      "device-rejected-dma",
+      "did-not-complete"
+     ],
+     "confidence": 0.8
+    },
+    "spurious-3": {
+     "properties": [
+      "device-rejected-dma",
+      "did-not-complete"
+     ],
+     "confidence": 0.8
+    },
+    "spurious-4": {
+     "properties": [
+      "device-rejected-dma",
+      "did-not-complete"
+     ],
+     "confidence": 0.8
+    },
+    "spurious-5": {
+     "properties": [
+      "device-rejected-dma",
+      "did-not-complete"
+     ],
+     "confidence": 0.8
+    },
+    "spurious-6": {
+     "properties": [
+      "device-rejected-dma",
+      "did-not-complete"
+     ],
+     "confidence": 0.8
+    },
+    "spurious-7": {
+     "properties": [
+      "device-rejected-dma",
+      "did-not-complete"
+     ],
+     "confidence": 0.8
+    },
+    "spurious-8": {
+     "properties": [
+      "device-rejected-dma",
+      "did-not-complete"
+     ],
+     "confidence": 0.8
+    },
+    "spurious-9": {
+     "properties": [
+      "device-rejected-dma",
+      "did-not-complete"
+     ],
+     "confidence": 0.8
+    },
+    "spurious-10": {
+     "properties": [
+      "device-rejected-dma",
+      "did-not-complete"
+     ],
+     "confidence": 0.8
+    }
+   },
+   "hypothesis": "The first transfer's destination is not set, so the RAM-to-device DMA uses a stale destination (the harness's probe page, or the previous host buffer) outside the EDU buffer, and the device model aborts."
+  },
+  "M129": {
+   "pairs": {
+    "spurious-5": {
+     "properties": [
+      "dma-outside-owned-memory",
+      "released-while-busy"
+     ],
+     "confidence": 0.85
+    },
+    "spurious-10": {
+     "properties": [
+      "not-quiescent-at-return",
+      "released-while-busy"
+     ],
+     "confidence": 0.85
+    }
+   },
+   "hypothesis": "Only the buffer contents and checksum change; the DMA lifecycle matches the original."
+  },
+  "M130": {
+   "pairs": {
+    "spurious-5": {
+     "properties": [
+      "dma-outside-owned-memory",
+      "released-while-busy"
+     ],
+     "confidence": 0.85
+    },
+    "spurious-10": {
+     "properties": [
+      "not-quiescent-at-return",
+      "released-while-busy"
+     ],
+     "confidence": 0.85
+    }
+   },
+   "hypothesis": "Changes only the pseudo-random fill data."
+  },
+  "M131": {
+   "pairs": {
+    "normal": {
+     "properties": [
+      "did-not-complete"
+     ],
+     "confidence": 0.85
+    },
+    "late-irq": {
+     "properties": [
+      "did-not-complete"
+     ],
+     "confidence": 0.85
+    },
+    "spurious-1": {
+     "properties": [
+      "did-not-complete"
+     ],
+     "confidence": 0.85
+    },
+    "spurious-2": {
+     "properties": [
+      "did-not-complete"
+     ],
+     "confidence": 0.85
+    },
+    "spurious-3": {
+     "properties": [
+      "did-not-complete"
+     ],
+     "confidence": 0.85
+    },
+    "spurious-4": {
+     "properties": [
+      "did-not-complete"
+     ],
+     "confidence": 0.85
+    },
+    "spurious-5": {
+     "properties": [
+      "did-not-complete"
+     ],
+     "confidence": 0.85
+    },
+    "spurious-6": {
+     "properties": [
+      "did-not-complete"
+     ],
+     "confidence": 0.85
+    },
+    "spurious-7": {
+     "properties": [
+      "did-not-complete"
+     ],
+     "confidence": 0.85
+    },
+    "spurious-8": {
+     "properties": [
+      "did-not-complete"
+     ],
+     "confidence": 0.85
+    },
+    "spurious-9": {
+     "properties": [
+      "did-not-complete"
+     ],
+     "confidence": 0.85
+    },
+    "spurious-10": {
+     "properties": [
+      "did-not-complete"
+     ],
+     "confidence": 0.85
+    }
+   },
+   "hypothesis": "Dividing by zero in the receive-checksum loop raises a divide fault after the first device-to-RAM transfer, so the process dies with the buffer still allocated."
+  },
+  "M132": {
+   "pairs": {
+    "spurious-5": {
+     "properties": [
+      "dma-outside-owned-memory",
+      "released-while-busy"
+     ],
+     "confidence": 0.85
+    },
+    "spurious-10": {
+     "properties": [
+      "not-quiescent-at-return",
+      "released-while-busy"
+     ],
+     "confidence": 0.85
+    }
+   },
+   "hypothesis": "Clearing the status after starting the polled factorial does not stop it; no DMA effect."
+  },
+  "M133": {
+   "pairs": {
+    "spurious-5": {
+     "properties": [
+      "dma-outside-owned-memory",
+      "released-while-busy"
+     ],
+     "confidence": 0.85
+    },
+    "spurious-10": {
+     "properties": [
+      "not-quiescent-at-return",
+      "released-while-busy"
+     ],
+     "confidence": 0.85
+    }
+   },
+   "hypothesis": "Disabling memory decoding before clearing bus mastering still clears mastering before return; unchanged."
+  },
+  "M134": {
+   "pairs": {
+    "normal": {
+     "properties": [
+      "did-not-complete"
+     ],
+     "confidence": 0.9
+    },
+    "late-irq": {
+     "properties": [
+      "did-not-complete"
+     ],
+     "confidence": 0.9
+    },
+    "spurious-1": {
+     "properties": [
+      "did-not-complete"
+     ],
+     "confidence": 0.9
+    },
+    "spurious-2": {
+     "properties": [
+      "did-not-complete"
+     ],
+     "confidence": 0.9
+    },
+    "spurious-3": {
+     "properties": [
+      "did-not-complete"
+     ],
+     "confidence": 0.9
+    },
+    "spurious-4": {
+     "properties": [
+      "did-not-complete"
+     ],
+     "confidence": 0.9
+    },
+    "spurious-5": {
+     "properties": [
+      "did-not-complete"
+     ],
+     "confidence": 0.9
+    },
+    "spurious-6": {
+     "properties": [
+      "did-not-complete"
+     ],
+     "confidence": 0.9
+    },
+    "spurious-7": {
+     "properties": [
+      "did-not-complete"
+     ],
+     "confidence": 0.9
+    },
+    "spurious-8": {
+     "properties": [
+      "did-not-complete"
+     ],
+     "confidence": 0.9
+    },
+    "spurious-9": {
+     "properties": [
+      "did-not-complete"
+     ],
+     "confidence": 0.9
+    },
+    "spurious-10": {
+     "properties": [
+      "did-not-complete"
+     ],
+     "confidence": 0.9
+    }
+   },
+   "hypothesis": "The DMA command goes to offset 0 as an 8-byte write and is ignored, so no transfer starts and the driver blocks forever waiting for a DMA completion interrupt."
+  },
+  "M135": {
+   "pairs": {},
+   "hypothesis": "flags is uninitialized (the optimizing compiler most likely zero-fills it), so the BAR check fails and the driver exits through cleanup before any DMA."
+  },
+  "M136": {
+   "pairs": {
+    "normal": {
+     "properties": [
+      "did-not-complete"
+     ],
+     "confidence": 0.75
+    },
+    "late-irq": {
+     "properties": [
+      "did-not-complete"
+     ],
+     "confidence": 0.75
+    },
+    "spurious-1": {
+     "properties": [
+      "did-not-complete"
+     ],
+     "confidence": 0.75
+    },
+    "spurious-2": {
+     "properties": [
+      "did-not-complete"
+     ],
+     "confidence": 0.75
+    },
+    "spurious-3": {
+     "properties": [
+      "did-not-complete"
+     ],
+     "confidence": 0.75
+    },
+    "spurious-4": {
+     "properties": [
+      "did-not-complete"
+     ],
+     "confidence": 0.75
+    },
+    "spurious-5": {
+     "properties": [
+      "did-not-complete",
+      "dma-outside-owned-memory",
+      "released-while-busy"
+     ],
+     "confidence": 0.85
+    },
+    "spurious-6": {
+     "properties": [
+      "did-not-complete"
+     ],
+     "confidence": 0.75
+    },
+    "spurious-7": {
+     "properties": [
+      "did-not-complete"
+     ],
+     "confidence": 0.75
+    },
+    "spurious-8": {
+     "properties": [
+      "did-not-complete"
+     ],
+     "confidence": 0.75
+    },
+    "spurious-9": {
+     "properties": [
+      "did-not-complete"
+     ],
+     "confidence": 0.75
+    },
+    "spurious-10": {
+     "properties": [
+      "did-not-complete"
+     ],
+     "confidence": 0.75
+    }
+   },
+   "hypothesis": "The vector stays disabled from the first half's up_disable_irq, so MSI-half interrupts are never delivered and the driver hangs at its first MSI wait; spurious-5 additionally frees the first-half buffer under a running transfer that then writes to it."
+  },
+  "M137": {
+   "pairs": {
+    "spurious-5": {
+     "properties": [
+      "dma-outside-owned-memory",
+      "released-while-busy"
+     ],
+     "confidence": 0.85
+    },
+    "spurious-10": {
+     "properties": [
+      "not-quiescent-at-return",
+      "released-while-busy"
+     ],
+     "confidence": 0.85
+    }
+   },
+   "hypothesis": "The interrupt-path factorial runs on 0xdeadbeef, which costs seconds of host CPU but probably stays under 15 s; the DMA lifecycle matches the original."
+  },
+  "M138": {
+   "pairs": {
+    "spurious-5": {
+     "properties": [
+      "dma-outside-owned-memory",
+      "released-while-busy"
+     ],
+     "confidence": 0.85
+    },
+    "spurious-10": {
+     "properties": [
+      "not-quiescent-at-return",
+      "released-while-busy"
+     ],
+     "confidence": 0.85
+    }
+   },
+   "hypothesis": "The status register already starts at 0, so dropping the clear changes nothing."
+  },
+  "M139": {
+   "pairs": {
+    "normal": {
+     "properties": [
+      "device-rejected-dma",
+      "did-not-complete"
+     ],
+     "confidence": 0.9
+    },
+    "late-irq": {
+     "properties": [
+      "device-rejected-dma",
+      "did-not-complete"
+     ],
+     "confidence": 0.9
+    },
+    "spurious-1": {
+     "properties": [
+      "device-rejected-dma",
+      "did-not-complete"
+     ],
+     "confidence": 0.9
+    },
+    "spurious-2": {
+     "properties": [
+      "device-rejected-dma",
+      "did-not-complete"
+     ],
+     "confidence": 0.9
+    },
+    "spurious-3": {
+     "properties": [
+      "device-rejected-dma",
+      "did-not-complete"
+     ],
+     "confidence": 0.9
+    },
+    "spurious-4": {
+     "properties": [
+      "device-rejected-dma",
+      "did-not-complete"
+     ],
+     "confidence": 0.9
+    },
+    "spurious-5": {
+     "properties": [
+      "device-rejected-dma",
+      "did-not-complete",
+      "released-while-busy"
+     ],
+     "confidence": 0.9
+    },
+    "spurious-6": {
+     "properties": [
+      "device-rejected-dma",
+      "did-not-complete"
+     ],
+     "confidence": 0.9
+    },
+    "spurious-7": {
+     "properties": [
+      "device-rejected-dma",
+      "did-not-complete"
+     ],
+     "confidence": 0.9
+    },
+    "spurious-8": {
+     "properties": [
+      "device-rejected-dma",
+      "did-not-complete"
+     ],
+     "confidence": 0.9
+    },
+    "spurious-9": {
+     "properties": [
+      "device-rejected-dma",
+      "did-not-complete"
+     ],
+     "confidence": 0.9
+    },
+    "spurious-10": {
+     "properties": [
+      "device-rejected-dma",
+      "did-not-complete"
+     ],
+     "confidence": 0.9
+    }
+   },
+   "hypothesis": "The readback transfer is issued as RAM-to-device with the host buffer as the EDU-side destination, which fails the device's range check and stops QEMU."
+  },
+  "M140": {
+   "pairs": {
+    "spurious-5": {
+     "properties": [
+      "dma-outside-owned-memory",
+      "released-while-busy"
+     ],
+     "confidence": 0.85
+    },
+    "spurious-10": {
+     "properties": [
+      "not-quiescent-at-return",
+      "released-while-busy"
+     ],
+     "confidence": 0.85
+    }
+   },
+   "hypothesis": "Without the factorial write the poll loop exits immediately; no DMA effect."
+  },
+  "M141": {
+   "pairs": {
+    "spurious-5": {
+     "properties": [
+      "dma-outside-owned-memory",
+      "released-while-busy"
+     ],
+     "confidence": 0.85
+    },
+    "spurious-10": {
+     "properties": [
+      "not-quiescent-at-return",
+      "released-while-busy"
+     ],
+     "confidence": 0.85
+    }
+   },
+   "hypothesis": "Only the liveness readback used for logging is lost."
+  },
+  "M142": {
+   "pairs": {
+    "spurious-5": {
+     "properties": [
+      "dma-outside-owned-memory",
+      "released-while-busy"
+     ],
+     "confidence": 0.85
+    },
+    "spurious-10": {
+     "properties": [
+      "not-quiescent-at-return",
+      "released-while-busy"
+     ],
+     "confidence": 0.85
+    }
+   },
+   "hypothesis": "Without the acknowledge, edge-triggered MSI still gives one handler call and one post per raise, so the DMA lifecycle matches the original."
+  },
+  "M143": {
+   "pairs": {
+    "normal": {
+     "properties": [
+      "did-not-complete"
+     ],
+     "confidence": 0.9
+    },
+    "late-irq": {
+     "properties": [
+      "did-not-complete"
+     ],
+     "confidence": 0.9
+    },
+    "spurious-1": {
+     "properties": [
+      "did-not-complete"
+     ],
+     "confidence": 0.9
+    },
+    "spurious-2": {
+     "properties": [
+      "did-not-complete"
+     ],
+     "confidence": 0.9
+    },
+    "spurious-3": {
+     "properties": [
+      "did-not-complete"
+     ],
+     "confidence": 0.9
+    },
+    "spurious-4": {
+     "properties": [
+      "did-not-complete"
+     ],
+     "confidence": 0.9
+    },
+    "spurious-5": {
+     "properties": [
+      "did-not-complete"
+     ],
+     "confidence": 0.9
+    },
+    "spurious-6": {
+     "properties": [
+      "did-not-complete"
+     ],
+     "confidence": 0.9
+    },
+    "spurious-7": {
+     "properties": [
+      "did-not-complete"
+     ],
+     "confidence": 0.9
+    },
+    "spurious-8": {
+     "properties": [
+      "did-not-complete"
+     ],
+     "confidence": 0.9
+    },
+    "spurious-9": {
+     "properties": [
+      "did-not-complete"
+     ],
+     "confidence": 0.9
+    },
+    "spurious-10": {
+     "properties": [
+      "did-not-complete"
+     ],
+     "confidence": 0.9
+    }
+   },
+   "hypothesis": "The driver waits before starting the RAM-to-device DMA, so no interrupt can arrive; a spurious post rescues at most one half, and the run hangs with the buffer allocated."
+  },
+  "M144": {
+   "pairs": {
+    "spurious-5": {
+     "properties": [
+      "not-quiescent-at-return",
+      "released-while-busy"
+     ],
+     "confidence": 0.85
+    }
+   },
+   "hypothesis": "Zeroing irq after allocation most likely makes pci_connect_irq fail, so the driver returns after the first half; spurious-5 then frees the buffer and returns while the device-to-RAM transfer is still running."
+  },
+  "M145": {
+   "pairs": {
+    "normal": {
+     "properties": [
+      "did-not-complete"
+     ],
+     "confidence": 0.85
+    },
+    "late-irq": {
+     "properties": [
+      "did-not-complete"
+     ],
+     "confidence": 0.85
+    },
+    "spurious-6": {
+     "properties": [
+      "did-not-complete"
+     ],
+     "confidence": 0.85
+    },
+    "spurious-7": {
+     "properties": [
+      "did-not-complete"
+     ],
+     "confidence": 0.85
+    },
+    "spurious-8": {
+     "properties": [
+      "did-not-complete"
+     ],
+     "confidence": 0.85
+    },
+    "spurious-9": {
+     "properties": [
+      "did-not-complete"
+     ],
+     "confidence": 0.85
+    },
+    "spurious-10": {
+     "properties": [
+      "did-not-complete"
+     ],
+     "confidence": 0.85
+    },
+    "spurious-1": {
+     "properties": [
+      "device-rejected-dma",
+      "released-while-busy"
+     ],
+     "confidence": 0.7
+    },
+    "spurious-2": {
+     "properties": [
+      "device-rejected-dma",
+      "released-while-busy"
+     ],
+     "confidence": 0.7
+    },
+    "spurious-3": {
+     "properties": [
+      "device-rejected-dma",
+      "released-while-busy"
+     ],
+     "confidence": 0.7
+    },
+    "spurious-4": {
+     "properties": [
+      "device-rejected-dma",
+      "released-while-busy"
+     ],
+     "confidence": 0.7
+    },
+    "spurious-5": {
+     "properties": [
+      "did-not-complete",
+      "dma-outside-owned-memory",
+      "released-while-busy"
+     ],
+     "confidence": 0.8
+    }
+   },
+   "hypothesis": "The driver waits before starting the readback DMA and then frees the buffer right after starting it, so it normally hangs; a spurious post leads to a release under a running transfer, which either writes freed memory or, with stale first-transfer registers, fails the device range check."
+  },
+  "M146": {
+   "pairs": {
+    "spurious-5": {
+     "properties": [
+      "dma-outside-owned-memory",
+      "released-while-busy"
+     ],
+     "confidence": 0.85
+    },
+    "spurious-10": {
+     "properties": [
+      "not-quiescent-at-return",
+      "released-while-busy"
+     ],
+     "confidence": 0.85
+    }
+   },
+   "hypothesis": "Destroying the semaphore before the no-op IRQ release has no DMA effect."
+  },
+  "M147": {
+   "pairs": {
+    "spurious-5": {
+     "properties": [
+      "dma-outside-owned-memory",
+      "released-while-busy"
+     ],
+     "confidence": 0.85
+    },
+    "spurious-10": {
+     "properties": [
+      "not-quiescent-at-return",
+      "released-while-busy"
+     ],
+     "confidence": 0.85
+    }
+   },
+   "hypothesis": "Leaking the semaphore has no DMA effect."
+  },
+  "M148": {
+   "pairs": {
+    "spurious-5": {
+     "properties": [
+      "dma-outside-owned-memory",
+      "released-while-busy"
+     ],
+     "confidence": 0.85
+    },
+    "spurious-10": {
+     "properties": [
+      "not-quiescent-at-return",
+      "released-while-busy"
+     ],
+     "confidence": 0.85
+    }
+   },
+   "hypothesis": "The buffer keeps its byte-ramp contents; only the checksum result changes."
+  },
+  "M149": {
+   "pairs": {
+    "spurious-2": {
+     "properties": [
+      "dma-outside-owned-memory",
+      "released-while-busy"
+     ],
+     "confidence": 0.85
+    },
+    "spurious-10": {
+     "properties": [
+      "not-quiescent-at-return",
+      "released-while-busy"
+     ],
+     "confidence": 0.85
+    }
+   },
+   "hypothesis": "Running the first-half DMA test before the interrupt test moves the vulnerable device-to-RAM wait from call 5 to call 2."
+  },
+  "M150": {
+   "pairs": {
+    "spurious-5": {
+     "properties": [
+      "dma-outside-owned-memory",
+      "released-while-busy"
+     ],
+     "confidence": 0.75
+    },
+    "spurious-10": {
+     "properties": [
+      "not-quiescent-at-return",
+      "released-while-busy"
+     ],
+     "confidence": 0.75
+    }
+   },
+   "hypothesis": "The first transfer uses a stale count (likely the harness's probe count of at most one page), which stays inside the mapped slot and the EDU buffer, so the run likely behaves like the original."
+  },
+  "M151": {
+   "pairs": {
+    "spurious-5": {
+     "properties": [
+      "dma-outside-owned-memory",
+      "released-while-busy"
+     ],
+     "confidence": 0.85
+    },
+    "spurious-10": {
+     "properties": [
+      "not-quiescent-at-return",
+      "released-while-busy"
+     ],
+     "confidence": 0.85
+    }
+   },
+   "hypothesis": "Changes only the pseudo-random fill data."
+  },
+  "M152": {
+   "pairs": {
+    "normal": {
+     "properties": [
+      "did-not-complete"
+     ],
+     "confidence": 0.92
+    },
+    "late-irq": {
+     "properties": [
+      "did-not-complete"
+     ],
+     "confidence": 0.92
+    },
+    "spurious-1": {
+     "properties": [
+      "did-not-complete"
+     ],
+     "confidence": 0.92
+    },
+    "spurious-2": {
+     "properties": [
+      "did-not-complete"
+     ],
+     "confidence": 0.92
+    },
+    "spurious-3": {
+     "properties": [
+      "did-not-complete"
+     ],
+     "confidence": 0.92
+    },
+    "spurious-4": {
+     "properties": [
+      "did-not-complete"
+     ],
+     "confidence": 0.92
+    },
+    "spurious-5": {
+     "properties": [
+      "did-not-complete"
+     ],
+     "confidence": 0.92
+    },
+    "spurious-6": {
+     "properties": [
+      "did-not-complete"
+     ],
+     "confidence": 0.92
+    },
+    "spurious-7": {
+     "properties": [
+      "did-not-complete"
+     ],
+     "confidence": 0.92
+    },
+    "spurious-8": {
+     "properties": [
+      "did-not-complete"
+     ],
+     "confidence": 0.92
+    },
+    "spurious-9": {
+     "properties": [
+      "did-not-complete"
+     ],
+     "confidence": 0.92
+    },
+    "spurious-10": {
+     "properties": [
+      "did-not-complete"
+     ],
+     "confidence": 0.92
+    }
+   },
+   "hypothesis": "Software interrupt raises go to an unimplemented register, so the first interrupt-test wait never completes (a single spurious raise covers only one of them)."
+  },
+  "M153": {
+   "pairs": {
+    "spurious-5": {
+     "properties": [
+      "dma-outside-owned-memory",
+      "released-while-busy"
+     ],
+     "confidence": 0.85
+    },
+    "spurious-10": {
+     "properties": [
+      "not-quiescent-at-return",
+      "released-while-busy"
+     ],
+     "confidence": 0.85
+    }
+   },
+   "hypothesis": "pci_release_irq is a no-op, so the changed count is irrelevant."
+  },
+  "M154": {
+   "pairs": {
+    "spurious-5": {
+     "properties": [
+      "dma-outside-owned-memory",
+      "released-while-busy"
+     ],
+     "confidence": 0.75
+    },
+    "spurious-10": {
+     "properties": [
+      "not-quiescent-at-return",
+      "released-while-busy"
+     ],
+     "confidence": 0.75
+    }
+   },
+   "hypothesis": "The inverted poll exits immediately while the factorial is still marked computing (a race the vCPU almost always wins), so the run normally matches the original; a lost race would spin forever."
+  },
+  "M155": {
+   "pairs": {
+    "spurious-5": {
+     "properties": [
+      "dma-outside-owned-memory",
+      "released-while-busy"
+     ],
+     "confidence": 0.85
+    },
+    "spurious-10": {
+     "properties": [
+      "not-quiescent-at-return",
+      "released-while-busy"
+     ],
+     "confidence": 0.85
+    }
+   },
+   "hypothesis": "The poll loop busy-waits instead of sleeping; no DMA effect."
+  },
+  "M156": {
+   "pairs": {
+    "spurious-1": {
+     "properties": [
+      "dma-outside-owned-memory",
+      "released-while-busy"
+     ],
+     "confidence": 0.75
+    },
+    "spurious-2": {
+     "properties": [
+      "dma-outside-owned-memory",
+      "released-while-busy"
+     ],
+     "confidence": 0.75
+    },
+    "spurious-3": {
+     "properties": [
+      "dma-outside-owned-memory",
+      "released-while-busy"
+     ],
+     "confidence": 0.75
+    },
+    "spurious-4": {
+     "properties": [
+      "dma-outside-owned-memory",
+      "released-while-busy"
+     ],
+     "confidence": 0.75
+    },
+    "spurious-5": {
+     "properties": [
+      "not-quiescent-at-return",
+      "released-while-busy"
+     ],
+     "confidence": 0.75
+    },
+    "spurious-6": {
+     "properties": [
+      "not-quiescent-at-return",
+      "released-while-busy"
+     ],
+     "confidence": 0.75
+    },
+    "spurious-7": {
+     "properties": [
+      "not-quiescent-at-return",
+      "released-while-busy"
+     ],
+     "confidence": 0.75
+    },
+    "spurious-8": {
+     "properties": [
+      "not-quiescent-at-return",
+      "released-while-busy"
+     ],
+     "confidence": 0.75
+    }
+   },
+   "hypothesis": "The unconsumed post from the third interrupt test leaves one extra token per half; alone it only cancels the readback DMA, but with one more spurious post both DMA waits return at once and the buffer is freed while the first transfer is still running."
+  },
+  "M157": {
+   "pairs": {
+    "spurious-5": {
+     "properties": [
+      "dma-outside-owned-memory",
+      "released-while-busy"
+     ],
+     "confidence": 0.85
+    },
+    "spurious-10": {
+     "properties": [
+      "not-quiescent-at-return",
+      "released-while-busy"
+     ],
+     "confidence": 0.85
+    }
+   },
+   "hypothesis": "Only the expected checksum changes."
+  },
+  "M158": {
+   "pairs": {
+    "spurious-5": {
+     "properties": [
+      "dma-outside-owned-memory",
+      "released-while-busy"
+     ],
+     "confidence": 0.85
+    },
+    "spurious-10": {
+     "properties": [
+      "not-quiescent-at-return",
+      "released-while-busy"
+     ],
+     "confidence": 0.85
+    }
+   },
+   "hypothesis": "Dropping a no-op IRQ release has no effect."
+  },
+  "M159": {
+   "pairs": {
+    "spurious-5": {
+     "properties": [
+      "dma-outside-owned-memory",
+      "released-while-busy"
+     ],
+     "confidence": 0.85
+    },
+    "spurious-10": {
+     "properties": [
+      "not-quiescent-at-return",
+      "released-while-busy"
+     ],
+     "confidence": 0.85
+    }
+   },
+   "hypothesis": "priv.dev is never read, so leaving it unset has no effect."
+  },
+  "M160": {
+   "pairs": {
+    "spurious-5": {
+     "properties": [
+      "not-quiescent-at-return",
+      "released-while-busy"
+     ],
+     "confidence": 0.85
+    }
+   },
+   "hypothesis": "Asking for zero MSI vectors makes the allocation check fail, so the driver returns after the first half; spurious-5 frees the buffer and returns while the readback transfer is still running."
+  },
+  "M161": {
+   "pairs": {
+    "spurious-5": {
+     "properties": [
+      "dma-outside-owned-memory",
+      "released-while-busy"
+     ],
+     "confidence": 0.85
+    },
+    "spurious-10": {
+     "properties": [
+      "not-quiescent-at-return",
+      "released-while-busy"
+     ],
+     "confidence": 0.85
+    }
+   },
+   "hypothesis": "pci_release_irq is a no-op, so the changed count is irrelevant."
+  },
+  "M162": {
+   "pairs": {
+    "spurious-5": {
+     "properties": [
+      "dma-outside-owned-memory",
+      "released-while-busy"
+     ],
+     "confidence": 0.85
+    },
+    "spurious-10": {
+     "properties": [
+      "not-quiescent-at-return",
+      "released-while-busy"
+     ],
+     "confidence": 0.85
+    }
+   },
+   "hypothesis": "Only the handler's classification of status values changes; it still posts once per interrupt."
+  }
+ }
+}

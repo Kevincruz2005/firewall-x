@@ -1,0 +1,72 @@
+[
+ {
+  "chunk": 1,
+  "model": [
+   "claude-opus-5-5"
+  ],
+  "tool_calls": [
+   {
+    "tool": "Read",
+    "file": "ai/eval/prompts/chunk-1.md",
+    "offset": null
+   },
+   {
+    "tool": "Read",
+    "file": "ai/eval/prompts/chunk-1.md",
+    "offset": 1396
+   }
+  ],
+  "reply_handbacks": 1,
+  "compliant": true
+ },
+ {
+  "chunk": 2,
+  "model": [
+   "claude-opus-5-5"
+  ],
+  "tool_calls": [
+   {
+    "tool": "Read",
+    "file": "ai/eval/prompts/chunk-2.md",
+    "offset": null
+   }
+  ],
+  "reply_handbacks": 1,
+  "compliant": true
+ },
+ {
+  "chunk": 3,
+  "model": [
+   "claude-opus-5-5"
+  ],
+  "tool_calls": [
+   {
+    "tool": "Read",
+    "file": "ai/eval/prompts/chunk-3.md",
+    "offset": null
+   },
+   {
+    "tool": "Read",
+    "file": "ai/eval/prompts/chunk-3.md",
+    "offset": 1400
+   }
+  ],
+  "reply_handbacks": 1,
+  "compliant": true
+ },
+ {
+  "chunk": 4,
+  "model": [
+   "claude-opus-5-5"
+  ],
+  "tool_calls": [
+   {
+    "tool": "Read",
+    "file": "ai/eval/prompts/chunk-4.md",
+    "offset": null
+   }
+  ],
+  "reply_handbacks": 1,
+  "compliant": true
+ }
+]
