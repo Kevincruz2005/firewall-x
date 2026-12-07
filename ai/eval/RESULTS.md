@@ -3,7 +3,7 @@
 `[NATIVE-HW-EMULATED]` ground truth, KVM, QNX 8.0 with VT-d enforcing. Predictions are model outputs. Scored by `make ai-eval` from [`ground_truth.json`](ground_truth.json) into [`results.json`](results.json), exactly as pre-registered in [PREREGISTRATION.md](PREREGISTRATION.md), except the section marked post-hoc.
 
 ## What was run
-2,604 pairs (217 variants × 12 scenarios), each twice: 5,208 native boots from a clean clone of `394dc4b`, the commit that holds the predictions. The run was paused once by the owner after about 50 runs and resumed; finished runs were kept and unfinished ones redone. No pair was re-run to resolve a disagreement.
+2,604 pairs (217 variants × 12 scenarios), each twice: 5,208 native boots from a clean clone of `85643b2`, the commit that holds the predictions. The run was paused once by the owner after about 50 runs and resumed; finished runs were kept and unfinished ones redone. No pair was re-run to resolve a disagreement.
 
 - **Judged 2,571 pairs; 1,045 violate** at least one property (211 of 216 mutants violate in at least one scenario).
 - **Inconclusive 33 pairs, excluded as pre-registered:** 9 pairs of `M075` (it removes `pci_enable_device`, so the host cannot read the device registers and the harness fails) and 24 pairs whose two repeats disagreed. Every disagreement is an `spurious-N` pair where one repeat also saw the engine still running when the driver returned and the other did not: `not-quiescent-at-return` depends on timing. It affects 22 variants, mostly at `spurious-10`.

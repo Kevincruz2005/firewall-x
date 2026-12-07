@@ -2,6 +2,8 @@
 
 Evidence-gated DMA recovery for QNX 8.0. The driver died. The device didn't.
 
+Built with AI assistance from Claude (Anthropic).
+
 When a driver process dies, a DMA transfer it started keeps running and can write into memory that has already been handed to its replacement. FIREWALL X is a QNX supervisor that owns the device, the IOMMU domain and every DMA buffer. Drivers never see an address. When one dies, the supervisor quarantines its generation and starts a replacement only after it has seen the device refused access to each retired buffer and seen the engine stop. If it cannot establish that, it holds everything in `FAILED_SAFE` instead of guessing. The project targets QNX Global Hackathon 2026 in **Developer Tooling & Host Tools**. [Specification](docs/SPEC.md) · [Hackathon rules](docs/HACKATHON.md)
 
 ## Results
