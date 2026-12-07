@@ -21,6 +21,7 @@ RECOVERY_DIR := runtime/recovery
 MEMORY_DIR := runtime/memory
 SUPERVISOR_DIR := runtime/supervisor
 RECOVERY_CORE := $(RECOVERY_DIR)/recovery.c $(RECOVERY_DIR)/recovery.h
+GOVERNOR_CORE := $(RECOVERY_DIR)/restart_governor.c $(RECOVERY_DIR)/restart_governor.h
 MEMORY_CORE := $(MEMORY_DIR)/dma_pool.c $(MEMORY_DIR)/dma_pool.h
 SUPERVISOR_CORE := $(SUPERVISOR_DIR)/supervisor.c $(SUPERVISOR_DIR)/supervisor.h
 HOST_INCLUDES := -I$(RECOVERY_DIR) -I$(MEMORY_DIR) -I$(SUPERVISOR_DIR)
@@ -46,7 +47,7 @@ doctor:
 > @echo "CPU virt flags: $$(grep -Eoc 'vmx|svm' /proc/cpuinfo)"
 > @free -g | awk 'NR==2{print "RAM GB total: "$$2}'
 
-build-host: $(HOST_BUILD)/test_recovery $(HOST_BUILD)/test_dma_pool $(HOST_BUILD)/host_trials $(HOST_BUILD)/check_recovery
+build-host: $(HOST_BUILD)/test_restart_governor $(HOST_BUILD)/test_recovery $(HOST_BUILD)/test_dma_pool $(HOST_BUILD)/host_trials $(HOST_BUILD)/check_recovery
 
 qnx-toolchain-check: $(RECOVERY_CORE) tests/test_recovery.c
 > @if ! command -v qcc >/dev/null || [ ! -d "$${QNX_HOST:-}" ] || [ ! -d "$${QNX_TARGET:-}" ]; then \
@@ -65,7 +66,7 @@ qnx-phase0-boot: qnx-phase0-image
 > bash scripts/test-qnx-phase0.sh "$(abspath $(QNX_BUILD))/phase0.ifs"
 
 qnx-supervisor-binary: qnx-toolchain-check
-> qcc -Vgcc_ntox86_64 -D_QNX_SOURCE $(HOST_WARNINGS) $(NATIVE_INCLUDES) $(filter %.c,$(RECOVERY_CORE) $(MEMORY_CORE) $(SUPERVISOR_CORE)) $(MEMORY_DIR)/qnx_backing.c $(NATIVE_CORE) $(SUPERVISOR_DIR)/qnx_supervisor.c $(SUPERVISOR_DIR)/qnx_deployment.c $(SUPERVISOR_DIR)/qnx_hardware.c -lsmmu -lpci -o "$(QNX_BUILD)/fw-qnx-supervisor"
+> qcc -Vgcc_ntox86_64 -D_QNX_SOURCE $(HOST_WARNINGS) $(NATIVE_INCLUDES) $(filter %.c,$(RECOVERY_CORE) $(GOVERNOR_CORE) $(MEMORY_CORE) $(SUPERVISOR_CORE)) $(MEMORY_DIR)/qnx_backing.c $(NATIVE_CORE) $(SUPERVISOR_DIR)/qnx_supervisor.c $(SUPERVISOR_DIR)/qnx_deployment.c $(SUPERVISOR_DIR)/qnx_hardware.c -lsmmu -lpci -o "$(QNX_BUILD)/fw-qnx-supervisor"
 
 # The driver stays a static ELF: the confined supervisor allows executable maps only there.
 qnx-hardware-artifacts: qnx-supervisor-binary
@@ -113,6 +114,10 @@ $(HOST_BUILD)/test_recovery: $(RECOVERY_CORE) tests/test_recovery.c
 > mkdir -p "$(@D)"
 > $(CC) $(CPPFLAGS) $(CFLAGS) $(HOST_WARNINGS) $(HOST_INCLUDES) $(filter %.c,$^) $(LDFLAGS) -o "$@"
 
+$(HOST_BUILD)/test_restart_governor: $(GOVERNOR_CORE) tests/test_restart_governor.c
+> mkdir -p "$(@D)"
+> $(CC) $(CPPFLAGS) $(CFLAGS) $(HOST_WARNINGS) $(HOST_INCLUDES) $(filter %.c,$^) $(LDFLAGS) -o "$@"
+
 $(HOST_BUILD)/test_dma_pool: $(RECOVERY_CORE) $(MEMORY_CORE) tests/test_dma_pool.c
 > mkdir -p "$(@D)"
 > $(CC) $(CPPFLAGS) $(CFLAGS) $(HOST_WARNINGS) $(HOST_INCLUDES) $(filter %.c,$^) $(LDFLAGS) -o "$@"
@@ -130,6 +135,7 @@ check-recovery: $(HOST_BUILD)/check_recovery
 
 test: build-host
 > "$(HOST_BUILD)/test_recovery"
+> "$(HOST_BUILD)/test_restart_governor"
 > "$(HOST_BUILD)/test_dma_pool"
 > "$(HOST_BUILD)/check_recovery"
 > "$(HOST_BUILD)/host_trials" "$(HOST_SEED)" "$(HOST_ROUNDS)" > "$(HOST_BUILD)/test-host-trials.json"

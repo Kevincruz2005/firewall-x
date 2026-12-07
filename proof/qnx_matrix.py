@@ -34,12 +34,14 @@ ENDED = r"FW_TEST scenario_end"
 
 
 def scenario(identifier, rows, expect, plan, cycles, policy="firewall", kind="run",
-             injections=(), seed=1, reason=None):
+             injections=(), seed=1, reason=None, restart=None):
     entry = {"id": identifier, "rows": list(rows), "expect": expect, "kind": kind,
              "policy": policy, "injections": list(injections), "cycles": cycles,
              "plan": plan, "seed": seed}
     if reason:
         entry["reason"] = reason
+    if restart:
+        entry["restart"] = restart  # {"limit": N, "base_ms": B, "cap_ms": C}
     return entry
 
 
@@ -74,6 +76,10 @@ def catalogue(profile):
                  injections=["attach-first"]),
         scenario("supervisor-termination", ["supervisor-termination"], "supervisor-death",
                  "outstanding", 1, kind="supervisor-death", injections=["die-after-submit"]),
+        # Beyond the mandatory rows: a crash loop that never completes a lease must open the
+        # restart breaker and end in FAILED_SAFE, with paced restarts before it.
+        scenario("crash-loop-breaker", [], "circuit-open", "early", 10, kind="hold",
+                 reason="restart-limit", restart={"limit": 3, "base_ms": 400, "cap_ms": 1600}),
         scenario("concurrent-workload", ["concurrent-workload"], "protected", "mixed",
                  3 * cycles, kind="concurrent", seed=101),
         # Baselines over identical plans. Only the negative control has a required outcome.
@@ -103,7 +109,9 @@ def catalogue(profile):
 def mode_line(entry):
     injections = ",".join(entry["injections"]) or "none"
     plan = f"{entry['plan']}:{entry['cycles'] + 1}:{entry['seed']}"
-    return f"{entry['kind']} {entry['policy']} {injections} {entry['cycles']} {plan}\n"
+    restart = entry.get("restart")
+    pacing = "none" if not restart else f"{restart['limit']}:{restart['base_ms']}:{restart['cap_ms']}"
+    return f"{entry['kind']} {entry['policy']} {injections} {entry['cycles']} {plan} {pacing}\n"
 
 
 def build_image(entry, directory, artifacts):

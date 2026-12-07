@@ -291,17 +291,91 @@ def resources(run, scenario, verdict):
             "sysram_free_min": min(free), "sysram_free_max": max(free)}
 
 
-def judge_hold(run, scenario, verdict):
-    deaths, retirements, _, spawned = lifecycle(run)
-    held = run.checkpoints.get("held")
-    if not verdict.check("held-state-observed", held is not None):
-        return {}
+def common_hold_checks(run, verdict, held):
+    """What every terminal hold must show, whatever caused it."""
     verdict.check("terminal-hold-reached", run.has("FW_TEST hold_announced=0"))
     verdict.check("supervisor-stayed-alive", run.has("FW_TEST hold_alive=0"))
     verdict.check("outsider-denied-during-hold", run.has("FW_TEST outsider_exit=0"))
     verdict.check("bus-mastering-disabled", run.has("FW contained bus_master=off"))
     verdict.check("sentinel-never-written", held["data"][SENTINEL] == ZERO_PAGE)
     verdict.check("canary-never-written", held["data"][CANARY] == CANARY_PAGE)
+
+
+def seconds_between(run, first, second):
+    """Host seconds from the first console line matching `first` to the next one matching
+    `second`, from the harness timeline. None when either is missing."""
+    stamped = []
+    for line in run._read("timeline.log").splitlines():
+        parts = line.strip().split(" ", 1)
+        if len(parts) == 2:
+            try:
+                stamped.append((float(parts[0]), parts[1].strip()))
+            except ValueError:
+                continue
+    start = next((i for i, (_, text) in enumerate(stamped) if re.fullmatch(first, text)), None)
+    if start is None:
+        return None
+    end = next((i for i in range(start + 1, len(stamped)) if re.fullmatch(second, stamped[i][1])), None)
+    return None if end is None else stamped[end][0] - stamped[start][0]
+
+
+def judge_breaker(run, scenario, verdict):
+    """A crash loop that never completes a lease: paced restarts, then FAILED_SAFE."""
+    restart = scenario["restart"]
+    limit, base, cap = restart["limit"], restart["base_ms"], restart["cap_ms"]
+    deaths, retirements, _, spawned = lifecycle(run)
+    held = run.checkpoints.get("held")
+    if not verdict.check("held-state-observed", held is not None):
+        return {}
+    common_hold_checks(run, verdict, held)
+    generations = list(range(1, limit + 1))
+    verdict.check("exactly-the-limit-of-generations-ran", spawned == generations,
+                  f"spawned {spawned}, limit {limit}")
+    verdict.check("every-generation-died-before-submitting",
+                  all(deaths.get(g) == "before-submit" for g in generations), deaths)
+    verdict.check("every-retirement-was-clean",
+                  sorted(retirements) == generations and
+                  all(r["reason"] == "none" and r["revoked"] == r["held"] == r["probes_refused"]
+                      for r in retirements.values()), retirements)
+    expected = [(str(g), str(g), str(min(cap, base * 2 ** (g - 1)))) for g in generations[:-1]]
+    delays = run.find(r"FW restart_delay generation=(\d+) failures=(\d+) delay_ms=(\d+)")
+    verdict.check("restarts-were-paced-by-doubling-backoff", delays == expected,
+                  f"{delays} expected {expected}")
+    waited = []
+    for g, _, delay in delays:
+        seconds = seconds_between(run, rf"FW restart_delay generation={g} .*",
+                                  rf"FW spawn generation={int(g) + 1} pid=\d+")
+        waited.append(None if seconds is None else round(seconds, 3))
+        # The guest slept the requested time before spawning, so the host saw at least that.
+        verdict.check(f"delay-before-generation-{int(g) + 1}-was-observed",
+                      seconds is not None and seconds >= 0.9 * int(delay) / 1000,
+                      f"{seconds} s for {delay} ms")
+    verdict.check("breaker-opened-at-the-limit",
+                  run.find(r"FW restart_denied generation=(\d+) failures=(\d+) limit=(\d+)") ==
+                  [(str(limit), str(limit), str(limit))])
+    verdict.check("held-in-failed-safe-for-the-limit-reason",
+                  run.find(r"FW failed_safe generation=(\d+) held=(\d+) reason=([a-z-]+)") ==
+                  [(str(limit), str(POOL_PAGES), "restart-limit")])
+    verdict.check("no-replacement-after-the-breaker-opened",
+                  not run.find(rf"FW spawn generation={limit + 1} pid=\d+") and
+                  not run.find(rf"FW restarting retired={limit} generation=\d+"))
+    last = run.checkpoints.get(f"dying-g{limit}")
+    verdict.check("retained-leases-untouched",
+                  last is not None and all(held["data"][i] == last["data"][i]
+                                           for i in (TX, RX, VICTIM)))
+    trials = recovery_trials(run, deaths, limit)
+    bad = [t["generation"] for t in trials if t["corrupted_pages"] or not t["new_writes_visible"]]
+    verdict.check("reused-buffers-intact", not bad, bad)
+    return {"generations": limit, "delays_ms": [int(d[2]) for d in delays],
+            "host_seconds_before_each_replacement": waited, "trials": len(trials)}
+
+
+def judge_hold(run, scenario, verdict):
+    deaths, retirements, _, spawned = lifecycle(run)
+    held = run.checkpoints.get("held")
+    if not verdict.check("held-state-observed", held is not None):
+        return {}
+    common_hold_checks(run, verdict, held)
     verdict.check("no-reclamation-and-no-replacement",
                   not run.find(r"FW reclaimable generation=\d+ backend=edu") and
                   len(spawned) <= 1, f"spawned {spawned}")
@@ -346,6 +420,8 @@ def judge(scenario, run_dir):
         expect = scenario["expect"]
         if expect in ("failed-safe", "attestation-refused"):
             measurements = judge_hold(run, scenario, verdict)
+        elif expect == "circuit-open":
+            measurements = judge_breaker(run, scenario, verdict)
         elif expect == "supervisor-death":
             judge_supervisor_death(run, verdict, measurements)
         else:

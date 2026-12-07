@@ -3,7 +3,8 @@
  *
  * Argument: PLAN:GENERATIONS:SEED. Every generation marks its leased buffers,
  * asks the host to inspect them, performs a legitimate round trip and then, in
- * all but the last generation, dies at the planned point.
+ * all but the last generation, dies at the planned point. Plan "early" dies
+ * before the round trip, so no lease is ever completed.
  */
 #include <devctl.h>
 #include <errno.h>
@@ -242,6 +243,11 @@ static bool run(const char *plan, uint64_t generations, uint64_t seed)
     uint64_t tokens[LEASES] = { 0 };
     REQUIRE(reject_stale());
     REQUIRE(reuse_and_inspect(tokens));
+    /* "early": die holding leases, before completing any, so the restart governor
+     * sees a generation that made no progress.
+     */
+    if (strcmp(plan, "early") == 0 && generation < generations)
+        return die(CRASH_BEFORE_SUBMIT, tokens);
     REQUIRE(round_trip(tokens));
     if (generation >= generations) {
         printf("FW_DRV final generation=%" PRIu64 "\n", generation);

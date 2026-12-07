@@ -1,14 +1,25 @@
 # Guest side of one native matrix scenario. Verdicts are reached on the host.
-read -r kind policy inject cycles plan < /proc/boot/hardware-mode
-echo "FW_TEST scenario kind=$kind policy=$policy inject=$inject cycles=$cycles plan=$plan"
+read -r kind policy inject cycles plan restart < /proc/boot/hardware-mode
+echo "FW_TEST scenario kind=$kind policy=$policy inject=$inject cycles=$cycles plan=$plan restart=$restart"
 
 # Background jobs get /dev/null as stdin, so keep the serial line on fd 3: the
 # driver's checkpoints are answered over it.
 exec 3<&0
 
+# Restart pacing is off unless the mode line carries LIMIT:BASE_MS:CAP_MS.
+pacing=
+case "$restart" in
+    [0-9]*:[0-9]*:[0-9]*)
+        limit=${restart%%:*}
+        rest=${restart#*:}
+        pacing="--restart-limit $limit --restart-backoff ${rest%%:*}:${rest#*:}"
+        ;;
+esac
+echo "FW_TEST pacing=${pacing:-none}"
+
 service() {
     fw-qnx-supervisor --service --hardware --policy "$policy" --inject "$inject" \
-        --pages 3 --cycles "$cycles" --diagnostics /proc/boot/fw-qnx-edu-driver "$plan"
+        --pages 3 --cycles "$cycles" $pacing --diagnostics /proc/boot/fw-qnx-edu-driver "$plan"
 }
 
 case "$kind" in

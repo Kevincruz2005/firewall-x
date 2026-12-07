@@ -2,6 +2,7 @@
 #include "qnx_deployment.h"
 #include "qnx_backing.h"
 #include "qnx_hardware.h"
+#include "restart_governor.h"
 #include "supervisor.h"
 
 #include <errno.h>
@@ -42,6 +43,8 @@ struct qnx_supervisor {
     char *driver_path;
     char *replacement_arg;
     unsigned replacements;
+    /* Restart pacing and breaker. Off unless --restart-limit or --restart-backoff is given. */
+    struct fw_restart_governor governor;
     /* Native EDU backend. The simulated backend leaves these unused. */
     bool hardware;
     bool diagnostics;
@@ -360,6 +363,39 @@ static void record_hold(struct qnx_supervisor *server, uint64_t generation, cons
     announce_hold(server);
 }
 
+static void sleep_ms(uint32_t milliseconds)
+{
+    struct timespec remaining = { milliseconds / 1000, (long)(milliseconds % 1000) * 1000000L };
+    while (nanosleep(&remaining, &remaining) == -1 && errno == EINTR)
+        ;
+}
+
+/* Ask the restart governor before a replacement is requested. A denial holds in
+ * the existing FAILED_SAFE with the retired generation's leases retained; the
+ * governor itself never reclaims, restarts or changes any state. Progress means
+ * the retired generation completed at least one lease.
+ */
+static bool restart_permitted(struct qnx_supervisor *server, uint64_t generation,
+                              const struct fw_recovery_inventory *inventory)
+{
+    bool progress = false;
+    for (size_t index = 0; index < inventory->count; ++index)
+        progress = progress || inventory->leases[index].completed;
+    const struct fw_restart_decision decision = fw_restart_governor_next(&server->governor, progress);
+    if (!decision.allowed) {
+        printf("FW restart_denied generation=%" PRIu64 " failures=%u limit=%u\n",
+               generation, decision.failures, server->governor.policy.max_failures);
+        record_hold(server, generation, "restart-limit");
+        return false;
+    }
+    if (decision.delay_ms != 0) {
+        printf("FW restart_delay generation=%" PRIu64 " failures=%u delay_ms=%" PRIu32 "\n",
+               generation, decision.failures, decision.delay_ms);
+        sleep_ms(decision.delay_ms);
+    }
+    return true;
+}
+
 /* Diagnostic for the bounded-resource scenario: heap in use and free sysram. */
 static void report_resources(const struct qnx_supervisor *server)
 {
@@ -483,6 +519,8 @@ static bool account_for_exit(struct qnx_supervisor *server, const char *notice)
         }
         return true;
     }
+    if (server->replacements != 0 && !restart_permitted(server, generation, &inventory))
+        return false;
     if (server->replacements != 0 &&
         recovery_event(server, FW_RECOVERY_RESTART_REQUESTED, FW_RECOVERY_UNVERIFIED)) {
         printf("FW restarting retired=%" PRIu64 " generation=%" PRIu64 "\n",
@@ -577,7 +615,7 @@ static bool parse_count(const char *text, unsigned limit, unsigned *value)
 }
 
 /* --hardware [--policy P] [--inject I] [--pages N] [--cycles N] [--device N]
- *            [--diagnostics] /driver ARG
+ *            [--restart-limit N] [--restart-backoff BASE_MS:CAP_MS] [--diagnostics] /driver ARG
  */
 static bool parse_hardware(struct qnx_supervisor *server, int argc, char **argv)
 {
@@ -608,6 +646,20 @@ static bool parse_hardware(struct qnx_supervisor *server, int argc, char **argv)
         } else if (strcmp(option, "--cycles") == 0) {
             if (!parse_count(value, 100000, &cycles))
                 return false;
+        } else if (strcmp(option, "--restart-limit") == 0) {
+            if (!parse_count(value, 1000, &server->governor.policy.max_failures))
+                return false;
+        } else if (strcmp(option, "--restart-backoff") == 0) {
+            /* BASE_MS:CAP_MS, each at most one minute. */
+            char *colon = strchr(value, ':');
+            unsigned base, cap;
+            if (colon == NULL)
+                return false;
+            *colon = '\0';
+            if (!parse_count(value, 60000, &base) || !parse_count(colon + 1, 60000, &cap))
+                return false;
+            server->governor.policy.base_delay_ms = base;
+            server->governor.policy.cap_delay_ms = cap;
         } else if (strcmp(option, "--device") == 0) {
             if (!parse_count(value, 7, &server->device.device_index))
                 return false;
@@ -644,7 +696,8 @@ int main(int argc, char **argv)
         /* The native backend is offered only through the confined service. */
         if (!deployment || !parse_hardware(&server, argc, argv)) {
             fprintf(stderr, "Usage: %s --service --hardware [--policy firewall|dynamic|static|unsafe] "
-                    "[--inject NAME] [--pages N] [--cycles N] [--device N] [--diagnostics] "
+                    "[--inject NAME] [--pages N] [--cycles N] [--device N] [--restart-limit N] "
+                    "[--restart-backoff BASE_MS:CAP_MS] [--diagnostics] "
                     "/driver ARG\n", program);
             return EXIT_FAILURE;
         }
