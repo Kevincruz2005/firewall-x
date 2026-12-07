@@ -8,6 +8,8 @@ exec 3<&0
 
 # Restart pacing is off unless the mode line carries LIMIT:BASE_MS:CAP_MS.
 pacing=
+# Only the guarded scenario runs the supervisor under fw-qnx-guardian.
+guard=
 case "$restart" in
     [0-9]*:[0-9]*:[0-9]*)
         limit=${restart%%:*}
@@ -18,7 +20,7 @@ esac
 echo "FW_TEST pacing=${pacing:-none}"
 
 service() {
-    fw-qnx-supervisor --service --hardware --policy "$policy" --inject "$inject" \
+    $guard fw-qnx-supervisor --service --hardware --policy "$policy" --inject "$inject" \
         --pages 3 --cycles "$cycles" $pacing --diagnostics /proc/boot/fw-qnx-edu-driver "$plan"
 }
 
@@ -77,7 +79,8 @@ case "$kind" in
         wait "$supervisor"
         echo "FW_TEST supervisor_exit=$?"
         ;;
-    supervisor-death)
+    supervisor-death|supervisor-death-guarded)
+        [ "$kind" = supervisor-death-guarded ] && guard="fw-qnx-guardian --pci 1234:11e8 --"
         service
         echo "FW_TEST supervisor_exit=$?"
         echo "FW_CHECKPOINT seq=9001 name=supervisor-dead devfn=0x00 bar=0x0 pages=pool"

@@ -23,6 +23,8 @@ MAX_CHECKPOINTS = 5000
 MAX_LINE = 16384
 VTD_BASE = 0xFED90000
 EDU_COMMAND = 0x98
+# q35 maps PCI Express configuration space here (ECAM); one 4 KiB window per function.
+PCIE_ECAM = 0xB0000000
 CHECKPOINT = re.compile(
     r"FW_CHECKPOINT seq=(\d{1,6}) name=([a-z0-9-]{1,48}) devfn=0x([0-9a-f]{2}) "
     r"bar=0x([0-9a-f]{1,16}) pages=(none|pool|0x[0-9a-f]{1,16}(?:,0x[0-9a-f]{1,16}){0,3})"
@@ -107,6 +109,15 @@ def context_entry(qmp, devfn):
     return entry
 
 
+def pci_function(qmp, devfn):
+    """Read one bus 0 function's identity and command register from the host side."""
+    base = PCIE_ECAM + devfn * 4096
+    identity = qmp.words(base, 1, 4)[0]
+    command = qmp.words(base + 4, 1, 4)[0] & 0xFFFF
+    return {"vendor": identity & 0xFFFF, "device": identity >> 16,
+            "command": command, "bus_master": bool(command & 0x4)}
+
+
 def page_access(qmp, context, address):
     """Return what the device page tables currently permit at one device address."""
     if not context.get("translation_enabled") or context.get("translation_type") == 2:
@@ -144,6 +155,7 @@ def inspect(qmp, match, pages_dir, ordinal, pool):
     qmp.call("stop")
     try:
         record["context"] = context_entry(qmp, record["devfn"])
+        record["pci"] = pci_function(qmp, record["devfn"])
         if record["bar"]:
             command = qmp.words(record["bar"] + EDU_COMMAND, 1, 4)[0]
             record["engine_running"] = bool(command & 1)

@@ -105,7 +105,11 @@ def load_native(run_dir):
         raise ValueError("native run contains no catalogued scenarios")
     summary = qnx_matrix.summarize(run_dir, verdicts)
     complete = len(verdicts) == len(expected)
-    sensitive = (len(summary["oracle_sensitivity"]) == 2 and
+    probes = {"a-unsafe-outstanding", "b-static-outstanding"}
+    if "supervisor-termination-guarded" in expected:
+        probes.add("supervisor-termination")
+    sensitive = ({item["run"] for item in summary["oracle_sensitivity"]} == probes and
+                 len(summary["oracle_sensitivity"]) == len(probes) and
                  all(item["rejected"] for item in summary["oracle_sensitivity"]))
     if not complete:
         for row in summary["rows"]:

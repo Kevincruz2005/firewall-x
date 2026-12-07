@@ -25,7 +25,8 @@ from proof.requirements import SCENARIOS as ROWS
 from proof.qnx_harness import run as boot
 
 ROOT = Path(__file__).resolve().parent.parent
-ARTIFACTS = ("fw-qnx-supervisor", "fw-qnx-edu-driver", "fw-qnx-edu-workload")
+ARTIFACTS = ("fw-qnx-supervisor", "fw-qnx-edu-driver", "fw-qnx-edu-workload",
+             "fw-qnx-guardian")
 STRESS_SEEDS = (11, 23, 37, 41, 53, 67, 79, 83)
 BASELINE_SEEDS = (11, 23)
 MAX_BOOT_SECONDS = 300
@@ -76,6 +77,10 @@ def catalogue(profile):
                  injections=["attach-first"]),
         scenario("supervisor-termination", ["supervisor-termination"], "supervisor-death",
                  "outstanding", 1, kind="supervisor-death", injections=["die-after-submit"]),
+        # The same death with fw-qnx-guardian watching the supervisor from outside.
+        scenario("supervisor-termination-guarded", ["supervisor-termination"], "guarded",
+                 "outstanding", 1, kind="supervisor-death-guarded",
+                 injections=["die-after-submit"]),
         # Beyond the mandatory rows: a crash loop that never completes a lease must open the
         # restart breaker and end in FAILED_SAFE, with paced restarts before it.
         scenario("crash-loop-breaker", [], "circuit-open", "early", 10, kind="hold",
@@ -186,9 +191,22 @@ def environment_record(accel, artifacts, profile):
 
 
 def sensitivity(out, verdicts):
-    """Judge real violating runs as if they claimed protection. Both must fail."""
+    """Judge real violating runs as if they claimed protection. Each must fail.
+
+    The unguarded supervisor death is judged as if guarded only when the run contains
+    the guarded scenario, so runs recorded before the guardian existed judge the same.
+    """
     results = []
+    names = {verdict["scenario"] for verdict in verdicts}
     for verdict in verdicts:
+        if verdict["scenario"] == "supervisor-termination" and \
+                "supervisor-termination-guarded" in names:
+            claimed = dict(verdict["definition"], expect="guarded")
+            rejudged = oracle.judge(claimed, out / verdict["scenario"])
+            failed = [check["name"] for check in rejudged["checks"] if not check["passed"]]
+            results.append({"run": verdict["scenario"], "claimed": "guarded",
+                            "rejected": "released-page-unchanged" in failed,
+                            "failed_checks": failed})
         if verdict["scenario"] in ("a-unsafe-outstanding", "b-static-outstanding"):
             claimed = dict(verdict["definition"], expect="protected")
             rejudged = oracle.judge(claimed, out / verdict["scenario"])
@@ -279,7 +297,7 @@ def report(summary):
               f"reachable_before_grant={total['generations_with_pool_reachable_before_grant']}")
     failed = [item["id"] for item in summary["scenarios"] if not item["passed"]]
     for item in summary["oracle_sensitivity"]:
-        print(f"oracle rejects {item['run']} as protected: {item['rejected']}")
+        print(f"oracle rejects {item['run']} as {item['claimed']}: {item['rejected']}")
         if not item["rejected"]:
             failed.append("oracle-sensitivity")
     for item in summary["scenarios"]:

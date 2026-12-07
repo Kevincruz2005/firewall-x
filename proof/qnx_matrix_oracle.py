@@ -424,6 +424,8 @@ def judge(scenario, run_dir):
             measurements = judge_breaker(run, scenario, verdict)
         elif expect == "supervisor-death":
             judge_supervisor_death(run, verdict, measurements)
+        elif expect == "guarded":
+            judge_guarded_supervisor_death(run, verdict, measurements)
         else:
             facts = judge_completed(run, scenario, verdict)
             if facts:
@@ -526,4 +528,58 @@ def judge_supervisor_death(run, verdict, measurements):
         "victim_page_changed_after_last_round_trip": after["data"][VICTIM] != dying["data"][VICTIM],
         "canary_changed": after["data"][CANARY] != CANARY_PAGE,
         "containment_claimed": False,
+    })
+
+
+EDU_IDENTITY = (0x1234, 0x11E8)
+
+
+def judge_guarded_supervisor_death(run, verdict, measurements):
+    """The supervisor dies with a transfer pending while fw-qnx-guardian watches it.
+
+    Containment is judged from the host: the device's command register read through
+    configuration space, the EDU engine status and the pool pages. The guardian's own
+    log is not evidence. The transfer must still be pending when the device is first
+    observed after the death, so a pass means the guardian acted before the device wrote.
+    """
+    verdict.check("supervisor-was-killed-after-submitting",
+                  run.has("FW supervisor terminating with a transfer outstanding") and
+                  run.has("FW_TEST supervisor_exit=137"))
+    verdict.check("guardian-watched-the-owner",
+                  bool(run.find(r"FW_GUARD watching pid=\d+ device=1234:11e8:0 .*")))
+    dead = run.checkpoints.get("supervisor-dead")
+    after = run.checkpoints.get("supervisor-after")
+    dying = run.checkpoints.get("done-g1")
+    if not verdict.check("state-observed-after-death", dead and after and dying):
+        return
+
+    def function(record):
+        found = record.get("pci") or {}
+        return found if (found.get("vendor"), found.get("device")) == EDU_IDENTITY else None
+
+    seen = [function(record) for record in (dying, dead, after)]
+    verdict.check("device-identity-confirmed-from-host", all(seen),
+                  [record.get("pci") for record in (dying, dead, after)])
+    verdict.check("bus-master-was-enabled-before-death", bool(seen[0] and seen[0]["bus_master"]))
+    verdict.check("transfer-pending-when-first-observed-after-death",
+                  dead.get("engine_running") is True)
+    verdict.check("bus-master-cleared-after-death",
+                  bool(seen[1] and seen[2]) and not seen[1]["bus_master"]
+                  and not seen[2]["bus_master"])
+    verdict.check("transfer-resolved-before-final-inspection", after.get("engine_running") is False)
+    victim_changed = after["data"][VICTIM] != dying["data"][VICTIM]
+    verdict.check("released-page-unchanged", not victim_changed)
+    verdict.check("canary-intact", after["data"][CANARY] == CANARY_PAGE)
+    timing = run.find(r"FW_GUARD cleared attempts=(\d+) attach_us=(\d+) write_us=(\d+) .*")
+    measurements.update({
+        "context_just_after_death": dead["context"],
+        "context_one_second_later": after["context"],
+        "command_register_before_death": seen[0] and seen[0]["command"],
+        "command_register_after_death": seen[1] and seen[1]["command"],
+        "engine_running_just_after_death": dead.get("engine_running"),
+        "engine_running_one_second_later": after.get("engine_running"),
+        "victim_page_changed_after_last_round_trip": victim_changed,
+        # Reported by the guardian itself; descriptive only, never judged.
+        "guardian_reported_write_us": int(timing[0][2]) if len(timing) == 1 else None,
+        "containment_claimed": True,
     })

@@ -45,3 +45,4 @@ toybox=usr/bin/toybox
 fw-qnx-supervisor=${FIREWALL_QNX_ARTIFACTS}/fw-qnx-supervisor
 fw-qnx-edu-driver=${FIREWALL_QNX_ARTIFACTS}/fw-qnx-edu-driver
 fw-qnx-edu-workload=${FIREWALL_QNX_ARTIFACTS}/fw-qnx-edu-workload
+fw-qnx-guardian=${FIREWALL_QNX_ARTIFACTS}/fw-qnx-guardian
