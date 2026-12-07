@@ -1,0 +1,262 @@
+{
+ "label": "[MODEL-CHECKED]",
+ "tlc": "TLC2 Version 2.19 of 08 August 2024 (rev: 5a47802)",
+ "spec": "proof/tla/FirewallRecovery.tla",
+ "pages": "{1, 2}",
+ "max_generations": 3,
+ "configs": [
+  {
+   "config": "firewall",
+   "predicted_violated": [],
+   "tlc_violated": [],
+   "match": true,
+   "type_and_failsafe_hold": true,
+   "states": 87
+  },
+  {
+   "config": "firewall+revoke-ineffective",
+   "predicted_violated": [],
+   "tlc_violated": [],
+   "match": true,
+   "type_and_failsafe_hold": true,
+   "states": 87
+  },
+  {
+   "config": "firewall+passthrough",
+   "predicted_violated": [],
+   "tlc_violated": [],
+   "match": true,
+   "type_and_failsafe_hold": true,
+   "states": 2
+  },
+  {
+   "config": "firewall+drain-timeout",
+   "predicted_violated": [],
+   "tlc_violated": [],
+   "match": true,
+   "type_and_failsafe_hold": true,
+   "states": 108
+  },
+  {
+   "config": "dynamic",
+   "predicted_violated": [],
+   "tlc_violated": [],
+   "match": true,
+   "type_and_failsafe_hold": true,
+   "states": 84
+  },
+  {
+   "config": "dynamic+revoke-ineffective",
+   "predicted_violated": [
+    "ReclaimUnreachable"
+   ],
+   "tlc_violated": [
+    "ReclaimUnreachable"
+   ],
+   "match": true,
+   "type_and_failsafe_hold": true,
+   "states": 136
+  },
+  {
+   "config": "dynamic+passthrough",
+   "predicted_violated": [
+    "ReclaimUnreachable"
+   ],
+   "tlc_violated": [
+    "ReclaimUnreachable"
+   ],
+   "match": true,
+   "type_and_failsafe_hold": true,
+   "states": 84
+  },
+  {
+   "config": "dynamic+drain-timeout",
+   "predicted_violated": [],
+   "tlc_violated": [],
+   "match": true,
+   "type_and_failsafe_hold": true,
+   "states": 105
+  },
+  {
+   "config": "static",
+   "predicted_violated": [
+    "Containment",
+    "Integrity",
+    "ReclaimUnreachable"
+   ],
+   "tlc_violated": [
+    "Containment",
+    "Integrity",
+    "ReclaimUnreachable"
+   ],
+   "match": true,
+   "type_and_failsafe_hold": true,
+   "states": 309
+  },
+  {
+   "config": "unsafe",
+   "predicted_violated": [
+    "Containment",
+    "Integrity",
+    "ReclaimUnreachable"
+   ],
+   "tlc_violated": [
+    "Containment",
+    "Integrity",
+    "ReclaimUnreachable"
+   ],
+   "match": true,
+   "type_and_failsafe_hold": true,
+   "states": 495
+  },
+  {
+   "config": "firewall+mut-no-drain",
+   "predicted_violated": [
+    "Integrity"
+   ],
+   "tlc_violated": [
+    "Integrity"
+   ],
+   "match": true,
+   "type_and_failsafe_hold": true,
+   "states": 296
+  },
+  {
+   "config": "firewall+mut-no-probe",
+   "predicted_violated": [],
+   "tlc_violated": [],
+   "match": true,
+   "type_and_failsafe_hold": true,
+   "states": 87
+  },
+  {
+   "config": "firewall+mut-no-drain+mut-no-probe",
+   "predicted_violated": [
+    "Integrity"
+   ],
+   "tlc_violated": [
+    "Integrity"
+   ],
+   "match": true,
+   "type_and_failsafe_hold": true,
+   "states": 296
+  },
+  {
+   "config": "firewall+revoke-ineffective+mut-no-drain",
+   "predicted_violated": [],
+   "tlc_violated": [],
+   "match": true,
+   "type_and_failsafe_hold": true,
+   "states": 99
+  },
+  {
+   "config": "firewall+revoke-ineffective+mut-no-probe",
+   "predicted_violated": [
+    "ReclaimUnreachable"
+   ],
+   "tlc_violated": [
+    "ReclaimUnreachable"
+   ],
+   "match": true,
+   "type_and_failsafe_hold": true,
+   "states": 119
+  },
+  {
+   "config": "firewall+revoke-ineffective+mut-no-drain+mut-no-probe",
+   "predicted_violated": [
+    "Containment",
+    "Integrity",
+    "ReclaimUnreachable"
+   ],
+   "tlc_violated": [
+    "Containment",
+    "Integrity",
+    "ReclaimUnreachable"
+   ],
+   "match": true,
+   "type_and_failsafe_hold": true,
+   "states": 404
+  }
+ ],
+ "native_comparison": [
+  {
+   "native_policy": "unsafe",
+   "invariant": "Integrity",
+   "model_violated": true,
+   "native_observed_violation": true,
+   "agree": true,
+   "native_basis": "81 corrupted of 81 in flight at death"
+  },
+  {
+   "native_policy": "static",
+   "invariant": "Integrity",
+   "model_violated": true,
+   "native_observed_violation": true,
+   "agree": true,
+   "native_basis": "81 corrupted of 81 in flight at death"
+  },
+  {
+   "native_policy": "dynamic",
+   "invariant": "Integrity",
+   "model_violated": false,
+   "native_observed_violation": false,
+   "agree": true,
+   "native_basis": "0 corrupted of 81 in flight at death"
+  },
+  {
+   "native_policy": "firewall",
+   "invariant": "Integrity",
+   "model_violated": false,
+   "native_observed_violation": false,
+   "agree": true,
+   "native_basis": "0 corrupted of 275 in flight at death"
+  },
+  {
+   "native_policy": "dynamic+revoke-ineffective",
+   "invariant": "Integrity",
+   "model_violated": false,
+   "native_observed_violation": false,
+   "agree": true,
+   "native_basis": "0 corrupted of 10 in flight at death"
+  },
+  {
+   "native_policy": "dynamic+revoke-ineffective",
+   "invariant": "ReclaimUnreachable",
+   "model_violated": true,
+   "native_observed_violation": true,
+   "agree": true,
+   "native_basis": "pool reachable before grant in 10 generations"
+  }
+ ],
+ "counterexample_correspondence": [
+  {
+   "crashes_with_transfer_in_flight": 10,
+   "stale_write_in_new_owners_page": 10,
+   "following_the_counterexample_event_order": 10,
+   "of_which_stale_write_observed": 10,
+   "scenario": "a-unsafe-outstanding"
+  },
+  {
+   "crashes_with_transfer_in_flight": 10,
+   "stale_write_in_new_owners_page": 10,
+   "following_the_counterexample_event_order": 10,
+   "of_which_stale_write_observed": 10,
+   "scenario": "b-static-outstanding"
+  },
+  {
+   "crashes_with_transfer_in_flight": 10,
+   "stale_write_in_new_owners_page": 0,
+   "following_the_counterexample_event_order": 0,
+   "of_which_stale_write_observed": 0,
+   "scenario": "crash-outstanding"
+  },
+  {
+   "crashes_with_transfer_in_flight": 10,
+   "stale_write_in_new_owners_page": 0,
+   "following_the_counterexample_event_order": 0,
+   "of_which_stale_write_observed": 0,
+   "scenario": "c-dynamic-outstanding"
+  }
+ ],
+ "prediction_mismatches": 0
+}

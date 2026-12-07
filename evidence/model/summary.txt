@@ -1,0 +1,27 @@
+ok   firewall                                                violated: -
+ok   firewall+revoke-ineffective                             violated: -
+ok   firewall+passthrough                                    violated: -
+ok   firewall+drain-timeout                                  violated: -
+ok   dynamic                                                 violated: -
+ok   dynamic+revoke-ineffective                              violated: ReclaimUnreachable
+ok   dynamic+passthrough                                     violated: ReclaimUnreachable
+ok   dynamic+drain-timeout                                   violated: -
+ok   static                                                  violated: Containment, Integrity, ReclaimUnreachable
+ok   unsafe                                                  violated: Containment, Integrity, ReclaimUnreachable
+ok   firewall+mut-no-drain                                   violated: Integrity
+ok   firewall+mut-no-probe                                   violated: -
+ok   firewall+mut-no-drain+mut-no-probe                      violated: Integrity
+ok   firewall+revoke-ineffective+mut-no-drain                violated: -
+ok   firewall+revoke-ineffective+mut-no-probe                violated: ReclaimUnreachable
+ok   firewall+revoke-ineffective+mut-no-drain+mut-no-probe   violated: Containment, Integrity, ReclaimUnreachable
+native a-unsafe-outstanding: 10 crashes with a transfer in flight, stale write in the new owner's page after 10; 10 followed the unsafe counterexample's event order (10 with the stale write observed)
+native b-static-outstanding: 10 crashes with a transfer in flight, stale write in the new owner's page after 10; 10 followed the unsafe counterexample's event order (10 with the stale write observed)
+native crash-outstanding: 10 crashes with a transfer in flight, stale write in the new owner's page after 0; 0 followed the unsafe counterexample's event order (0 with the stale write observed)
+native c-dynamic-outstanding: 10 crashes with a transfer in flight, stale write in the new owner's page after 0; 0 followed the unsafe counterexample's event order (0 with the stale write observed)
+native agrees: unsafe / Integrity: model violated, hardware violated (81 corrupted of 81 in flight at death)
+native agrees: static / Integrity: model violated, hardware violated (81 corrupted of 81 in flight at death)
+native agrees: dynamic / Integrity: model holds, hardware held (0 corrupted of 81 in flight at death)
+native agrees: firewall / Integrity: model holds, hardware held (0 corrupted of 275 in flight at death)
+native agrees: dynamic+revoke-ineffective / Integrity: model holds, hardware held (0 corrupted of 10 in flight at death)
+native agrees: dynamic+revoke-ineffective / ReclaimUnreachable: model violated, hardware violated (pool reachable before grant in 10 generations)
+16 configurations, 0 differ from the predictions made before running TLC

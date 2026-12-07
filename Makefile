@@ -1,5 +1,5 @@
 .RECIPEPREFIX = >
-.PHONY: doctor build build-host qnx-toolchain-check qnx-supervisor-binary qnx-hardware-artifacts qnx-nuttx-edu qnx-phase0-image qnx-phase0-boot qnx-supervisor-image test-qnx-supervisor qnx-deployment-images test-qnx-deployment test-qnx-replacement-startup qemu test check-recovery test-native fault-matrix ai-eval ai-ground-truth verify-evidence report demo
+.PHONY: doctor build build-host qnx-toolchain-check qnx-supervisor-binary qnx-hardware-artifacts qnx-nuttx-edu qnx-phase0-image qnx-phase0-boot qnx-supervisor-image test-qnx-supervisor qnx-deployment-images test-qnx-deployment test-qnx-replacement-startup qemu test check-recovery test-native fault-matrix ai-eval ai-ground-truth verify-evidence check-tla report demo
 
 PYTHON ?= python3
 HOST_BUILD ?= build/host
@@ -162,6 +162,10 @@ demo: qnx-hardware-artifacts
 
 AI_GROUND_TRUTH ?= ai/eval/ground_truth.json
 AI_RESULTS ?= ai/eval/results.json
+
+# Model-check the recovery protocol with TLC (skips cleanly without Java or tla2tools.jar; set TLA2TOOLS).
+check-tla:
+> $(PYTHON) scripts/check-tla.py $(if $(NATIVE_RUN),--native "$(NATIVE_RUN)")
 
 # Recompute every verdict of a recorded native run from its dumps and traces (no QNX needed).
 verify-evidence:

@@ -1,0 +1,73 @@
+TLC2 Version 2.19 of 08 August 2024 (rev: 5a47802)
+Running breadth-first search Model-Checking with fp 13 and seed -8786290269643705976 with 2 workers on 16 cores with 3483MB heap and 64MB offheap memory [pid: 37770] (Linux 7.0.0-44-generic amd64, Ubuntu 21.0.13.1 x86_64, MSBDiskFPSet, DiskStateQueue).
+Parsing file /tmp/tmpcnny2om1/FirewallRecovery.tla
+Parsing file /tmp/Naturals.tla
+Parsing file /tmp/FiniteSets.tla
+Parsing file /tmp/Sequences.tla
+Semantic processing of module Naturals
+Semantic processing of module Sequences
+Semantic processing of module FiniteSets
+Semantic processing of module FirewallRecovery
+Starting... (2026-12-07 10:26:49)
+Computing initial states...
+Finished computing initial states: 1 distinct state generated at 2026-12-07 10:26:49.
+Error: Invariant ReclaimUnreachable is violated.
+Error: The behavior up to this point is:
+State 1: <Initial predicate>
+/\ gen = 1
+/\ owner = <<0, 0>>
+/\ phase = "attesting"
+/\ stale = FALSE
+/\ mapped = <<FALSE, FALSE>>
+/\ engine = [busy |-> FALSE, target |-> 0, writer |-> 0]
+/\ released = FALSE
+
+State 2: <Attest line 70, col 5 to line 72, col 64 of module FirewallRecovery>
+/\ gen = 1
+/\ owner = <<0, 0>>
+/\ phase = "active"
+/\ stale = FALSE
+/\ mapped = <<FALSE, FALSE>>
+/\ engine = [busy |-> FALSE, target |-> 0, writer |-> 0]
+/\ released = FALSE
+
+State 3: <Acquire line 76, col 5 to line 79, col 56 of module FirewallRecovery>
+/\ gen = 1
+/\ owner = <<1, 0>>
+/\ phase = "active"
+/\ stale = FALSE
+/\ mapped = <<TRUE, FALSE>>
+/\ engine = [busy |-> FALSE, target |-> 0, writer |-> 0]
+/\ released = FALSE
+
+State 4: <Crash line 87, col 5 to line 89, col 64 of module FirewallRecovery>
+/\ gen = 1
+/\ owner = <<1, 0>>
+/\ phase = "crashed"
+/\ stale = FALSE
+/\ mapped = <<TRUE, FALSE>>
+/\ engine = [busy |-> FALSE, target |-> 0, writer |-> 0]
+/\ released = FALSE
+
+State 5: <Revoke line 112, col 5 to line 116, col 56 of module FirewallRecovery>
+/\ gen = 1
+/\ owner = <<1, 0>>
+/\ phase = "revoked"
+/\ stale = FALSE
+/\ mapped = <<TRUE, FALSE>>
+/\ engine = [busy |-> FALSE, target |-> 0, writer |-> 0]
+/\ released = FALSE
+
+State 6: <DrainThenCheck line 123, col 5 to line 130, col 64 of module FirewallRecovery>
+/\ gen = 1
+/\ owner = <<1, 0>>
+/\ phase = "reclaimable"
+/\ stale = FALSE
+/\ mapped = <<TRUE, FALSE>>
+/\ engine = [busy |-> FALSE, target |-> 0, writer |-> 0]
+/\ released = FALSE
+
+33 states generated, 26 distinct states found, 6 states left on queue.
+The depth of the complete state graph search is 7.
+The average outdegree of the complete state graph is 1 (minimum is 1, the maximum 3 and the 95th percentile is 3).
+Finished in 00s at (2026-12-07 10:26:49)
