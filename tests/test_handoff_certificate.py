@@ -30,10 +30,10 @@ class Issue(unittest.TestCase):
     def test_one_certificate_per_retired_generation_in_order(self):
         found = issued(Fixture())
         self.assertEqual([1, 2], [item["retired_generation"] for item in found])
-        self.assertEqual(2, found[0]["successor_generation"])
-        self.assertIsNone(found[1]["successor_generation"])
+        self.assertEqual(2, found[0]["supervisor_reported"]["successor_generation"])
+        self.assertIsNone(found[1]["supervisor_reported"]["successor_generation"])
         self.assertEqual({"pid": 7, "kind": "unexpected", "signal": 9, "crash_point": "outstanding"},
-                         found[0]["death"])
+                         found[0]["supervisor_reported"]["death"])
 
     def test_chain_starts_at_the_scenario_and_links_forward(self):
         first, second = issued(Fixture())
@@ -43,7 +43,7 @@ class Issue(unittest.TestCase):
 
     def test_page_hashes_bind_the_recorded_snapshots(self):
         first = issued(Fixture())[0]
-        digest = first["observed"]["successor_verify"]["page_sha256"]
+        digest = first["independently_observed"]["successor_verify"]["page_sha256"]
         self.assertEqual(5, len(digest))
         self.assertTrue(all(len(item) == 64 for item in digest))
 
@@ -51,14 +51,49 @@ class Issue(unittest.TestCase):
         fixture = Fixture()
         fixture.corrupt_reused_buffer()
         first = issued(fixture)[0]
-        self.assertEqual([2], first["observed"]["corrupted_pages"])
-        self.assertIn("successor-buffer-corrupted", first["unmet"])
-        self.assertEqual("criteria-unmet", first["outcome"])
+        self.assertEqual([2], first["independently_observed"]["corrupted_pages"])
+        self.assertIn("successor-buffer-corrupted", first["integrity_unmet"])
+        self.assertEqual("integrity-criteria-unmet", first["integrity_outcome"])
 
     def test_pool_reachable_before_grant_is_stated(self):
         fixture = Fixture()
         fixture.access["admitted-g2"][1] = "rw"
-        self.assertIn("pool-reachable-before-grant", issued(fixture)[0]["unmet"])
+        self.assertIn("pool-reachable-before-grant", issued(fixture)[0]["integrity_unmet"])
+
+    def test_intact_evidence_meets_the_integrity_criteria(self):
+        first = issued(Fixture())[0]
+        self.assertEqual([], first["integrity_unmet"])
+        self.assertEqual("integrity-criteria-met", first["integrity_outcome"])
+        self.assertTrue(first["independently_observed"]["outstanding_at_death"])
+        self.assertTrue(first["independently_observed"]["canary_intact"])
+
+    def test_pass_through_at_the_device_is_integrity_unmet(self):
+        fixture = Fixture()
+        fixture.context = dict(fixture.context, translation_type=2)
+        self.assertIn("device-in-pass-through-at-dying", issued(fixture)[0]["integrity_unmet"])
+
+    def test_canary_write_is_integrity_unmet(self):
+        fixture = Fixture()
+        fixture.pages["verify-g2"][4] = bytes(4096)
+        self.assertIn("canary-written", issued(fixture)[0]["integrity_unmet"])
+
+    def test_supervisor_reports_never_decide_the_integrity_outcome(self):
+        # The runtime announces both checks and a clean retirement, yet the buffer was corrupted.
+        fixture = Fixture()
+        fixture.corrupt_reused_buffer()
+        fixture.lines.insert(-4, "FW verified generation=1 check=revocation backend=edu")
+        fixture.lines.insert(-4, "FW verified generation=1 check=quiescence backend=edu")
+        first = issued(fixture)[0]
+        self.assertEqual("integrity-criteria-unmet", first["integrity_outcome"])
+        self.assertTrue(any(item.startswith("supervisor-reported-verified-but-observation-shows")
+                            for item in first["contradictions"]))
+
+    def test_a_skipped_probe_is_a_procedure_note_not_an_integrity_failure(self):
+        fixture = Fixture()
+        fixture.lines = [line.replace("probes_refused=3", "probes_refused=0") for line in fixture.lines]
+        first = issued(fixture)[0]
+        self.assertIn("revocation-not-independently-probed", first["procedure_notes"])
+        self.assertEqual("integrity-criteria-met", first["integrity_outcome"])
 
     def test_different_evidence_gives_different_hashes(self):
         clean = issued(Fixture())

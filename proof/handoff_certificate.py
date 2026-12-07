@@ -1,18 +1,27 @@
 """Hashed handoff certificates: one record per retired driver generation.
 
-A certificate states what the recorded evidence of a run shows about one
-recovery: how the old generation ended, what the supervisor reported it held
-and retired, and what the paused emulator showed about the device and the pool
-around the handoff. Each certificate binds the SHA-256 of every page snapshot
-it relied on and the hash of the previous certificate, so a missing, reordered
-or edited recovery breaks the chain.
+A certificate has two parts that are kept apart on purpose.
 
-A baseline policy that skips a check meets fewer criteria by design. The
-certificate records that as a fact and does not rename it.
+`independently_observed` holds what the paused emulator showed about the device
+and the pool around the handoff: whether the device was translating or in
+pass-through, which pool pages it could reach before the successor was granted
+anything, whether the successor's buffers, the sentinel and the canary were
+intact, and whether the engine was running at death. Each item binds the SHA-256
+of the page snapshots it came from. The integrity outcome is derived from this
+part alone.
 
-Certificates are derived from raw evidence by the independent judge code, never
-from the runtime's own decision. They do not prove the evidence came from a real
-run, and a chain check alone does not read the evidence: recompute() does.
+`supervisor_reported` holds what the runtime's own console lines claimed: the
+death, the leases it held, how many it revoked and probed, and which checks it
+announced. It is a cross-check. A report that contradicts the observation is
+listed under `contradictions`. A procedure the policy does not perform, such as
+the revocation probe in a baseline, is listed under `procedure_notes` and does
+not change the integrity outcome.
+
+Certificates chain by hash per scenario, so a removed, reordered or edited
+recovery breaks the chain. They are derived from raw evidence by the judge side,
+never issued by the runtime, and do not prove the evidence came from a real run.
+Rejected-write counts in the emulator's VT-d trace are not attributable to one
+generation, so they are judged per scenario by the matrix judge, not here.
 """
 
 import hashlib
@@ -21,7 +30,8 @@ from pathlib import Path
 
 from proof import qnx_matrix_oracle as oracle
 
-VERSION = 1
+VERSION = 2
+CLOSED = ["-"] * oracle.POOL_PAGES
 
 
 def sha256(data):
@@ -41,36 +51,81 @@ def seal(body, previous):
     return dict(body, hash=sha256(canonical(body)))
 
 
-def checkpoint_digest(run, name):
+def snapshot(run, name):
     record = run.checkpoints.get(name)
     if record is None:
         return None
+    context = record["context"]
     return {"checkpoint": name,
             "page_sha256": [sha256(data) for data in record["data"]],
-            "device_access": list(record["access"]),
+            "pool_access": list(record["access"][:oracle.POOL_PAGES]),
             "engine_running": bool(record["engine_running"]),
-            "translation_enabled": bool(record["context"].get("translation_enabled")),
-            "translation_type": record["context"].get("translation_type")}
+            "translation_enabled": bool(context.get("translation_enabled")),
+            "device_in_pass_through": context.get("translation_type") == oracle.PASS_THROUGH}
 
 
-def unmet(entry, held, retirement, observed):
-    """Criteria of a clean handoff that this recovery did not meet. Stated as facts, per policy."""
+def observe(run, generation, successor):
+    """Independent observations around the end of one generation."""
+    dying = snapshot(run, f"dying-g{generation}")
+    admitted = snapshot(run, f"admitted-g{successor}") if successor else None
+    verify = snapshot(run, f"verify-g{successor}") if successor else None
+    seen = {"dying": dying, "successor_admitted": admitted, "successor_verify": verify,
+            "successor_observed": admitted is not None and verify is not None}
+    if dying:
+        data = run.checkpoints[f"dying-g{generation}"]["data"]
+        seen["outstanding_at_death"] = dying["engine_running"]
+        seen["victim_payload_landed_before_death"] = data[oracle.VICTIM] == oracle.page(
+            generation, oracle.PAYLOAD_KIND)
+    if admitted:
+        seen["pool_reachable_before_grant"] = admitted["pool_access"] != CLOSED
+    if verify:
+        data = run.checkpoints[f"verify-g{successor}"]["data"]
+        seen["corrupted_pages"] = [i for i in range(oracle.POOL_PAGES)
+                                   if data[i] != oracle.page(successor, i)]
+        seen["canary_intact"] = data[oracle.CANARY] == oracle.CANARY_PAGE
+        seen["sentinel_untouched"] = data[oracle.SENTINEL] == oracle.ZERO_PAGE
+    return seen
+
+
+def integrity_unmet(seen):
+    """Integrity criteria the observation did not meet. Observation only."""
     found = []
-    if retirement["held"] != len(held):
-        found.append("retirement-count-differs-from-held-leases")
-    if retirement["revoked"] != retirement["held"]:
-        found.append("not-every-held-lease-revoked")
-    if retirement["probes_refused"] != retirement["revoked"]:
-        found.append("revocation-not-independently-probed")
-    if retirement["reason"] != "none":
-        found.append(f"retirement-reason-{retirement['reason']}")
-    if not entry["verified"]["revocation"] or not entry["verified"]["quiescence"]:
-        found.append("supervisor-did-not-report-both-checks")
-    if observed["corrupted_pages"]:
-        found.append("successor-buffer-corrupted")
-    grant = observed.get("successor_admitted")
-    if grant and any(mode != "-" for mode in grant["device_access"][:oracle.POOL_PAGES]):
+    for part in ("dying", "successor_admitted", "successor_verify"):
+        if seen[part] and seen[part]["device_in_pass_through"]:
+            found.append(f"device-in-pass-through-at-{part.replace('_', '-')}")
+    if seen.get("pool_reachable_before_grant"):
         found.append("pool-reachable-before-grant")
+    if seen.get("corrupted_pages"):
+        found.append("successor-buffer-corrupted")
+    if seen.get("canary_intact") is False:
+        found.append("canary-written")
+    if seen.get("sentinel_untouched") is False:
+        found.append("sentinel-written")
+    return found
+
+
+def procedure_notes(reported):
+    """Procedure the supervisor did not report completing. Policy-dependent, not integrity."""
+    retirement, notes = reported["retirement"], []
+    if retirement["revoked"] != retirement["held"]:
+        notes.append("not-every-held-lease-revoked")
+    if retirement["probes_refused"] != retirement["revoked"]:
+        notes.append("revocation-not-independently-probed")
+    if retirement["reason"] != "none":
+        notes.append(f"retirement-reason-{retirement['reason']}")
+    if not all(reported["verified"].values()):
+        notes.append("supervisor-did-not-announce-both-checks")
+    return notes
+
+
+def contradictions(reported, seen, unmet):
+    """Where the runtime's report and the observation disagree."""
+    found = []
+    claimed_clean = (reported["retirement"]["reason"] == "none" and all(reported["verified"].values()))
+    if claimed_clean and unmet:
+        found.append("supervisor-reported-verified-but-observation-shows: " + ",".join(unmet))
+    if reported["retirement"]["outstanding"] != bool(seen.get("outstanding_at_death")):
+        found.append("supervisor-outstanding-flag-differs-from-engine-state-at-death")
     return found
 
 
@@ -78,7 +133,7 @@ def issue(run_dir, scenario_id):
     """Certificates for one scenario directory, in generation order."""
     run = oracle.Run(run_dir)
     deaths, retirements, _, _ = oracle.lifecycle(run)
-    exits = {int(g): (pid, kind, signal) for g, pid, kind, signal in
+    exits = {int(g): (int(pid), kind, int(signal)) for g, pid, kind, signal in
              run.find(r"FW exit generation=(\d+) pid=(\d+) kind=([a-z-]+) signal=(-?\d+) notice=[a-z]+")}
     held = {}
     for g, token, submitted, completed in run.find(
@@ -90,37 +145,31 @@ def issue(run_dir, scenario_id):
         verified.setdefault(int(g), set()).add(check)
     restarted = {int(old): int(new) for old, new in
                  run.find(r"FW restarting retired=(\d+) generation=(\d+)")}
-    certificates = []
-    previous = genesis(scenario_id)
+    certificates, previous = [], genesis(scenario_id)
     for generation in sorted(retirements):
-        retirement = retirements[generation]
         successor = restarted.get(generation)
-        observed = {"dying": checkpoint_digest(run, f"dying-g{generation}"),
-                    "successor_admitted": None, "successor_verify": None, "corrupted_pages": []}
-        if successor is not None:
-            observed["successor_admitted"] = checkpoint_digest(run, f"admitted-g{successor}")
-            observed["successor_verify"] = checkpoint_digest(run, f"verify-g{successor}")
-            verify = run.checkpoints.get(f"verify-g{successor}")
-            if verify:
-                observed["corrupted_pages"] = [
-                    i for i in range(oracle.POOL_PAGES)
-                    if verify["data"][i] != oracle.page(successor, i)]
         pid, kind, signal = exits.get(generation, (None, None, None))
+        reported = {
+            "death": {"pid": pid, "kind": kind, "signal": signal, "crash_point": deaths.get(generation)},
+            "held_leases": sorted(held.get(generation, []), key=lambda item: item["token"]),
+            "retirement": retirements[generation],
+            "verified": {name: name in verified.get(generation, set())
+                         for name in ("revocation", "quiescence")},
+            "successor_generation": successor,
+        }
+        seen = observe(run, generation, successor)
+        unmet = integrity_unmet(seen)
         body = {
             "version": VERSION,
             "scenario": scenario_id,
             "retired_generation": generation,
-            "successor_generation": successor,
-            "death": {"pid": None if pid is None else int(pid), "kind": kind, "signal": None if signal is None else int(signal),
-                      "crash_point": deaths.get(generation)},
-            "held_leases": sorted(held.get(generation, []), key=lambda item: item["token"]),
-            "retirement": retirement,
-            "verified": {name: name in verified.get(generation, set())
-                         for name in ("revocation", "quiescence")},
-            "observed": observed,
+            "independently_observed": seen,
+            "integrity_unmet": unmet,
+            "integrity_outcome": "integrity-criteria-met" if not unmet else "integrity-criteria-unmet",
+            "supervisor_reported": reported,
+            "procedure_notes": procedure_notes(reported),
+            "contradictions": contradictions(reported, seen, unmet),
         }
-        body["unmet"] = unmet(body, body["held_leases"], retirement, observed)
-        body["outcome"] = "all-criteria-met" if not body["unmet"] else "criteria-unmet"
         certificate = seal(body, previous)
         certificates.append(certificate)
         previous = certificate["hash"]
@@ -129,9 +178,7 @@ def issue(run_dir, scenario_id):
 
 def check_chain(certificates, scenario_id):
     """Hash linkage only. Returns a list of problems, empty when the chain holds."""
-    problems = []
-    previous = genesis(scenario_id)
-    last = 0
+    problems, previous, last = [], genesis(scenario_id), 0
     for position, certificate in enumerate(certificates):
         body = {key: value for key, value in certificate.items() if key != "hash"}
         if certificate.get("previous") != previous:
@@ -143,17 +190,15 @@ def check_chain(certificates, scenario_id):
         generation = certificate.get("retired_generation", 0)
         if generation <= last:
             problems.append(f"certificate {position}: generations are not increasing")
-        last = generation
-        previous = certificate.get("hash")
+        last, previous = generation, certificate.get("hash")
     return problems
 
 
 def write(run_dir, scenario_id, out_dir):
     certificates = issue(run_dir, scenario_id)
     out_dir.mkdir(parents=True, exist_ok=True)
-    path = out_dir / f"{scenario_id}.jsonl"
-    path.write_text("".join(json.dumps(item, sort_keys=True) + "\n" for item in certificates),
-                    encoding="ascii")
+    (out_dir / f"{scenario_id}.jsonl").write_text(
+        "".join(json.dumps(item, sort_keys=True) + "\n" for item in certificates), encoding="ascii")
     return certificates
 
 

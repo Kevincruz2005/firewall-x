@@ -120,32 +120,46 @@ def compare_summary(recorded, fresh):
 CERTIFICATES = "certificates"
 
 
+def scenario_directories(run_dir):
+    return [path for path in sorted(run_dir.iterdir()) if (path / "scenario.json").exists()]
+
+
 def issue_certificates(run_dir):
-    count = 0
-    for directory in sorted(run_dir.iterdir()):
-        if (directory / "scenario.json").exists():
-            try:
-                count += len(handoff_certificate.write(directory, directory.name, run_dir / CERTIFICATES))
-            except (OSError, ValueError, KeyError, IndexError):
-                pass  # A scenario with no readable recovery evidence has no certificates.
-    return count
+    """Write one chain per scenario. Returns (certificate count, {scenario: why it has none})."""
+    count, skipped = 0, {}
+    for directory in scenario_directories(run_dir):
+        try:
+            count += len(handoff_certificate.write(directory, directory.name, run_dir / CERTIFICATES))
+        except (OSError, ValueError, KeyError, IndexError) as error:
+            skipped[directory.name] = f"{type(error).__name__}: {error}"
+    return count, skipped
 
 
 def check_certificates(run_dir):
-    """Compare stored handoff certificates with fresh ones. Returns (count, problems)."""
+    """Compare stored handoff certificates with fresh ones.
+
+    Returns (count, problems, skipped). A scenario whose chain file is missing,
+    or a chain file for a scenario that does not exist, is a problem.
+    """
     directory = run_dir / CERTIFICATES
     if not directory.is_dir():
-        return None, []
-    count, problems = 0, []
-    for path in sorted(directory.glob("*.jsonl")):
-        stored = handoff_certificate.read(path)
-        count += len(stored)
+        return None, [], {}
+    count, problems, skipped, expected = 0, [], {}, set()
+    for scenario in scenario_directories(run_dir):
         try:
-            problems += [f"{path.stem}: {item}" for item in
-                         handoff_certificate.recompute(run_dir / path.stem, path.stem, stored)]
+            handoff_certificate.issue(scenario, scenario.name)
+            expected.add(scenario.name)
         except (OSError, ValueError, KeyError, IndexError) as error:
-            problems.append(f"{path.stem}: cannot recompute ({type(error).__name__}: {error})")
-    return count, problems
+            skipped[scenario.name] = f"{type(error).__name__}: {error}"
+    stored_names = {path.stem for path in directory.glob("*.jsonl")}
+    problems += [f"{name}: no stored chain although the evidence yields one" for name in sorted(expected - stored_names)]
+    problems += [f"{name}: stored chain for a scenario with no usable evidence" for name in sorted(stored_names - expected)]
+    for name in sorted(stored_names & expected):
+        stored = handoff_certificate.read(directory / f"{name}.jsonl")
+        count += len(stored)
+        problems += [f"{name}: {item}" for item in
+                     handoff_certificate.recompute(run_dir / name, name, stored)]
+    return count, problems, skipped
 
 
 def verify(run_dir):
@@ -179,7 +193,7 @@ def verify(run_dir):
         result["problems"] += compare_summary(json.loads(matrix_path.read_text()), fresh_summary)
     else:
         result["problems"].append("no recorded matrix.json to compare with")
-    result["certificates"], found = check_certificates(run_dir)
+    result["certificates"], found, result["certificates_skipped"] = check_certificates(run_dir)
     result["problems"] += [f"certificate {item}" for item in found]
     result["rows"] = {row["id"]: row["status"] for row in fresh_summary["rows"]}
     result["policies"] = {key: {name: value[name] for name in
@@ -209,7 +223,9 @@ def report(result, out):
                   f"{counts['outstanding_at_death']} in flight at death, "
                   f"{counts['corrupted_reuse']} corrupted\n")
     if result["certificates"] is not None:
-        out.write(f"handoff certificates recomputed and matching: {result['certificates']}\n")
+        out.write(f"handoff certificates recomputed and matching: {result['certificates']}"
+                  f"; scenarios with none ({len(result['certificates_skipped'])}): "
+                  f"{', '.join(sorted(result['certificates_skipped'])) or 'none'}\n")
     out.write(f"judge rejects relabelled violations: {result['judge_rejects_relabelled_violations']}\n")
     for item in result["problems"][:20]:
         out.write(f"  PROBLEM {item}\n")
@@ -232,7 +248,9 @@ def main(argv=None):
     parser.add_argument("--receipt", type=Path, help="write the full result as JSON")
     arguments = parser.parse_args(argv)
     if arguments.issue_certificates:
-        print(f"certificates written: {issue_certificates(arguments.run_dir.resolve())}")
+        written, skipped = issue_certificates(arguments.run_dir.resolve())
+        print(f"certificates written: {written}; scenarios with none: "
+              f"{', '.join(f'{name} ({why})' for name, why in sorted(skipped.items())) or 'none'}")
     if arguments.write_manifest:
         print(f"manifest written: {write_manifest(arguments.run_dir.resolve())} files")
     result = verify(arguments.run_dir)

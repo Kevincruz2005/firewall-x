@@ -54,6 +54,49 @@ class Manifest(unittest.TestCase):
                                     "changed: s1/vtd.log"])
 
 
+class Certificates(unittest.TestCase):
+    def make(self):
+        from tests.test_qnx_matrix_oracle import Fixture
+        directory = tempfile.TemporaryDirectory()
+        self.addCleanup(directory.cleanup)
+        run = Path(directory.name)
+        (run / "fixture").mkdir()
+        Fixture().write(run / "fixture")
+        (run / "fixture" / "scenario.json").write_text("{}")
+        (run / "broken").mkdir()
+        (run / "broken" / "scenario.json").write_text("{}")
+        return run
+
+    def test_scenarios_without_usable_evidence_are_recorded_not_skipped_silently(self):
+        run = self.make()
+        count, skipped = verify.issue_certificates(run)
+        self.assertEqual(2, count)
+        self.assertEqual(["broken"], list(skipped))
+
+    def test_intact_certificates_match(self):
+        run = self.make()
+        verify.issue_certificates(run)
+        count, problems, skipped = verify.check_certificates(run)
+        self.assertEqual((2, []), (count, problems))
+        self.assertEqual(["broken"], list(skipped))
+
+    def test_deleting_a_scenarios_chain_is_noticed_without_a_manifest(self):
+        run = self.make()
+        verify.issue_certificates(run)
+        (run / "certificates" / "fixture.jsonl").unlink()
+        self.assertTrue(any("no stored chain" in item for item in verify.check_certificates(run)[1]))
+
+    def test_editing_a_stored_certificate_is_noticed_without_a_manifest(self):
+        run = self.make()
+        verify.issue_certificates(run)
+        path = run / "certificates" / "fixture.jsonl"
+        path.write_text(path.read_text().replace("integrity-criteria-met", "integrity-criteria-unmet", 1))
+        self.assertTrue(verify.check_certificates(run)[1])
+
+    def test_absent_certificate_directory_is_not_a_problem(self):
+        self.assertEqual((None, [], {}), verify.check_certificates(self.make()))
+
+
 class Comparison(unittest.TestCase):
     def test_identical_verdicts_match(self):
         self.assertEqual(verify.compare_verdict(verdict(), verdict()), [])
