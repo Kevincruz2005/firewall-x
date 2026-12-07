@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Recompute every verdict of a native matrix run from its recorded evidence.
 
-    python3 scripts/verify-evidence.py RUN_DIR [--write-manifest] [--receipt FILE]
+    python3 scripts/verify-evidence.py RUN_DIR [--issue-certificates] [--write-manifest] [--receipt FILE]
 
 Needs only Python 3 and this repository. It does not need QNX, QEMU or a
 network. The judge reads the memory dumps, the IOMMU page-table observations
@@ -28,7 +28,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
 
-from proof import fault_matrix, qnx_matrix  # noqa: E402
+from proof import fault_matrix, handoff_certificate, qnx_matrix  # noqa: E402
 
 MANIFEST = "MANIFEST.sha256"
 SKIPPED_SUFFIXES = (".ifs",)  # Boot images are inputs to the guest, not evidence the judge reads.
@@ -117,6 +117,37 @@ def compare_summary(recorded, fresh):
     return problems
 
 
+CERTIFICATES = "certificates"
+
+
+def issue_certificates(run_dir):
+    count = 0
+    for directory in sorted(run_dir.iterdir()):
+        if (directory / "scenario.json").exists():
+            try:
+                count += len(handoff_certificate.write(directory, directory.name, run_dir / CERTIFICATES))
+            except (OSError, ValueError, KeyError, IndexError):
+                pass  # A scenario with no readable recovery evidence has no certificates.
+    return count
+
+
+def check_certificates(run_dir):
+    """Compare stored handoff certificates with fresh ones. Returns (count, problems)."""
+    directory = run_dir / CERTIFICATES
+    if not directory.is_dir():
+        return None, []
+    count, problems = 0, []
+    for path in sorted(directory.glob("*.jsonl")):
+        stored = handoff_certificate.read(path)
+        count += len(stored)
+        try:
+            problems += [f"{path.stem}: {item}" for item in
+                         handoff_certificate.recompute(run_dir / path.stem, path.stem, stored)]
+        except (OSError, ValueError, KeyError, IndexError) as error:
+            problems.append(f"{path.stem}: cannot recompute ({type(error).__name__}: {error})")
+    return count, problems
+
+
 def verify(run_dir):
     run_dir = run_dir.resolve()
     result = {"run": run_dir.name, "problems": [], "scenarios": []}
@@ -148,6 +179,8 @@ def verify(run_dir):
         result["problems"] += compare_summary(json.loads(matrix_path.read_text()), fresh_summary)
     else:
         result["problems"].append("no recorded matrix.json to compare with")
+    result["certificates"], found = check_certificates(run_dir)
+    result["problems"] += [f"certificate {item}" for item in found]
     result["rows"] = {row["id"]: row["status"] for row in fresh_summary["rows"]}
     result["policies"] = {key: {name: value[name] for name in
                                 ("recovery_trials", "outstanding_at_death", "corrupted_reuse")}
@@ -175,6 +208,8 @@ def report(result, out):
         out.write(f"  policy {name}: {counts['recovery_trials']} trials, "
                   f"{counts['outstanding_at_death']} in flight at death, "
                   f"{counts['corrupted_reuse']} corrupted\n")
+    if result["certificates"] is not None:
+        out.write(f"handoff certificates recomputed and matching: {result['certificates']}\n")
     out.write(f"judge rejects relabelled violations: {result['judge_rejects_relabelled_violations']}\n")
     for item in result["problems"][:20]:
         out.write(f"  PROBLEM {item}\n")
@@ -192,8 +227,12 @@ def main(argv=None):
     parser.add_argument("run_dir", type=Path)
     parser.add_argument("--write-manifest", action="store_true",
                         help="record SHA-256 of every evidence file in the run directory")
+    parser.add_argument("--issue-certificates", action="store_true",
+                        help="write a hashed handoff certificate chain per scenario to RUN_DIR/certificates")
     parser.add_argument("--receipt", type=Path, help="write the full result as JSON")
     arguments = parser.parse_args(argv)
+    if arguments.issue_certificates:
+        print(f"certificates written: {issue_certificates(arguments.run_dir.resolve())}")
     if arguments.write_manifest:
         print(f"manifest written: {write_manifest(arguments.run_dir.resolve())} files")
     result = verify(arguments.run_dir)
