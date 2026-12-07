@@ -46,7 +46,7 @@ machine=pc-q35-8.2
 if [[ "$edu_count" == 2 ]]; then
     # SMMUMAN rejects the emulator's ACPI DMAR table when the second function is
     # added to the default q35 machine and accepts it with the unused SATA
-    # controller removed. The cause is not established (DECISIONS.md D-023).
+    # controller removed. The cause is not established.
     machine+=,sata=off
 fi
 

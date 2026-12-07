@@ -1,6 +1,6 @@
 # QNX supervisor
 
-`fw-qnx-supervisor --service --hardware` is the FIREWALL X runtime on QNX 8.0. It owns one QEMU EDU DMA function, the IOMMU domain that confines it and every byte of DMA memory. Drivers run as separate unprivileged processes and reach the device only through `/dev/firewall`. When a driver dies, the supervisor quarantines its generation and starts a replacement only after it has seen the device refused access to every retired buffer and seen the engine stop. Otherwise it holds the resources in `FAILED_SAFE`. [Recovery contract](../contracts/RECOVERY.md) · [Decisions D-018 to D-024](../DECISIONS.md)
+`fw-qnx-supervisor --service --hardware` is the FIREWALL X runtime on QNX 8.0. It owns one QEMU EDU DMA function, the IOMMU domain that confines it and every byte of DMA memory. Drivers run as separate unprivileged processes and reach the device only through `/dev/firewall`. When a driver dies, the supervisor quarantines its generation and starts a replacement only after it has seen the device refused access to every retired buffer and seen the engine stop. Otherwise it holds the resources in `FAILED_SAFE`. [Recovery contract](../contracts/RECOVERY.md)
 
 All results on this page are `[NATIVE-HW-EMULATED]`: QNX 8.0 on QEMU 8.2.2 `pc-q35-8.2` with emulated Intel VT-d, not a physical machine.
 
@@ -14,7 +14,7 @@ All results on this page are `[NATIVE-HW-EMULATED]`: QNX 8.0 on QEMU 8.2.2 `pc-q
 | Physical and device-visible addresses | Supervisor | Never sent to a driver |
 | Generation, lease state, recovery phase | Supervisor (portable policy in `runtime/`) | Generation number it was started with |
 
-Every driver operation is mediated (D-021). `FW_QNX_DCMD_CONTROL` attaches a generation, acquires and completes leases and finishes orderly. `FW_QNX_DCMD_DMA` copies up to 64 bytes into or out of a leased page, submits a transfer between a leased page and the device buffer, and reports whether the engine is running. Each request names a generation and a token. The resource manager checks the sender PID, the kernel connection bound at attach, exact message sizes and the protocol version before the portable policy sees the request. [Protocol](../runtime/supervisor/qnx_protocol.h)
+Every driver operation is mediated. `FW_QNX_DCMD_CONTROL` attaches a generation, acquires and completes leases and finishes orderly. `FW_QNX_DCMD_DMA` copies up to 64 bytes into or out of a leased page, submits a transfer between a leased page and the device buffer, and reports whether the engine is running. Each request names a generation and a token. The resource manager checks the sender PID, the kernel connection bound at attach, exact message sizes and the protocol version before the portable policy sees the request. [Protocol](../runtime/supervisor/qnx_protocol.h)
 
 Trusted: the supervisor, the QNX kernel and SMMUMAN, the IOMMU. Out of scope: compromised hardware and privileged or malicious drivers.
 
@@ -22,10 +22,10 @@ Trusted: the supervisor, the QNX kernel and SMMUMAN, the IOMMU. Out of scope: co
 
 1. **Claim, as root.** Find the EDU function, attach it exclusively, map BAR0, enable memory decoding with bus mastering off, refuse a device that is already running.
 2. **Confine.** Apply the locked ability policy below, which adds only SMMUMAN's `smmu/attach` ability to the simulated deployment's allowlist, and drop to UID/GID 48000.
-3. **Build the domain.** Allocate the pool, a sentinel page and a canary page. Map the sentinel read-only, then attach the function. On this SMMUMAN build the reverse order leaves the function in pass-through while every call succeeds (D-018). The canary is never mapped.
-4. **Attest.** Point the device at an unmapped page, once reading and once writing. Both must be refused and recorded by SMMUMAN before any grant (D-022). This is repeated before every generation.
+3. **Build the domain.** Allocate the pool, a sentinel page and a canary page. Map the sentinel read-only, then attach the function. On this SMMUMAN build the reverse order leaves the function in pass-through while every call succeeds. The canary is never mapped.
+4. **Attest.** Point the device at an unmapped page, once reading and once writing. Both must be refused and recorded by SMMUMAN before any grant. This is repeated before every generation.
 5. **Serve.** Spawn the driver as UID/GID 48001. A lease page is zeroed and then mapped read/write when granted. A completion for a transfer still in the engine is refused with `EBUSY`.
-6. **Retire on death.** The QNX death pulse and `waitpid` identify the exact child. The generation is quarantined. Every held page is revoked first, because EDU cannot cancel a started transfer (D-020). The supervisor waits up to 2 s for the engine's RUN bit to clear, then reads each revoked page with the device and requires SMMUMAN to record the refusal. It waits for the engine again, overwrites the device's internal buffer from the zero sentinel because EDU has no reset, and only then marks the generation reclaimable.
+6. **Retire on death.** The QNX death pulse and `waitpid` identify the exact child. The generation is quarantined. Every held page is revoked first, because EDU cannot cancel a started transfer. The supervisor waits up to 2 s for the engine's RUN bit to clear, then reads each revoked page with the device and requires SMMUMAN to record the refusal. It waits for the engine again, overwrites the device's internal buffer from the zero sentinel because EDU has no reset, and only then marks the generation reclaimable.
 7. **Restart.** Attest again, spawn the replacement, admit it at its first attach.
 
 Any failed or unknown observation enters `FAILED_SAFE`: bus mastering off, every lease, page and mapping retained, no replacement, and the process stays alive.
@@ -33,8 +33,8 @@ Any failed or unknown observation enters `FAILED_SAFE`: bus mastering off, every
 ## Observed limits
 
 - **Supervisor termination is not contained.** Killed with a transfer outstanding, the supervisor's SMMUMAN object disappears with it. Read from the paused machine immediately afterwards and again one second later, the EDU context entry was pass-through and VT-d translation was disabled. The pending transfer then landed in the dead supervisor's released page. FIREWALL X makes no containment claim for its own death (invariant 8). [Scenario `supervisor-termination`](../proof/qnx_matrix.py)
-- **Two EDU functions on the default q35 machine** made SMMUMAN reject the emulator's DMAR table. The concurrent-workload scenario removes the unused SATA controller (D-023). The cause is not established.
-- **QEMU records no fault for a write through a cached read-only translation**, so attestation probes unmapped pages (D-022).
+- **Two EDU functions on the default q35 machine** made SMMUMAN reject the emulator's DMAR table. The concurrent-workload scenario removes the unused SATA controller. The cause is not established.
+- **QEMU records no fault for a write through a cached read-only translation**, so attestation probes unmapped pages.
 - **Device-specific.** The retirement ordering follows EDU's model: one engine, a RUN bit that clears after every attempt, no reset and a 28-bit DMA mask. Another device needs its own documented drain or reset. Device addresses equal physical addresses in this backend; the types stay distinct in the code.
 - **Mediated data path.** A copy per access and 64 bytes per message suit the evaluation, not a high-rate device.
 

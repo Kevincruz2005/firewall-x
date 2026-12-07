@@ -25,7 +25,7 @@ struct fw_iommu_fault {
 /* Create the domain and attach the function. The supervisor-owned sentinel range
  * is mapped read-only BEFORE the attach and stays mapped for the domain's life.
  * On SMMUMAN core 0.1.0.06031, attaching a function to an object with no mapping
- * returns success while the function stays in pass-through (DECISIONS.md D-018).
+ * returns success while the function stays in pass-through.
  *
  * A true result reports only that the calls succeeded. It is not evidence of
  * containment: the caller must attest enforcement with the device before it

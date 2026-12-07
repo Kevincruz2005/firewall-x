@@ -4,11 +4,29 @@ Evidence-gated DMA recovery for QNX 8.0. The driver died. The device didn't.
 
 Built with AI assistance from Claude (Anthropic).
 
-When a driver process dies, a DMA transfer it started keeps running and can write into memory that has already been handed to its replacement. FIREWALL X is a QNX supervisor that owns the device, the IOMMU domain and every DMA buffer. Drivers never see an address. When one dies, the supervisor quarantines its generation and starts a replacement only after it has seen the device refused access to each retired buffer and seen the engine stop. If it cannot establish that, it holds everything in `FAILED_SAFE` instead of guessing. The project targets QNX Global Hackathon 2026 in **Developer Tooling & Host Tools**. [Specification](docs/SPEC.md) · [Hackathon rules](docs/HACKATHON.md)
+When a driver process dies, a DMA transfer it started keeps running and can write into memory that has already been handed to its replacement. FIREWALL X is a QNX supervisor that owns the device, the IOMMU domain and every DMA buffer. Drivers never see an address. When one dies, the supervisor quarantines its generation and starts a replacement only after it has seen the device refused access to each retired buffer and seen the engine stop. If it cannot establish that, it holds everything in `FAILED_SAFE` instead of guessing. Built for the QNX Global Hackathon 2026 (Developer Tooling & Host Tools). [Specification](docs/SPEC.md)
+
+## Target and toolchain
+
+- **OS:** QNX SDP 8.0 (guest `QNX 8.0.0 x86pc`), native x86-64.
+- **Target:** QEMU 8.2.2, machine `pc-q35` with `intel-iommu` and the `edu` PCI DMA device (`1234:11e8`), in KVM or TCG mode.
+- **Toolchain:** `qcc` (GCC 12.2.0) from the QNX SDP for the target; any C11 compiler, GNU Make and Python 3 for the portable checks and the host-side judge.
+- **Not included:** no QNX source, headers, binaries, boot images or license files. Each user needs their own licensed SDP; see [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
+
+## Where QNX is used
+
+| What | Where |
+|---|---|
+| IOMMU domain, per-page mappings, revocation and attestation through SMMUMAN (`smmu_obj_create`, `smmu_mapping_add`, `smmu_init`) | [`runtime/iommu/qnx_domain.c`](runtime/iommu/qnx_domain.c) |
+| `/dev/firewall` resource manager and driver authentication (`resmgr_attach`) | [`runtime/supervisor/qnx_deployment.c`](runtime/supervisor/qnx_deployment.c) |
+| Message-passing supervisor, death notification and recovery sequencing (`ChannelCreate`, `MsgReceive`, `procmgr_event_notify_add`) | [`runtime/supervisor/qnx_supervisor.c`](runtime/supervisor/qnx_supervisor.c) |
+| PCI discovery and the EDU function (`pci_device_find`, `pci_device_attach`) | [`runtime/drivers/qnx_edu.c`](runtime/drivers/qnx_edu.c) |
+| Physically contiguous DMA backing from typed memory (`posix_typed_mem_open`) | [`runtime/memory/qnx_backing.c`](runtime/memory/qnx_backing.c) |
+| Boot images with `smmuman smmu vtd require` | [`qnx/buildfiles`](qnx/buildfiles) |
 
 ## Results
 
-All results are from QNX 8.0 on QEMU 8.2.2 with emulated Intel VT-d and the EDU DMA device `[NATIVE-HW-EMULATED]`, judged from outside the guest by reading the paused machine's memory and IOMMU page tables. [Evidence index](EVIDENCE_INDEX.md)
+All results are from QNX 8.0 on QEMU 8.2.2 with emulated Intel VT-d and the EDU DMA device `[NATIVE-HW-EMULATED]`, judged from outside the guest by reading the paused machine's memory and IOMMU page tables.
 
 - All 19 mandatory fault-matrix rows passed in a full run from a clean checkout: 35 boots and 1,076 recovery trials, 278 of them with DMA in flight when the driver was killed. No reused buffer changed. An earlier full run gave identical counts.
 - Over the same crash plans, unsafe immediate reuse and static SMMUMAN isolation corrupted the reused buffer in 81 of 81 in-flight crashes. A competent dynamic baseline that unmaps and drains had no corruption either, the same as FIREWALL X.
@@ -16,7 +34,7 @@ All results are from QNX 8.0 on QEMU 8.2.2 with emulated Intel VT-d and the EDU 
 - Blind AI evaluation of an unmodified third-party driver (Apache NuttX's EDU driver) running on QNX behind the IOMMU: 216 machine-made mutants and 12 fault scenarios, 5,208 native runs, pre-registered before any prediction. A blind Claude predictor named the exact set of violated properties on 96% of judged pairs, against 68% for assuming every variant behaves like the original; static analysis (`gcc -fanalyzer`) reached 9% recall. Most pair-level positives are inherited from the original driver, and the AI's ranking found fewer distinct bad variants per execution than plain systematic order. Limits and the one pre-registered metric that misleads are in [ai/eval/RESULTS.md](ai/eval/RESULTS.md). The AI only ranks what to run; it never authorizes recovery.
 - Killing the supervisor itself is not contained: the device was left unrestricted. This is documented, not claimed.
 
-Publication of these results waits on the owner's QNX license permission ([E-002](ESCALATIONS.md)).
+Publishing results measured on QNX needs written approval from QNX under the non-commercial license, so this repository stays private until that is settled.
 
 ## Run it
 
@@ -28,7 +46,7 @@ make test      # unit tests, 1,320 host trials, model checker, judge tests
 make report    # build/evidence/fault_matrix.html
 ```
 
-Native runs need the licensed QNX SDP 8.0 x86-64 components and QEMU ([setup](docs/PREFLIGHT.md)):
+Native runs need the licensed QNX SDP 8.0 x86-64 components and QEMU:
 
 ```sh
 source "$HOME/qnx800/qnxsdp-env.sh"
@@ -38,6 +56,7 @@ make test-native                  # every native scenario and baseline (about 40
 make verify-evidence RUN=<dir>    # recompute every verdict of a native run from its recorded dumps, no QNX needed
 NATIVE_PROFILE=quick make test-native
 make qnx-phase0-boot              # the original feasibility gate
+make check-tla                    # model-check the recovery protocol (needs Java and tla2tools.jar; skips without)
 ```
 
 Each command prints the private directory under `evidence/raw-local/` that holds serial logs, page dumps and verdicts. `make report NATIVE_RUN=<directory>` judges a saved run again from its raw evidence.
@@ -46,5 +65,6 @@ Each command prints the private directory under `evidence/raw-local/` that holds
 
 - [QNX supervisor](docs/QNX_SUPERVISOR.md): trust boundary, lifecycle, process-security policy, observed limits.
 - [Recovery contract](contracts/RECOVERY.md): transition evidence and the baseline definitions.
-- [Phase 0 result](PHASE_0_RESULT.md): how native enforcement was established, including the attach-order finding.
-- [Decisions](DECISIONS.md) · [Project state](PROJECT_STATE.md) · [Development log](Development.md)
+- [Specification](docs/SPEC.md): scope, invariants and the mandatory fault matrix.
+- [TLA+ model](proof/tla/FirewallRecovery.tla) and [model-checking results](evidence/model).
+- [Blind AI evaluation](ai/eval/RESULTS.md).

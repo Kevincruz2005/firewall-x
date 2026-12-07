@@ -31,21 +31,21 @@ After driver death, the trusted adapter can copy the generation's held leases th
 
 | Check | Observation that satisfies it | Failure |
 |---|---|---|
-| Enforcement before any grant | SMMUMAN records the device refused a read and a write of an unmapped pool page, in every generation (D-018, D-022). | `FAILED_SAFE`, no driver admitted. |
-| `ACCESS_REVOKED` | Every held page is removed, the engine's RUN bit clears within 2 s, and SMMUMAN then records a device read of each removed page as refused. A successful removal call alone is not accepted. | `FAILED_SAFE` with all leases. A drain timeout also lands here, because revocation cannot be confirmed while the engine runs; the retirement record names `drain-timeout` and the `failed-quiescence` row is judged on it (D-024). |
-| `QUIESCENCE_VERIFIED` | RUN clear, observed by the supervisor after the owner is confirmed dead. Removal comes first because EDU cannot cancel a started transfer (D-020). | `FAILED_SAFE`. |
+| Enforcement before any grant | SMMUMAN records the device refused a read and a write of an unmapped pool page, in every generation. | `FAILED_SAFE`, no driver admitted. |
+| `ACCESS_REVOKED` | Every held page is removed, the engine's RUN bit clears within 2 s, and SMMUMAN then records a device read of each removed page as refused. A successful removal call alone is not accepted. | `FAILED_SAFE` with all leases. A drain timeout also lands here, because revocation cannot be confirmed while the engine runs; the retirement record names `drain-timeout` and the `failed-quiescence` row is judged on it. |
+| `QUIESCENCE_VERIFIED` | RUN clear, observed by the supervisor after the owner is confirmed dead. Removal comes first because EDU cannot cancel a started transfer. | `FAILED_SAFE`. |
 | `RECLAIMABLE` | The device's internal buffer is overwritten from the zero sentinel, since EDU has no reset. | `FAILED_SAFE`. |
 | `FAILED_SAFE` | Bus mastering is turned off and nothing is released. | Terminal. |
 
 Lease pages are zeroed before they are mapped for a new owner. A completion for the transfer still in the engine is refused. The ordering follows QEMU 8.2.2's EDU model; another device needs its own documented drain or reset. [Device source](https://github.com/qemu/qemu/blob/v8.2.2/hw/misc/edu.c) · [Backend](../runtime/supervisor/qnx_hardware.c)
 
-When the supervisor itself is killed, its SMMUMAN object goes with it: the observed device was in pass-through with VT-d translation disabled, and a transfer it had started landed in a released page. Containing that case needs a mechanism outside the supervisor; none is claimed (invariant 8). [Evidence index](../EVIDENCE_INDEX.md)
+When the supervisor itself is killed, its SMMUMAN object goes with it: the observed device was in pass-through with VT-d translation disabled, and a transfer it had started landed in a released page. Containing that case needs a mechanism outside the supervisor; none is claimed (invariant 8).
 
 ## Matched native baseline comparison
 
 Use the same QNX build, target, device, workload, test-owned buffer layout, payload, and crash checkpoint across each matched set. Record the seed and each configuration difference required by the policy under test. Assign one comparison ID to the set and a separate run ID to each execution. Record the checked-out commit, exact reproduction command and raw artifact paths per run. Capture the pre-crash checkpoint independently of the recovery implementation. [Fault matrix and baselines](../docs/SPEC.md#7-mandatory-fault-matrix)
 
-All four policies are one binary, one driver and the same crash plans and seeds; only the retirement policy differs (D-024).
+All four policies are one binary, one driver and the same crash plans and seeds; only the retirement policy differs.
 
 | Policy | Mappings | On driver death |
 |---|---|---|
@@ -56,6 +56,6 @@ All four policies are one binary, one driver and the same crash plans and seeds;
 
 B's result shows that a static domain does not protect one pool buffer from its previous owner. It says nothing against static isolation's purpose of keeping a device out of other memory, which it did. FIREWALL X and C differ only in verification, so with working mechanisms equal memory outcomes are the expected result, and any difference has to come from a mechanism that fails silently. The attach-order injection reproduces a real defect of the tested SMMUMAN build; the ineffective-revocation injection is synthetic.
 
-For each run, preserve the independently observed crash and outstanding-work checkpoint, relevant device and IOMMU events, test-owned byte snapshots, and the recovery outcome. Compare snapshots with the same byte oracle and record payload and canary results. A missed checkpoint or a missing observation leaves the comparison inconclusive. Keep inconclusive and failed runs in the denominator and report both counts. [Memory oracle](../proof/memory_oracle.py) · [Evidence index](../EVIDENCE_INDEX.md)
+For each run, preserve the independently observed crash and outstanding-work checkpoint, relevant device and IOMMU events, test-owned byte snapshots, and the recovery outcome. Compare snapshots with the same byte oracle and record payload and canary results. A missed checkpoint or a missing observation leaves the comparison inconclusive. Keep inconclusive and failed runs in the denominator and report both counts. [Memory oracle](../proof/memory_oracle.py)
 
-Compare FIREWALL X with C on the evidence for each retirement decision, stale-generation handling, and behavior when a required check is inconclusive. Include equal outcomes and failures. Report a containment or recovery advantage only for an observed difference in matched runs. [Prior art and comparison rationale](../docs/PRIOR_ART.md)
+Compare FIREWALL X with C on the evidence for each retirement decision, stale-generation handling, and behavior when a required check is inconclusive. Include equal outcomes and failures. Report a containment or recovery advantage only for an observed difference in matched runs.

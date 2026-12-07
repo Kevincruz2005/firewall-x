@@ -32,7 +32,7 @@ HOST_LABEL = "[HOST-SIM]"
 NATIVE_LABEL = "[UNSUPPORTED]"
 NATIVE_REASON = "No native matrix run was supplied to this report. Native rows need one."
 NATIVE_PASSED = ("Every mandatory native row passed in the supplied run. Release stays blocked on "
-                 "eligibility, publication permission and unfinished deliverables (ESCALATIONS.md).")
+                 "eligibility, publication permission and unfinished deliverables.")
 NATIVE_FAILED = "The supplied native run does not pass every mandatory row."
 HOST_SCOPE = ("Portable recovery, ownership and connection checks. "
               "Transfer checkpoints and transport authentication are modeled.")

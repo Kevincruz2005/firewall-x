@@ -1,7 +1,5 @@
 # FIREWALL X: Project Specification
 
-Tier definitions (FIXED / DEFAULT / FREE) and decision authority are in `AGENTS.md`.
-
 ## 1. Project
 - **Name:** FIREWALL X: Evidence-Gated DMA Recovery for QNX 8.0
 - **Tagline:** The driver died. The device didn't.
@@ -108,7 +106,7 @@ Demonstrate with raw evidence:
 10. A credible device-specific reclamation path is established, not merely DMA rejection. Verify DMA completion/reset/drain/invalidation semantics against documentation AND experiments.
 
 Verdicts: **GO** (real emulated DMA, permission enforcement and outstanding-transfer behavior demonstrated) | **BLOCKED** (required components or licensing unavailable) | **NO-GO** (core hardware protection cannot be established in the time budget). Never substitute ordinary MMU isolation or software mocks for native IOMMU evidence.
-Output `PHASE_0_RESULT.md` with exact commands, raw evidence and observed results. After GO, continue automatically into implementation. Escalate only genuine blockers or major scope decisions.
+Record the exact commands, raw evidence and observed results. After GO, continue automatically into implementation. Escalate only genuine blockers or major scope decisions.
 
 ## 7. Mandatory fault matrix
 Automate every scenario; the required outcome is the pass criterion.
@@ -144,8 +142,7 @@ firewall-x/
 ├── contracts/  proof/  ai/  dashboard/
 ├── qnx/{buildfiles,security}/
 ├── scripts/  tests/  evidence/  docs/
-├── README.md  LICENSE  Makefile  AGENTS.md  THIRD_PARTY_NOTICES.md
-└── PROJECT_STATE.md  DECISIONS.md  TASKS.md  EVIDENCE_INDEX.md  ESCALATIONS.md
+└── README.md  LICENSE  Makefile  THIRD_PARTY_NOTICES.md
 ```
 Prefer existing files and reusable modules over scaffolding. Documented, working commands: `make doctor | build | qemu | test | test-native | fault-matrix | ai-eval | report | demo`. Adapt to the real environment and verify they work as documented. Placeholder targets in the starter Makefile exit non-zero until implemented; never turn one into a fake pass.
 
