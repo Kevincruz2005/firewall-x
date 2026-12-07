@@ -11,6 +11,11 @@
  * IOMMU mapping. It needs the device only after the owner is gone, so it takes ownership
  * then, from pci-server, and never shares it with a live owner.
  *
+ * It never touches the device while the owner still exists. An owner that daemonizes
+ * (QNX's devb-* drivers detach from their parent but keep their process ID) ends the
+ * wait for the child without dying; the guardian then follows the same process ID through
+ * the kernel's process-death notification instead.
+ *
  * Usage: fw-qnx-guardian --pci VID:DID[:INDEX] [--deadline-ms N] -- COMMAND [ARGS...]
  * Exit status is the owner's (128 + signal when it was killed), so callers see the
  * owner's fate unchanged. The FW_GUARD line reports what the guardian did.
@@ -24,12 +29,16 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <sys/neutrino.h>
+#include <sys/procmgr.h>
+#include <sys/siginfo.h>
 #include <sys/wait.h>
 #include <time.h>
 
 extern char **environ;
 
-enum { COMMAND_MASTER = 1u << 2, MAX_DEADLINE_MS = 10000, RETRY_NS = 1000000 };
+enum { COMMAND_MASTER = 1u << 2, MAX_DEADLINE_MS = 10000, RETRY_NS = 1000000,
+       DEATH_PULSE = _PULSE_CODE_MINAVAIL, HEARTBEAT_NS = 100000000 };
 
 static uint64_t now_us(void)
 {
@@ -129,6 +138,62 @@ static bool clear_bus_master(pci_bdf_t bdf, uint64_t died_us, unsigned deadline_
     return cleared;
 }
 
+static bool exists(pid_t pid)
+{
+    return kill(pid, 0) == 0 || errno != ESRCH;
+}
+
+/*
+ * Follow a process that is no longer our child until it no longer exists. Woken by any
+ * process death, and at least every 100 ms in case a notice arrives before the process
+ * ID is released. Returns false if the notification cannot be set up.
+ */
+static bool wait_for_detached(pid_t pid)
+{
+    const int chid = ChannelCreate(_NTO_CHF_PRIVATE);
+    if (chid == -1) {
+        perror("FW_GUARD ChannelCreate");
+        return false;
+    }
+    bool ok = false;
+    const int coid = ConnectAttach(ND_LOCAL_NODE, 0, chid, _NTO_SIDE_CHANNEL, _NTO_COF_CLOEXEC);
+    if (coid == -1) {
+        perror("FW_GUARD ConnectAttach");
+        goto destroy;
+    }
+    struct sigevent event;
+    SIGEV_PULSE_INIT(&event, coid, SIGEV_PULSE_PRIO_INHERIT, DEATH_PULSE, 0);
+    SIGEV_MAKE_UPDATEABLE(&event);
+    if (MsgRegisterEvent(&event, SYSMGR_COID) == -1) {
+        perror("FW_GUARD MsgRegisterEvent");
+        goto detach;
+    }
+    const int handle = procmgr_event_notify_add(PROCMGR_EVENT_PROCESS_DEATH, &event);
+    if (handle == -1) {
+        perror("FW_GUARD procmgr_event_notify_add");
+        goto detach;
+    }
+    /* Checked after registering, so a death in between is not missed. */
+    while (exists(pid)) {
+        struct _pulse pulse;
+        const uint64_t timeout = HEARTBEAT_NS;
+        TimerTimeout(CLOCK_MONOTONIC, _NTO_TIMEOUT_RECEIVE, NULL, &timeout, NULL);
+        if (MsgReceivePulse(chid, &pulse, sizeof(pulse), NULL) == -1 &&
+            errno != ETIMEDOUT && errno != EINTR) {
+            perror("FW_GUARD MsgReceivePulse");
+            break;
+        }
+    }
+    ok = !exists(pid);
+    if (procmgr_event_notify_delete(handle) == -1)
+        perror("FW_GUARD procmgr_event_notify_delete");
+detach:
+    ConnectDetach(coid);
+destroy:
+    ChannelDestroy(chid);
+    return ok;
+}
+
 static void usage(void)
 {
     fputs("usage: fw-qnx-guardian --pci VID:DID[:INDEX] [--deadline-ms N] -- COMMAND [ARGS...]\n",
@@ -186,15 +251,27 @@ int main(int argc, char **argv)
     do {
         ended = waitpid(owner, &status, 0);
     } while (ended < 0 && errno == EINTR);
-    const uint64_t died_us = now_us();
+    uint64_t died_us = now_us();
     if (ended != owner) {
         perror("FW_GUARD waitpid");
         return 2;
     }
+    const bool detached = exists(owner);
+    if (detached) {
+        /* The owner daemonized: never act on a live owner, follow it instead. */
+        printf("FW_GUARD owner_detached pid=%d status=%d following\n", (int)owner,
+               owner_status(status));
+        fflush(stdout);
+        if (!wait_for_detached(owner)) {
+            puts("FW_GUARD failed stage=follow device untouched");
+            return 2;
+        }
+        died_us = now_us();
+    }
     /* Act first, report afterwards: console output is slow next to a device's DMA delay. */
     const bool cleared = clear_bus_master(bdf, died_us, deadline_ms);
-    printf("FW_GUARD owner_ended pid=%d status=%d cleared=%d\n", (int)owner,
-           owner_status(status), cleared ? 1 : 0);
+    printf("FW_GUARD owner_ended pid=%d status=%d detached=%d cleared=%d\n", (int)owner,
+           owner_status(status), detached ? 1 : 0, cleared ? 1 : 0);
     fflush(stdout);
     return owner_status(status);
 }
