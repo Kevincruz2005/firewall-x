@@ -35,6 +35,7 @@ source "$HOME/qnx800/qnxsdp-env.sh"
 make build
 make demo                         # four short native scenes, narrated from judged evidence
 make test-native                  # every native scenario and baseline (about 40 min with KVM)
+make verify-evidence RUN=<dir>    # recompute every verdict of a native run from its recorded dumps, no QNX needed
 NATIVE_PROFILE=quick make test-native
 make qnx-phase0-boot              # the original feasibility gate
 ```

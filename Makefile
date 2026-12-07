@@ -1,5 +1,5 @@
 .RECIPEPREFIX = >
-.PHONY: doctor build build-host qnx-toolchain-check qnx-supervisor-binary qnx-hardware-artifacts qnx-nuttx-edu qnx-phase0-image qnx-phase0-boot qnx-supervisor-image test-qnx-supervisor qnx-deployment-images test-qnx-deployment test-qnx-replacement-startup qemu test check-recovery test-native fault-matrix ai-eval ai-ground-truth report demo
+.PHONY: doctor build build-host qnx-toolchain-check qnx-supervisor-binary qnx-hardware-artifacts qnx-nuttx-edu qnx-phase0-image qnx-phase0-boot qnx-supervisor-image test-qnx-supervisor qnx-deployment-images test-qnx-deployment test-qnx-replacement-startup qemu test check-recovery test-native fault-matrix ai-eval ai-ground-truth verify-evidence report demo
 
 PYTHON ?= python3
 HOST_BUILD ?= build/host
@@ -162,6 +162,11 @@ demo: qnx-hardware-artifacts
 
 AI_GROUND_TRUTH ?= ai/eval/ground_truth.json
 AI_RESULTS ?= ai/eval/results.json
+
+# Recompute every verdict of a recorded native run from its dumps and traces (no QNX needed).
+verify-evidence:
+> @test -n "$(RUN)" || { echo "usage: make verify-evidence RUN=<native run directory>"; exit 2; }
+> $(PYTHON) scripts/verify-evidence.py "$(RUN)"
 
 # Score the recorded blind predictions against recorded native ground truth (no QNX needed).
 # To execute the ground truth natively (about 90 minutes, KVM): make ai-ground-truth AI_RUN_DIR=<new dir>
