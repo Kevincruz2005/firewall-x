@@ -4,7 +4,7 @@
 - **Name:** FIREWALL X: Evidence-Gated DMA Recovery for QNX 8.0
 - **Tagline:** The driver died. The device didn't.
 - **Event:** QNX Global Hackathon 2026 (Devpost). **Targets:** Grand Prize and Best Use of QNX-specific Technologies.
-- **Primary category:** Developer Tooling & Host Tools. **Alternative:** Low-level Software, only if the DDK implementation qualifies.
+- **Category:** Low-level Software (owner decision, 2026-12-07): a QNX 8.0 PCI/DMA device owner and SMMUMAN domain manager with a driver-facing resource manager. The entry does not claim to use DDK-specific components. **Alternative:** Developer Tooling & Host Tools.
 - **Dates:** internal deadline Dec 13, 2026; official deadline Dec 15, 2026, 2 PM EST.
 - **Constraints:** no additional hardware purchases, no paid services, no external publication without authorization. Prioritize a working implementation over architectural complexity.
 - **Objective:** reusable QNX-native infrastructure that (1) prevents outstanding DMA from corrupting reassigned memory after a driver crash, (2) verifies recovery conditions before reclamation, (3) helps developers discover hardware-resource lifecycle defects.

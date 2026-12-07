@@ -4,7 +4,22 @@ Evidence-gated DMA recovery for QNX 8.0. The driver died. The device didn't.
 
 Built with AI assistance from Claude (Anthropic).
 
-When a driver process dies, a DMA transfer it started keeps running and can write into memory that has already been handed to its replacement. FIREWALL X is a QNX supervisor that owns the device, the IOMMU domain and every DMA buffer. Drivers never see an address. When one dies, the supervisor quarantines its generation and starts a replacement only after it has seen the device refused access to each retired buffer and seen the engine stop. If it cannot establish that, it holds everything in `FAILED_SAFE` instead of guessing. Built for the QNX Global Hackathon 2026 (Developer Tooling & Host Tools). [Specification](docs/SPEC.md)
+A QNX driver can be killed and restarted in milliseconds. If the device does DMA, that is not enough: a transfer the dead driver started keeps running and can land in memory that was already handed to its replacement. FIREWALL X is the missing piece, a QNX 8.0 PCI/DMA device owner and IOMMU domain manager. It owns the device, the SMMUMAN domain and every DMA buffer, and drivers never see an address. When a driver dies, it quarantines that driver's generation and starts a replacement only after it has seen the device refused access to each retired buffer and seen the engine stop. If it cannot establish that, it holds everything in `FAILED_SAFE` instead of guessing.
+
+Entry for the QNX Global Hackathon 2026, category **Low-level Software**. [Specification](docs/SPEC.md)
+
+## The result in one table
+
+The same crash plans, run on QNX 8.0 against four recovery policies, judged from outside the guest by reading the paused machine's memory `[NATIVE-HW-EMULATED]`:
+
+| Recovery policy | Crashes with DMA in flight | Reused buffer corrupted |
+|---|---:|---:|
+| Unsafe immediate reuse (baseline A) | 81 | **81** |
+| Static SMMUMAN isolation (baseline B) | 81 | **81** |
+| Dynamic unmap-and-drain (baseline C) | 81 | 0 |
+| **FIREWALL X** | 278 | **0** |
+
+Baseline C is a competent design and ties FIREWALL X when every mechanism works. The difference is what happens when one fails silently, covered under Results. Counts come from the full run described there and are recomputed by `make verify-evidence`.
 
 ## Target and toolchain
 
@@ -37,6 +52,28 @@ All results are from QNX 8.0 on QEMU 8.2.2 with emulated Intel VT-d and the EDU 
 - Killing the supervisor itself is not contained: the device was left unrestricted. This is documented, not claimed.
 
 Publishing results measured on QNX needs written approval from QNX under the non-commercial license, so this repository stays private until that is settled.
+
+## Using it with your own driver
+
+FIREWALL X is a supervisor model, not an in-process library. The device owner is the trusted process; your driver is an unprivileged process that does the device's work through `/dev/firewall` (`devctl`, requests defined in [`qnx_protocol.h`](runtime/supervisor/qnx_protocol.h)):
+
+1. `FW_QNX_ATTACH` names the generation the supervisor started it as. Only the process the supervisor spawned may attach (`EACCES` otherwise), and a stale generation is refused with `ESTALE`.
+2. `FW_QNX_ACQUIRE` returns an opaque lease token for one zeroed DMA page. The driver never receives a physical or device address.
+3. `FW_QNX_DMA_WRITE` and `FW_QNX_DMA_READ` copy bytes into and out of the leased page. `FW_QNX_DMA_TO_DEVICE` and `FW_QNX_DMA_FROM_DEVICE` submit a transfer between that page and the device. `FW_QNX_DMA_STATUS` reports whether the engine is running.
+4. `FW_QNX_COMPLETE` returns the lease. It is refused with `EBUSY` while a transfer is still in the engine. `FW_QNX_FINISH` ends the generation in an orderly way.
+
+[`proof/qnx_edu_driver.c`](proof/qnx_edu_driver.c) is a complete example, about 300 lines.
+
+What is generic and what is device-specific:
+
+| Part | Files | Changes for another device? |
+|---|---|---|
+| Recovery policy and state machine, restart pacing | [`runtime/recovery/`](runtime/recovery) | No |
+| Lease and DMA page ownership | [`runtime/memory/dma_pool.c`](runtime/memory/dma_pool.c) | No |
+| IOMMU domain, revocation and attestation (SMMUMAN) | [`runtime/iommu/`](runtime/iommu) | Only the device's PCI identity |
+| PCI claim, register access, start and drain | [`runtime/drivers/qnx_edu.c`](runtime/drivers/qnx_edu.c) | **Yes.** The drain and reset steps follow the EDU model. |
+
+Limits to know before reusing it: the data path is mediated, so each access is a copy of at most 64 bytes, which suits this evaluation and not a high-rate device. Another device needs its own documented way to drain or reset, which is a real porting cost. Only the EDU device was exercised. The rest is in [QNX supervisor](docs/QNX_SUPERVISOR.md).
 
 ## Run it
 
