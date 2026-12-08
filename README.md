@@ -68,27 +68,22 @@ Each refusal is checked by the host-side judge in the full run; the check names 
 ## Architecture
 
 ```mermaid
-flowchart LR
-  subgraph guest["QNX 8.0 guest"]
-    G["fw-qnx-guardian<br/>launches the owner, holds no DMA memory"]
-    S["fw-qnx-supervisor<br/>owns the PCI device, the SMMUMAN domain and every DMA page"]
-    D["driver process<br/>unprivileged, sees only lease tokens"]
-    O["any local reader"]
-    M["SMMUMAN"]
-  end
-  subgraph machine["QEMU q35"]
-    V["Intel VT-d"]
-    E["EDU DMA device"]
-  end
-  H["host judge<br/>pauses the machine, reads memory and IOMMU tables"]
-  G -- "posix_spawn, death notice" --> S
-  G -. "clears bus mastering if the owner dies" .-> E
-  S -- "spawn, death pulse" --> D
-  D -- "devctl on /dev/firewall" --> S
-  O -- "read /dev/firewall-status" --> S
-  S -- "map, revoke" --> M --> V
-  E -- "DMA, checked by" --> V
-  H -. "QMP, outside the guest" .-> machine
+flowchart TB
+  G["fw-qnx-guardian<br/>no DMA memory"]
+  S["fw-qnx-supervisor<br/>owns device, IOMMU domain, DMA pages"]
+  D["driver process<br/>unprivileged, lease tokens only"]
+  R["any local reader"]
+  M["SMMUMAN + VT-d"]
+  E["EDU DMA device"]
+  H["host judge, outside the VM<br/>reads paused memory and IOMMU tables"]
+  G -- "spawns, watches" --> S
+  G -. "clears bus mastering if the supervisor dies" .-> E
+  S -- "spawns, death pulse" --> D
+  D -- "devctl /dev/firewall" --> S
+  R -- "read /dev/firewall-status" --> S
+  S -- "map, revoke, probe" --> M
+  E -- "every DMA checked by" --> M
+  H -. "QMP" .-> M
 ```
 
 ## Target and toolchain
