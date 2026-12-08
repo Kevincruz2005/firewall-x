@@ -67,24 +67,7 @@ Each refusal is checked by the host-side judge in the full run; the check names 
 
 ## Architecture
 
-```mermaid
-flowchart TB
-  G["fw-qnx-guardian<br/>no DMA memory"]
-  S["fw-qnx-supervisor<br/>owns device, IOMMU domain, DMA pages"]
-  D["driver process<br/>unprivileged, lease tokens only"]
-  R["any local reader"]
-  M["SMMUMAN + VT-d"]
-  E["EDU DMA device"]
-  H["host judge, outside the VM<br/>reads paused memory and IOMMU tables"]
-  G -- "spawns, watches" --> S
-  G -. "clears bus mastering if the supervisor dies" .-> E
-  S -- "spawns, death pulse" --> D
-  D -- "devctl /dev/firewall" --> S
-  R -- "read /dev/firewall-status" --> S
-  S -- "map, revoke, probe" --> M
-  E -- "every DMA checked by" --> M
-  H -. "QMP" .-> M
-```
+<img src="docs/architecture.svg" width="900" alt="Architecture: fw-qnx-guardian spawns and watches fw-qnx-supervisor, which owns the PCI function, the SMMUMAN domain and every DMA page. An unprivileged driver reaches it only through devctl on /dev/firewall; any local reader can read /dev/firewall-status. SMMUMAN programs Intel VT-d, which checks every DMA from the EDU device. If the supervisor dies the guardian clears bus mastering. A host judge outside the VM pauses the machine over QMP and reads memory, IOMMU tables and PCI registers.">
 
 ## Target and toolchain
 
