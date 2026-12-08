@@ -134,11 +134,11 @@ class Comparison(unittest.TestCase):
         self.assertEqual(problems, ["per-policy counts differ"])
 
 
-@unittest.skipUnless((ROOT / "evidence/raw-local/qnx-matrix-full-kvm-e1cc8d2/environment.json").exists(),
+@unittest.skipUnless((ROOT / "evidence/raw-local/qnx-matrix-full-kvm-7b2ee5c/environment.json").exists(),
                      "the full native run is kept locally, not in git")
 class RealRun(unittest.TestCase):
     def test_recorded_full_run_recomputes_to_the_recorded_result(self):
-        result = verify.verify(ROOT / "evidence/raw-local/qnx-matrix-full-kvm-e1cc8d2")
+        result = verify.verify(ROOT / "evidence/raw-local/qnx-matrix-full-kvm-7b2ee5c")
         self.assertEqual(result["problems"], [])
         self.assertTrue(result["verified"])
         self.assertEqual(len(result["scenarios"]), 37)
