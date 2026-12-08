@@ -8,6 +8,11 @@ A QNX driver can be killed and restarted in milliseconds. If the device does DMA
 
 Entry for the QNX Global Hackathon 2026, category **Low-level Software**. [Specification](docs/SPEC.md)
 
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/results-dark.svg">
+  <img src="docs/results-light.svg" width="760" alt="Reused buffer corrupted after a crash with DMA in flight: unsafe immediate reuse 81 of 81, static SMMUMAN isolation 81 of 81, dynamic unmap-and-drain 0 of 81, FIREWALL X 0 of 278.">
+</picture>
+
 ## The result in one table
 
 The same crash plans, run on QNX 8.0 against four recovery policies, judged from outside the guest by reading the paused machine's memory `[NATIVE-HW-EMULATED]`:
@@ -19,7 +24,72 @@ The same crash plans, run on QNX 8.0 against four recovery policies, judged from
 | Dynamic unmap-and-drain (baseline C) | 81 | 0 |
 | **FIREWALL X** | 278 | **0** |
 
-Baseline C is a competent design and ties FIREWALL X when every mechanism works. The difference is what happens when one fails silently, covered under Results. Counts come from the full run described there and are recomputed by `make verify-evidence`.
+Baseline C is a competent design and ties FIREWALL X when every mechanism works. The difference is what happens when a mechanism fails without reporting it:
+
+| Silent failure, same run | Baseline C | FIREWALL X |
+|---|---|---|
+| Device attached before its first mapping, which leaves it unrestricted on the tested SMMUMAN build (real defect) | Ran 4 driver generations with the device unrestricted; a stray device write hit a page that was never mapped | Its own probe found the device unrestricted. Admitted no driver and held in `FAILED_SAFE` |
+| Revocation reports success and removes nothing (synthetic injection) | Handed out buffers the device could still reach in 10 of 10 generations | Its probe found the device still had access. Held all 3 leases in `FAILED_SAFE`; no replacement |
+
+Counts come from the full run described under Results and are recomputed by `make verify-evidence`.
+
+## One crash, step by step
+
+From `make demo`, scene 2 `[NATIVE-HW-EMULATED]`. The same sequence is judged in every in-flight crash of the full run.
+
+1. Driver generation 1 holds three leased DMA pages and starts a device-to-memory transfer into page 2. It is killed with `SIGKILL` while the transfer is still running.
+2. The supervisor gets the death as a pulse and quarantines all three of the generation's leases. Nothing is handed out.
+3. It removes each page from the device's IOMMU domain first, so a transfer still in the engine meets a missing mapping.
+4. It waits for the engine. The dead driver's transfer reaches page 2 and VT-d refuses the write; the IOMMU fault log records it.
+5. A successful revoke call is not taken as proof. The supervisor asks the device to read each page and sees every read refused (`revoked=3 probes_refused=3`). Only then are the pages marked reclaimable. Generation 2 is spawned and attaches with no page mapped for the device (`- - -`).
+6. Generation 2 writes its own data into page 2 and does a round trip through the device. Read from the paused machine afterwards, page 2 holds generation 2's data, not the stale payload.
+
+Under baseline A, scene 1 of the same demo shows the other ending: page 2 first holds generation 2's marker, then the dead driver's payload.
+
+## What FIREWALL X refuses
+
+Each refusal is checked by the host-side judge in the full run; the check names are in each scenario's `verdict.json` `[NATIVE-HW-EMULATED]`.
+
+| Request or event | Answer | Judge check (scenario) |
+|---|---|---|
+| A process other than the spawned driver opens `/dev/firewall` (uids 48001, 48002 and root) | `EACCES` | `outsider-…-denied` (`unauthorized-ipc`) |
+| A driver uses the previous generation's number | `ESTALE` | `stale-generation-requests-rejected` (every multi-generation run) |
+| A driver uses a lease token it does not hold | `EINVAL` | same check |
+| A driver asks for more pages than the pool holds | `EAGAIN` | `pool-exhaustion-refused` |
+| A driver returns a page while its transfer is in the engine | `EBUSY` | not a check of its own; the example driver waits and retries |
+| Restart, replacement, reclaim or acquire while a generation is quarantined | refused, phase unchanged | `transitions-rejected-during-quarantine` (`illegal-requests`) |
+| A second death notice for the same generation | ignored | `duplicate-death-notice-ignored` (`illegal-requests`) |
+| The device writes to memory it was never given | refused by VT-d | `stray-device-writes-rejected-by-hardware` (`stray-device-write`) |
+| Admitting a driver while the IOMMU does not restrict the device | no driver admitted, `FAILED_SAFE` | `no-driver-was-admitted`, `defect-confirmed-outside-the-guest` (`unenforced-iommu`) |
+| Reusing pages after a revocation the device ignores (synthetic) | leases retained, `FAILED_SAFE` | `failed-for-the-injected-reason`, `all-leases-retained` (`revoke-ineffective`) |
+| Reusing pages while the engine will not stop (injected) | leases retained, `FAILED_SAFE` | `retained-buffer-unchanged` (`drain-timeout`) |
+| A driver that crashes in a loop before doing any work | doubling restart delays, then `FAILED_SAFE` | `breaker-opened-at-the-limit` (`crash-loop-breaker`) |
+
+## Architecture
+
+```mermaid
+flowchart LR
+  subgraph guest["QNX 8.0 guest"]
+    G["fw-qnx-guardian<br/>launches the owner, holds no DMA memory"]
+    S["fw-qnx-supervisor<br/>owns the PCI device, the SMMUMAN domain and every DMA page"]
+    D["driver process<br/>unprivileged, sees only lease tokens"]
+    O["any local reader"]
+    M["SMMUMAN"]
+  end
+  subgraph machine["QEMU q35"]
+    V["Intel VT-d"]
+    E["EDU DMA device"]
+  end
+  H["host judge<br/>pauses the machine, reads memory and IOMMU tables"]
+  G -- "posix_spawn, death notice" --> S
+  G -. "clears bus mastering if the owner dies" .-> E
+  S -- "spawn, death pulse" --> D
+  D -- "devctl on /dev/firewall" --> S
+  O -- "read /dev/firewall-status" --> S
+  S -- "map, revoke" --> M --> V
+  E -- "DMA, checked by" --> V
+  H -. "QMP, outside the guest" .-> machine
+```
 
 ## Target and toolchain
 
@@ -33,24 +103,36 @@ Baseline C is a competent design and ties FIREWALL X when every mechanism works.
 | What | Where |
 |---|---|
 | IOMMU domain, per-page mappings, revocation and attestation through SMMUMAN (`smmu_obj_create`, `smmu_mapping_add`, `smmu_init`) | [`runtime/iommu/qnx_domain.c`](runtime/iommu/qnx_domain.c) |
-| `/dev/firewall` resource manager and driver authentication (`resmgr_attach`) | [`runtime/supervisor/qnx_deployment.c`](runtime/supervisor/qnx_deployment.c) |
+| `/dev/firewall` resource manager and driver authentication (`resmgr_attach`); read-only `/dev/firewall-status` with its own handlers | [`runtime/supervisor/qnx_deployment.c`](runtime/supervisor/qnx_deployment.c) |
 | Message-passing supervisor, death notification and recovery sequencing (`ChannelCreate`, `MsgReceive`, `procmgr_event_notify_add`) | [`runtime/supervisor/qnx_supervisor.c`](runtime/supervisor/qnx_supervisor.c) |
 | PCI discovery and the EDU function (`pci_device_find`, `pci_device_attach`) | [`runtime/drivers/qnx_edu.c`](runtime/drivers/qnx_edu.c) |
 | Physically contiguous DMA backing from typed memory (`posix_typed_mem_open`) | [`runtime/memory/qnx_backing.c`](runtime/memory/qnx_backing.c) |
 | Guardian that clears bus mastering when the device owner dies (`posix_spawn`, `waitpid`, `pci_device_attach`, `pci_device_write_cmd`) | [`runtime/guardian/qnx_guardian.c`](runtime/guardian/qnx_guardian.c) |
 | Boot images with `smmuman smmu vtd require` | [`qnx/buildfiles`](qnx/buildfiles) |
 
+How this maps to the QNX technologies named in the rules:
+
+- **Microkernel and process model.** Drivers are ordinary user processes that can be killed and replaced; FIREWALL X makes that safe for a device that does DMA. Death arrives as a kernel notification (`procmgr_event_notify_add`, pulses), not by polling.
+- **Message passing and resource managers.** All driver requests are `devctl` messages to `/dev/firewall`, checked against the sender's process and generation. A second node, `/dev/firewall-status`, answers reads only and reports phase, leases, hold reason and the device's bus-master bit, which the host judge checks against the device itself.
+- **Security policies.** The supervisor attaches both nodes, then drops to its own uid and gid and locks its procmgr abilities to the few it needs, including SMMUMAN attach. Every other ability is denied and locked, so it cannot register new pathnames.
+- **Real-time services.** Message waits are bounded with `TimerTimeout` on `CLOCK_MONOTONIC`, and device drains have fixed limits; a drain that does not finish in its limit becomes a hold, not a longer wait.
+- **Startup and boot.** The boot image starts SMMUMAN with `smmu vtd require`, which requires the VT-d unit to be present.
+
+## Where it matters
+
+QNX runs in cars, medical devices and industrial controllers, where drivers are restarted instead of rebooting the system. Safety standards for those markets ask that one component cannot corrupt another's memory ("freedom from interference"). A restarted DMA driver is a gap in that argument: the process is gone but its device transfers are not. FIREWALL X shows one way to close that gap with mechanisms QNX already has and an IOMMU. It has not been assessed against any standard.
+
 ## Results
 
 All results are from QNX 8.0 on QEMU 8.2.2 with emulated Intel VT-d and the EDU DMA device `[NATIVE-HW-EMULATED]`, judged from outside the guest by reading the paused machine's memory and IOMMU page tables.
 
-- All 19 mandatory fault-matrix rows passed in a full run from a clean checkout: 37 boots and 1,076 recovery trials, 278 of them with DMA in flight when the driver was killed. No reused buffer changed. Three earlier full runs, before restart pacing, before the guardian and before its daemon fix, gave identical counts. `make verify-evidence` recomputes every one of those verdicts from the recorded dumps without QNX.
+- All 19 mandatory fault-matrix rows passed in a full run from a clean checkout: 37 boots and 1,076 recovery trials, 278 of them with DMA in flight when the driver was killed. No reused buffer changed. Four earlier full runs, before restart pacing, before the guardian, before its daemon fix and before the status node, gave identical counts. `make verify-evidence` recomputes every one of those verdicts from the recorded dumps without QNX.
 - Over the same crash plans, unsafe immediate reuse and static SMMUMAN isolation corrupted the reused buffer in 81 of 81 in-flight crashes. A competent dynamic baseline that unmaps and drains had no corruption either, the same as FIREWALL X.
 - FIREWALL X differs from that baseline when a mechanism fails silently. On the tested SMMUMAN build, attaching a device before its first mapping succeeds but leaves it unrestricted. The baseline then ran with the device unrestricted and a stray device write hit a page that was never mapped; FIREWALL X refused to admit a driver. With a revocation that reports success and removes nothing (synthetic), the baseline handed out buffers the device could still reach; FIREWALL X held them.
-- Blind AI evaluation of an unmodified third-party driver (Apache NuttX's EDU driver) running on QNX behind the IOMMU: 216 machine-made mutants and 12 fault scenarios, 5,208 native runs, pre-registered before any prediction. A blind Claude predictor named the exact set of violated properties on 96% of judged pairs, against 68% for assuming every variant behaves like the original; static analysis (`gcc -fanalyzer`) reached 9% recall. Most pair-level positives are inherited from the original driver, and the AI's ranking found fewer distinct bad variants per execution than plain systematic order. Limits and the one pre-registered metric that misleads are in [ai/eval/RESULTS.md](ai/eval/RESULTS.md). The AI only ranks what to run; it never authorizes recovery.
+- **AI ranks what to test; it never authorizes recovery.** Blind AI evaluation of an unmodified third-party driver (Apache NuttX's EDU driver) running on QNX behind the IOMMU: 216 machine-made mutants and 12 fault scenarios, 5,208 native runs, pre-registered before any prediction. A blind Claude predictor named the exact set of violated properties on 96% of judged pairs, against 68% for assuming every variant behaves like the original; static analysis (`gcc -fanalyzer`) reached 9% recall. Most pair-level positives are inherited from the original driver, and the AI's ranking found fewer distinct bad variants per execution than plain systematic order. Limits and the one pre-registered metric that misleads are in [ai/eval/RESULTS.md](ai/eval/RESULTS.md). The AI only ranks what to run; it never authorizes recovery.
 - A driver that crashes in a loop without completing any work is restarted with doubling delays (400 ms, then 800 ms in the test) and, at a configured limit, the supervisor holds in `FAILED_SAFE` with the leases retained (`crash-loop-breaker`, off by default).
 - A TLA+ model of the still-running DMA engine and the IOMMU mapping reproduces the measured outcomes for every policy compared, and shows the drain guard is needed for integrity while the revocation probe detects a failed revoke ([model](proof/tla/FirewallRecovery.tla), `make check-tla`).
-- Killing the supervisor itself takes its SMMUMAN object with it: the device is put in pass-through with VT-d translation off, and the transfer it had started lands in memory it no longer owns (`supervisor-termination`). `fw-qnx-guardian` is a small separate process that launches the supervisor and holds no DMA memory. When the supervisor dies it takes the device from pci-server and clears bus mastering. With it, the pending transfer was dropped and the released page stayed unchanged in 22 of 22 runs (`supervisor-termination-guarded`: once in each of two full runs and twenty repetitions), judged from the device's command register, the engine and the page as read from the host. At the first look after the death the engine was still running and bus mastering was already clear; EDU writes 100 ms of emulated time after a transfer starts, and the guardian's own log shows the register written 0.6 to 1.4 ms after it was notified. Not covered: the guardian's own death, a write already on the bus, and other devices behind the same IOMMU unit, whose translation also goes off.
+- Killing the supervisor itself takes its SMMUMAN object with it: the device is put in pass-through with VT-d translation off, and the transfer it had started lands in memory it no longer owns (`supervisor-termination`). `fw-qnx-guardian` is a small separate process that launches the supervisor and holds no DMA memory. When the supervisor dies it takes the device from pci-server and clears bus mastering. With it, the pending transfer was dropped and the released page stayed unchanged in 23 of 23 runs (`supervisor-termination-guarded`: once in each of three full runs and twenty repetitions), judged from the device's command register, the engine and the page as read from the host. At the first look after the death the engine was still running and bus mastering was already clear; EDU writes 100 ms of emulated time after a transfer starts, and the guardian's own log shows the register written 0.4 to 1.3 ms after it was notified. Not covered: the guardian's own death, a write already on the bus, and other devices behind the same IOMMU unit, whose translation also goes off.
 
 Publishing results measured on QNX needs written approval from QNX under the non-commercial license, so this repository stays private until that is settled.
 
@@ -92,7 +174,7 @@ Native runs need the licensed QNX SDP 8.0 x86-64 components and QEMU:
 ```sh
 source "$HOME/qnx800/qnxsdp-env.sh"
 make build
-make demo                         # four short native scenes, narrated from judged evidence
+make demo                         # six short native scenes, narrated from judged evidence
 make test-native                  # every native scenario and baseline (about 40 min with KVM)
 make verify-evidence RUN=<dir>    # recompute every verdict of a native run from its recorded dumps, no QNX needed
 NATIVE_PROFILE=quick make test-native
@@ -101,6 +183,12 @@ make check-tla                    # model-check the recovery protocol (needs Jav
 ```
 
 Each command prints the private directory under `evidence/raw-local/` that holds serial logs, page dumps and verdicts. `make report NATIVE_RUN=<directory>` judges a saved run again from its raw evidence.
+
+## License, AI use and timeline
+
+- **License:** MIT, see [LICENSE](LICENSE). QNX components are not included; see [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
+- **AI use:** written with Claude (Anthropic) as a coding assistant. In the product, AI appears only in the evaluation: a blind Claude predictor ranks which driver variants to run. Recovery decisions are made by the supervisor's code from what it observes on the device.
+- **Timeline:** started 2026-11-27 with the specification and the portable recovery model. Native QNX feasibility, the runtime, recovery and the proof matrix were tagged on 2026-12-06, the blind AI evaluation on 2026-12-07, and the guardian and the status node were added on 2026-12-08. Every step is in the commit history.
 
 ## Read more
 

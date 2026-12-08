@@ -1,0 +1,28 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="760" height="326" viewBox="0 0 760 326" font-family="-apple-system,Segoe UI,Helvetica,Arial,sans-serif" role="img" aria-labelledby="title desc">
+<title id="title">Reused buffer corrupted after a crash with DMA in flight</title>
+<desc id="desc">Unsafe immediate reuse (A): 81 of 81; Static SMMUMAN isolation (B): 81 of 81; Dynamic unmap-and-drain (C): 0 of 81; FIREWALL X: 0 of 278</desc>
+<rect width="760" height="326" fill="#ffffff"/>
+<text x="24" y="34" font-size="17" font-weight="600" fill="#191919">Reused buffer corrupted after a crash with DMA in flight</text>
+<text x="24" y="56" font-size="13" fill="#666666">Share of in-flight crashes, same crash plans, QNX 8.0 with emulated VT-d</text>
+<line x1="300.0" y1="78" x2="300.0" y2="262" stroke="#c2c2c2" stroke-width="1"/>
+<text x="300.0" y="280" font-size="12" text-anchor="middle" fill="#666666">0%</text>
+<line x1="490.0" y1="78" x2="490.0" y2="262" stroke="#e7e7e7" stroke-width="1"/>
+<text x="490.0" y="280" font-size="12" text-anchor="middle" fill="#666666">50%</text>
+<line x1="680.0" y1="78" x2="680.0" y2="262" stroke="#e7e7e7" stroke-width="1"/>
+<text x="680.0" y="280" font-size="12" text-anchor="middle" fill="#666666">100%</text>
+<text x="286" y="107.0" font-size="14" font-weight="400" text-anchor="end" fill="#191919">Unsafe immediate reuse (A)</text>
+<text x="286" y="122.0" font-size="11.5" text-anchor="end" fill="#666666">81 of 81 crashes</text>
+<path d="M300,100.0 H676.0 Q680.0,100.0 680.0,104.0 V112.0 Q680.0,116.0 676.0,116.0 H300 Z" fill="#257de0"/>
+<text x="688.0" y="113.0" font-size="13" font-weight="600" fill="#191919">100%</text>
+<text x="286" y="151.0" font-size="14" font-weight="400" text-anchor="end" fill="#191919">Static SMMUMAN isolation (B)</text>
+<text x="286" y="166.0" font-size="11.5" text-anchor="end" fill="#666666">81 of 81 crashes</text>
+<path d="M300,144.0 H676.0 Q680.0,144.0 680.0,148.0 V156.0 Q680.0,160.0 676.0,160.0 H300 Z" fill="#257de0"/>
+<text x="688.0" y="157.0" font-size="13" font-weight="600" fill="#191919">100%</text>
+<text x="286" y="195.0" font-size="14" font-weight="400" text-anchor="end" fill="#191919">Dynamic unmap-and-drain (C)</text>
+<text x="286" y="210.0" font-size="11.5" text-anchor="end" fill="#666666">0 of 81 crashes</text>
+<text x="308.0" y="201.0" font-size="13" font-weight="600" fill="#191919">0%</text>
+<text x="286" y="239.0" font-size="14" font-weight="600" text-anchor="end" fill="#191919">FIREWALL X</text>
+<text x="286" y="254.0" font-size="11.5" text-anchor="end" fill="#666666">0 of 278 crashes</text>
+<text x="308.0" y="245.0" font-size="13" font-weight="600" fill="#191919">0%</text>
+<text x="24" y="310" font-size="11.5" fill="#666666">[NATIVE-HW-EMULATED] full run at 7b2ee5c, judged from the host; drawn by scripts/results-chart.py from its matrix.json</text>
+</svg>
