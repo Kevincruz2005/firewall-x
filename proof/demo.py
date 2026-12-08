@@ -32,6 +32,10 @@ SCENES = (
     qnx_matrix.scenario("demo-4-revocation-not-effective", [], "failed-safe", "outstanding", 1,
                         kind="hold", injections=["revoke-ineffective"],
                         reason="revocation-not-effective"),
+    qnx_matrix.scenario("demo-5-supervisor-killed", [], "supervisor-death", "outstanding", 1,
+                        kind="supervisor-death", injections=["die-after-submit"]),
+    qnx_matrix.scenario("demo-6-supervisor-killed-guarded", [], "guarded", "outstanding", 1,
+                        kind="supervisor-death-guarded", injections=["die-after-submit"]),
 )
 
 
@@ -62,6 +66,17 @@ def verdict_line(verdict):
     if verdict["passed"]:
         return f"  Judge: PASSED, {len(verdict['checks'])} independent checks."
     return f"  Judge: FAILED: {', '.join(failed)}"
+
+
+def status_lines(run):
+    """The service's report through /dev/firewall-status, beside the host's own reading."""
+    reports = [line for line in run.lines if line.startswith("FW_STATUS ")]
+    held = run.checkpoints.get("held")
+    if reports:
+        say(f"  cat /dev/firewall-status: {reports[0][len('FW_STATUS '):]}")
+    if held and held.get("pci"):
+        say(f"  Host reads the device's command register: bus mastering "
+            f"{'on' if held['pci']['bus_master'] else 'off'}.")
 
 
 def scene_unsafe(run_dir, verdict):
@@ -110,6 +125,7 @@ def scene_unenforced(run_dir, verdict):
         say(f"  Attestation probe: unmapped read {attested[0][0]}.")
     spawned = run.find(r"FW spawn generation=(\d+) pid=\d+")
     say(f"  Drivers admitted: {len(spawned)}. The supervisor holds in FAILED_SAFE instead.")
+    status_lines(run)
     say(verdict_line(verdict))
 
 
@@ -125,10 +141,48 @@ def scene_ineffective(run_dir, verdict):
             f"{probes} of them, so verification failed ({reason}).")
     if held:
         say(f"  FAILED_SAFE with {held[0][0]} leases retained; no replacement was started.")
+    status_lines(run)
     say(verdict_line(verdict))
 
 
-NARRATORS = (scene_unsafe, scene_firewall, scene_unenforced, scene_ineffective)
+def supervisor_death(run_dir):
+    run = oracle.Run(run_dir)
+    dying, dead, after = (run.checkpoints.get(name) for name in
+                          ("done-g1", "supervisor-dead", "supervisor-after"))
+    if dead:
+        context = dead["context"]
+        mode = context.get("translation_type")
+        say(f"  The supervisor is killed with a transfer "
+            f"{'running' if dead.get('engine_running') else 'idle'}. Its SMMUMAN object goes with "
+            f"it: VT-d translation {'on' if context.get('translation_enabled') else 'off'}, "
+            f"device {'pass-through' if mode == oracle.PASS_THROUGH else 'translated'}.")
+        if dead.get("pci"):
+            say(f"  Host reads bus mastering: {'on' if dead['pci']['bus_master'] else 'off'}.")
+    if dying and after:
+        changed = after["data"][VICTIM] != dying["data"][VICTIM]
+        say(f"  One second later, the dead supervisor's released buffer: "
+            f"{'CHANGED, the transfer landed in memory nobody owns' if changed else 'unchanged'}.")
+    return run
+
+
+def scene_supervisor(run_dir, verdict):
+    say("5. The supervisor itself is killed, with no guardian.")
+    supervisor_death(run_dir)
+    say(verdict_line(verdict))
+
+
+def scene_guarded(run_dir, verdict):
+    say("6. The same kill, with fw-qnx-guardian watching the supervisor from outside.")
+    run = supervisor_death(run_dir)
+    cleared = run.find(r"FW_GUARD cleared attempts=(\d+) attach_us=(\d+) write_us=(\d+) .*")
+    if cleared:
+        say(f"  Guardian: took the device from pci-server and cleared bus mastering "
+            f"(its own log: {int(cleared[0][2]) / 1000:.1f} ms after it was notified).")
+    say(verdict_line(verdict))
+
+
+NARRATORS = (scene_unsafe, scene_firewall, scene_unenforced, scene_ineffective,
+             scene_supervisor, scene_guarded)
 
 
 def main():
