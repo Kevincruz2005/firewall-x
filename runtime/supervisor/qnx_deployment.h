@@ -19,6 +19,8 @@ int fw_qnx_dma_request(struct qnx_supervisor *server, const struct _msg_info *in
 void fw_qnx_close_driver_connection(struct qnx_supervisor *server, const struct _msg_info *info);
 bool fw_qnx_driver_exited(struct qnx_supervisor *server, pid_t pid, const char *notice);
 _Noreturn void fw_qnx_hold(struct qnx_supervisor *server, const char *operation);
+/* Writes one FW_STATUS line into text (NUL-terminated) and returns its length. */
+size_t fw_qnx_status(const struct qnx_supervisor *server, char *text, size_t size);
 
 struct fw_qnx_deployment *fw_qnx_deployment_open(struct qnx_supervisor *server, int chid);
 int fw_qnx_deployment_pulse(const struct fw_qnx_deployment *service);

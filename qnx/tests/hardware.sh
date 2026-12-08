@@ -63,6 +63,9 @@ case "$kind" in
         echo "FW_TEST hold_alive=$?"
         on -u 48001:48001 /proc/boot/fw-qnx-edu-driver --expect-denied
         echo "FW_TEST outsider_exit=$?"
+        # The service's own report, read as any local process would; judged against the host.
+        toybox cat /dev/firewall-status
+        echo "FW_TEST status_read=$?"
         echo "FW_CHECKPOINT seq=9001 name=held devfn=0x00 bar=0x0 pages=pool"
         read -r answer
         ;;

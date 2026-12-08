@@ -299,6 +299,80 @@ def common_hold_checks(run, verdict, held):
     verdict.check("bus-mastering-disabled", run.has("FW contained bus_master=off"))
     verdict.check("sentinel-never-written", held["data"][SENTINEL] == ZERO_PAGE)
     verdict.check("canary-never-written", held["data"][CANARY] == CANARY_PAGE)
+    judge_status_report(run, verdict, held)
+
+
+STATUS = re.compile(
+    r"FW_STATUS phase=([a-z-]+) generation=(\d+) driver=(running|none) leased=(\d+) pool=(\d+) "
+    r"bus_master=(on|off|none|unreadable) hold_reason=([a-z-]+) restarts_left=(\d+) "
+    r"breaker=(open|closed) failures=(\d+)")
+
+
+def judge_status_report(run, verdict, held):
+    """The service's own report through /dev/firewall-status, checked against the host.
+
+    Runs recorded before the status node existed have no FW_STATUS line and gain no check.
+    """
+    reports = [STATUS.fullmatch(line) for line in run.lines if line.startswith("FW_STATUS")]
+    if not reports:
+        return
+    verdict.check("status-read-once", len(reports) == 1 and all(reports) and
+                  run.has("FW_TEST status_read=0"), len(reports))
+    if len(reports) != 1 or reports[0] is None:
+        return
+    phase, _, driver, leased, pool, bus_master, reason, _, _, _ = reports[0].groups()
+    failed = run.find(r"FW failed_safe generation=\d+ held=(\d+) reason=([a-z-]+)")
+    verdict.check("status-reports-the-hold", phase == "failed-safe" and driver == "none" and
+                  int(pool) == POOL_PAGES and bool(failed) and
+                  (leased, reason) == failed[-1], reports[0].group(0))
+    # Independent of the service: the command register as the host reads it.
+    seen = held.get("pci")
+    verdict.check("status-bus-master-matches-host",
+                  seen is not None and bus_master == ("on" if seen["bus_master"] else "off"),
+                  {"reported": bus_master, "host": seen})
+
+
+def recovery_timing(run):
+    """Supervisor-measured recovery times, kept only where the harness never paused the guest.
+
+    The guest is paused at each FW_CHECKPOINT, so a window that contains one is excluded.
+    Descriptive only: never judged. Absent for runs without FW_TIMING lines.
+    """
+    exits, windows = {}, {"reclaimable": [], "attached": []}
+    excluded = 0
+    for index, line in enumerate(run.lines):
+        found = re.fullmatch(r"FW exit generation=(\d+) pid=\d+ kind=[a-z]+ signal=\d+ notice=[a-z]+",
+                             line)
+        if found:
+            exits[int(found.group(1))] = index
+            continue
+        found = re.fullmatch(r"FW_TIMING retired=(\d+) notice_to_reclaimable_us=(\d+)", line)
+        kind, start = None, None
+        if found:
+            kind, start = "reclaimable", exits.get(int(found.group(1)))
+        else:
+            found = re.fullmatch(r"FW_TIMING generation=(\d+) notice_to_attached_us=(\d+)", line)
+            if found:
+                kind, start = "attached", exits.get(int(found.group(1)) - 1)
+        if kind is None:
+            continue
+        if start is None or any(item.startswith("FW_CHECKPOINT")
+                                for item in run.lines[start:index]):
+            excluded += 1
+            continue
+        windows[kind].append(int(found.group(2)))
+    if not any(windows.values()) and not excluded:
+        return None
+
+    def stats(values):
+        ordered = sorted(values)
+        return {"count": len(ordered), "min_us": ordered[0] if ordered else None,
+                "median_us": ordered[len(ordered) // 2] if ordered else None,
+                "max_us": ordered[-1] if ordered else None}
+
+    return {"notice_to_reclaimable": stats(windows["reclaimable"]),
+            "notice_to_replacement_attached": stats(windows["attached"]),
+            "windows_excluded_for_pauses": excluded}
 
 
 def seconds_between(run, first, second):
@@ -439,6 +513,9 @@ def judge(scenario, run_dir):
                 if scenario["cycles"] >= 5:
                     measurements["resources"] = resources(run, scenario, verdict)
                 measurements.update(summarize(run, facts))
+                timing = recovery_timing(run)
+                if timing is not None:
+                    measurements["recovery_timing"] = timing
                 judge_extras(run, scenario, verdict, facts)
     except (OSError, ValueError, KeyError, IndexError) as error:
         verdict.check("evidence-is-readable-and-complete", False, f"{type(error).__name__}: {error}")

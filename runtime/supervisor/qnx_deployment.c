@@ -1,6 +1,7 @@
 #include "qnx_deployment.h"
 
 #include <errno.h>
+#include <fcntl.h>
 #include <smmu.h>
 #include <stddef.h>
 #include <stdio.h>
@@ -15,10 +16,14 @@
 struct fw_qnx_deployment {
     /* The resource manager supplies the address of this first member. */
     iofunc_attr_t device;
+    /* /dev/firewall-status: a separate node with its own handlers, so a reader can
+     * never reach the driver connection or its devctl surface. */
+    iofunc_attr_t status;
     struct qnx_supervisor *server;
     dispatch_t *dispatch;
     dispatch_context_t *context;
     int registration;
+    int status_registration;
     int death_pulse;
     bool done;
 };
@@ -114,6 +119,59 @@ static int service_timeout(message_context_t *ctp, int code, unsigned flags, voi
     return 0;
 }
 
+static struct fw_qnx_deployment *status_owner(iofunc_attr_t *attr)
+{
+    return (struct fw_qnx_deployment *)((char *)attr - offsetof(struct fw_qnx_deployment, status));
+}
+
+static int status_open(resmgr_context_t *ctp, io_open_t *message, iofunc_attr_t *attr,
+                       void *extra)
+{
+    /* Read-only: any request to write, create or truncate is refused. */
+    if ((message->connect.ioflag & _IO_FLAG_WR) != 0 ||
+        (message->connect.ioflag & (O_CREAT | O_TRUNC)) != 0)
+        return EACCES;
+    return iofunc_open_default(ctp, message, attr, extra);
+}
+
+static int status_read(resmgr_context_t *ctp, io_read_t *message, iofunc_ocb_t *ocb)
+{
+    const int verified = iofunc_read_verify(ctp, message, ocb, NULL);
+    if (verified != EOK)
+        return verified;
+    if ((message->i.xtype & _IO_XTYPE_MASK) != _IO_XTYPE_NONE)
+        return ENOSYS;
+    char text[256];
+    const size_t length = fw_qnx_status(status_owner(ocb->attr)->server, text, sizeof(text));
+    size_t count = 0;
+    if (ocb->offset >= 0 && (uint64_t)ocb->offset < length) {
+        count = length - (size_t)ocb->offset;
+        if (count > message->i.nbytes)
+            count = message->i.nbytes;
+    }
+    const char *start = text + (count != 0 ? (size_t)ocb->offset : 0);
+    ocb->offset += (off_t)count;
+    /* Reply from this stack buffer now; the resource manager must not send it later. */
+    if (MsgReply(ctp->rcvid, (long)count, start, count) == -1)
+        return errno;
+    return _RESMGR_NOREPLY;
+}
+
+static const resmgr_connect_funcs_t status_connect_functions = {
+    .nfuncs = _RESMGR_CONNECT_NFUNCS,
+    .open = status_open
+};
+
+static const resmgr_io_funcs_t status_io_functions = {
+    .nfuncs = _RESMGR_IO_NFUNCS,
+    .read = status_read,
+    .stat = iofunc_stat_default,
+    .close_dup = iofunc_close_dup_default,
+    .close_ocb = iofunc_close_ocb_default,
+    .lock_ocb = iofunc_lock_ocb_default,
+    .unlock_ocb = iofunc_unlock_ocb_default
+};
+
 static const resmgr_connect_funcs_t connect_functions = {
     .nfuncs = _RESMGR_CONNECT_NFUNCS,
     .open = service_open
@@ -139,6 +197,11 @@ bool fw_qnx_deployment_close(struct fw_qnx_deployment *service)
         perror("resmgr_detach /dev/firewall");
         ok = false;
     }
+    if (service->status_registration >= 0 &&
+        resmgr_detach(service->dispatch, service->status_registration, _RESMGR_DETACH_ALL) == -1) {
+        perror("resmgr_detach " FW_QNX_STATUS_PATH);
+        ok = false;
+    }
     if (dispatch_destroy(service->dispatch) == -1) {
         perror("dispatch_destroy");
         ok = false;
@@ -153,6 +216,7 @@ struct fw_qnx_deployment *fw_qnx_deployment_open(struct qnx_supervisor *server, 
     if (service != NULL) {
         service->server = server;
         service->registration = -1;
+        service->status_registration = -1;
         service->dispatch = dispatch_create_channel(chid, 0);
     }
     if (service == NULL || service->dispatch == NULL) {
@@ -171,6 +235,16 @@ struct fw_qnx_deployment *fw_qnx_deployment_open(struct qnx_supervisor *server, 
                                            _FTYPE_ANY, 0, &connect_functions, &io_functions, &service->device);
     if (service->registration == -1) {
         perror("resmgr_attach /dev/firewall");
+        goto fail;
+    }
+    /* Registered before the service drops privileges; pathname registration is locked then. */
+    iofunc_attr_init(&service->status, S_IFCHR | 0444, NULL, NULL);
+    service->status_registration = resmgr_attach(service->dispatch, &attributes,
+                                                 FW_QNX_STATUS_PATH, _FTYPE_ANY, 0,
+                                                 &status_connect_functions, &status_io_functions,
+                                                 &service->status);
+    if (service->status_registration == -1) {
+        perror("resmgr_attach " FW_QNX_STATUS_PATH);
         goto fail;
     }
     service->death_pulse = pulse_attach(service->dispatch, MSG_FLAG_ALLOC_PULSE, 0, service_death, service);

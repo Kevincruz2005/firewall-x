@@ -5,6 +5,8 @@
 
 enum { FW_QNX_PROTOCOL_VERSION = 1 };
 #define FW_QNX_SERVICE_PATH "/dev/firewall"
+/* Read-only, for any local reader: phase and counts, never an address or a lease token. */
+#define FW_QNX_STATUS_PATH "/dev/firewall-status"
 
 enum fw_qnx_operation {
     FW_QNX_ATTACH = 1,

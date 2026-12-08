@@ -50,6 +50,10 @@ struct qnx_supervisor {
     bool diagnostics;
     struct fw_hardware device;
     uint64_t inflight_token;
+    /* Reason of the last terminal hold, reported by the status path. */
+    const char *hold_reason;
+    /* Monotonic time the last death notice was accounted for; 0 when none is pending. */
+    uint64_t notice_ns;
 };
 
 extern char **environ;
@@ -95,6 +99,55 @@ static bool initialize_pool(struct qnx_supervisor *server)
     return fw_supervisor_init(&server->policy, 1, &region, 1, page_size);
 }
 
+/* Monotonic nanoseconds, for the recovery timing lines only. */
+static uint64_t now_ns(void)
+{
+    struct timespec ts;
+    if (clock_gettime(CLOCK_MONOTONIC, &ts) != 0)
+        return 0;
+    return (uint64_t)ts.tv_sec * UINT64_C(1000000000) + (uint64_t)ts.tv_nsec;
+}
+
+static const char *phase_name(enum fw_recovery_phase phase)
+{
+    switch (phase) {
+    case FW_RECOVERY_ACTIVE: return "active";
+    case FW_RECOVERY_CRASH_DETECTED: return "crash-detected";
+    case FW_RECOVERY_QUARANTINED: return "quarantined";
+    case FW_RECOVERY_ACCESS_REVOKED: return "access-revoked";
+    case FW_RECOVERY_QUIESCENCE_VERIFIED: return "quiescence-verified";
+    case FW_RECOVERY_RECLAIMABLE: return "reclaimable";
+    case FW_RECOVERY_RESTARTING: return "restarting";
+    case FW_RECOVERY_FAILED_SAFE: return "failed-safe";
+    }
+    return "unknown";
+}
+
+size_t fw_qnx_status(const struct qnx_supervisor *server, char *text, size_t size)
+{
+    size_t leased = 0;
+    for (size_t index = 0; index < server->policy.pool.count; ++index)
+        leased += server->policy.pool.slots[index].lease.token != 0;
+    /* Read the device itself, so the report can be checked against the host's view. */
+    const char *bus_master = "none";
+    if (server->hardware && server->device.edu.handle != NULL) {
+        pci_cmd_t command = 0;
+        bus_master = pci_device_read_cmd(server->device.edu.bdf, &command) != PCI_ERR_OK ?
+                     "unreadable" : (command & (1u << 2)) != 0 ? "on" : "off";
+    }
+    const struct fw_restart_governor *governor = &server->governor;
+    const int written = snprintf(text, size,
+        "FW_STATUS phase=%s generation=%" PRIu64 " driver=%s leased=%zu pool=%zu "
+        "bus_master=%s hold_reason=%s restarts_left=%u breaker=%s failures=%u\n",
+        phase_name(server->policy.recovery.phase), server->policy.recovery.generation,
+        server->driver > 0 ? "running" : "none", leased, server->policy.pool.count, bus_master,
+        server->hold_reason != NULL ? server->hold_reason : "none", server->replacements,
+        governor->open ? "open" : "closed", governor->failures);
+    if (written < 0)
+        return 0;
+    return (size_t)written < size ? (size_t)written : size - 1;
+}
+
 static void contain_device(struct qnx_supervisor *server)
 {
     if (server->hardware && server->device.edu.handle != NULL)
@@ -105,6 +158,7 @@ static void contain_device(struct qnx_supervisor *server)
 _Noreturn void fw_qnx_hold(struct qnx_supervisor *server, const char *operation)
 {
     perror(operation);
+    server->hold_reason = "internal";
     server->policy.recovery.phase = FW_RECOVERY_FAILED_SAFE;
     contain_device(server);
     for (;;)
@@ -195,6 +249,11 @@ int fw_qnx_driver_request(struct qnx_supervisor *server, const struct _msg_info 
                                          generation, FW_RECOVERY_VERIFIED) != FW_RECOVERY_ADVANCED)
             return EIO;
         printf("FW attached generation=%" PRIu64 " pid=%jd\n", generation, (intmax_t)info->pid);
+        if (server->notice_ns != 0) {
+            printf("FW_TIMING generation=%" PRIu64 " notice_to_attached_us=%" PRIu64 "\n",
+                   generation, (now_ns() - server->notice_ns) / 1000u);
+            server->notice_ns = 0;
+        }
         if (server->hardware && fw_hw_injected(&server->device, FW_INJECT_STRAY_WRITE))
             printf("FW stray_write generation=%" PRIu64 " submitted=%d\n", generation,
                    fw_hw_stray_write(&server->device) ? 1 : 0);
@@ -347,6 +406,8 @@ static void announce_hold(const struct qnx_supervisor *server)
 static void record_hold(struct qnx_supervisor *server, uint64_t generation, const char *reason)
 {
     server->policy.recovery.phase = FW_RECOVERY_FAILED_SAFE;
+    server->hold_reason = reason;
+    server->notice_ns = 0;
     contain_device(server);
     struct fw_recovery_inventory inventory;
     if (!fw_supervisor_recovery_inventory(&server->policy, generation, &inventory)) {
@@ -435,6 +496,7 @@ static bool account_for_exit(struct qnx_supervisor *server, const char *notice)
 {
     if (server->driver <= 0)
         return false;
+    const uint64_t noticed = now_ns();
 
     int status;
     pid_t reaped;
@@ -453,6 +515,7 @@ static bool account_for_exit(struct qnx_supervisor *server, const char *notice)
            WIFSIGNALED(status) ? WTERMSIG(status) : 0, notice);
     server->driver_retired = server->driver;
     server->driver = 0;
+    server->notice_ns = noticed;
     server->scoid = -1;
     server->coid = -1;
 
@@ -508,6 +571,8 @@ static bool account_for_exit(struct qnx_supervisor *server, const char *notice)
         return false;
     }
     printf("FW reclaimable generation=%" PRIu64 " backend=%s\n", generation, backend);
+    printf("FW_TIMING retired=%" PRIu64 " notice_to_reclaimable_us=%" PRIu64 "\n", generation,
+           (now_ns() - server->notice_ns) / 1000u);
 
     if (normal && server->replacements == 0) {
         if (server->hardware) {
