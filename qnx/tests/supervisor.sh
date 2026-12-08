@@ -92,6 +92,14 @@ for reason in $reasons; do
         echo "FW_TEST policy_pid=$supervisor"
         pidin -p "$supervisor" abilities
         echo "FW_TEST policy_inspection=$?"
+        # The read-only status node: any uid may read it, nobody may write it.
+        on -u 48002:48002 toybox cat /dev/firewall-status
+        echo "FW_TEST status_nonroot_read=$?"
+        if (echo probe > /dev/firewall-status) 2>/dev/null; then
+            echo "FW_TEST status_write_refused=1"
+        else
+            echo "FW_TEST status_write_refused=0"
+        fi
         echo "FW_BACKING before pid=$supervisor status=$before_status"
         toybox cat "$before"
         echo "FW_BACKING after pid=$supervisor"

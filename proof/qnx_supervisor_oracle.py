@@ -226,9 +226,15 @@ def verify(serial, deployment_hold=None, *, require_backing=False):
             raise ValueError(f"{reason} hold did not retain its lease and keep the supervisor alive")
         audit = lines[end + len(hold):]
         if deployed:
-            if (len(audit) != 2 or re.fullmatch(r"FW_TEST policy_pid=[1-9][0-9]*", audit[0]) is None
+            if (len(audit) != 4 or re.fullmatch(r"FW_TEST policy_pid=[1-9][0-9]*", audit[0]) is None
                     or audit[1] != "FW_TEST policy_inspection=0"):
                 raise ValueError("missing independent QNX ability inspection")
+            if audit[2:] != ["FW_TEST status_nonroot_read=0", "FW_TEST status_write_refused=0"]:
+                raise ValueError(f"{reason} hold: status node not readable by another uid or not read-only")
+            reports = [line for line in serial_lines if line.startswith("FW_STATUS ")]
+            if not any(line.startswith("FW_STATUS phase=failed-safe ") and
+                       f" hold_reason={reason} " in line for line in reports):
+                raise ValueError(f"{reason} hold: status node did not report the hold")
             verify_service_policy(serial_lines, audit[0])
             if check_backing:
                 verify_backing(serial_lines, reason, audit[0])
