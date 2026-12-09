@@ -108,7 +108,11 @@ How this maps to the QNX technologies named in the rules:
 
 ## Where it matters
 
-QNX runs in cars, medical devices and industrial controllers, where drivers are restarted instead of rebooting the system. Safety standards for those markets ask that one component cannot corrupt another's memory ("freedom from interference"). A restarted DMA driver is a gap in that argument: the process is gone but its device transfers are not. FIREWALL X shows one way to close that gap with mechanisms QNX already has and an IOMMU. It has not been assessed against any standard.
+QNX runs in cars, medical devices and industrial controllers. In QNX each driver is an ordinary process in its own address space, and [QNX's own guide](https://www.qnx.com/developers/docs/8.0/com.qnx.doc.neutrino.user_guide/topic/os_intro_Unique.html) notes that "you can usually stop and restart a driver without rebooting the system". That is how these systems keep running through a driver fault.
+
+A process's memory protection is enforced by the CPU's MMU. A device doing DMA writes physical memory directly, and only an IOMMU restricts it. So when a DMA driver is restarted, the process is gone but the transfers it started are not, and neither is the device's access to the old driver's buffers. In these markets the devices that do DMA include camera and image-processing pipelines, Ethernet controllers and storage controllers. A late write from one of them into memory that now belongs to the restarted driver, or to anything else, is a fault crossing from one component into another. Safety standards for these markets, such as ISO 26262 for road vehicles, ask the system's safety argument to rule that out ("freedom from interference").
+
+FIREWALL X closes that gap with mechanisms QNX already has and an IOMMU, and it keeps the recovery path bounded. The death of a driver arrives as a kernel pulse, message waits are bounded with `TimerTimeout`, and device drains have fixed limits. A recovery that cannot be shown safe within those limits ends in `FAILED_SAFE` instead of a longer wait, so the worst case is known in advance. It has not been assessed against any standard.
 
 ## Results
 
