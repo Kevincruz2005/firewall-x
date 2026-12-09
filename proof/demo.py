@@ -1,4 +1,4 @@
-"""Live demonstration: boot four short native scenarios and narrate the evidence.
+"""Live demonstration: boot nine short native scenarios and narrate the evidence.
 
     source ~/qnx800/qnxsdp-env.sh
     make demo
@@ -18,7 +18,7 @@ import tempfile
 from pathlib import Path
 
 from dashboard.timeline import timeline
-from proof import qnx_matrix, qnx_matrix_oracle as oracle
+from proof import qnx_matrix, qnx_matrix_oracle as oracle, qnx_nic, qnx_rollback
 
 ROOT = Path(__file__).resolve().parent.parent
 VICTIM = oracle.VICTIM
@@ -36,7 +36,23 @@ SCENES = (
                         kind="supervisor-death", injections=["die-after-submit"]),
     qnx_matrix.scenario("demo-6-supervisor-killed-guarded", [], "guarded", "outstanding", 1,
                         kind="supervisor-death-guarded", injections=["die-after-submit"]),
+    qnx_matrix.scenario("demo-7-nic-unsafe-reuse", [], "negative-control", "posted", 2,
+                        kind="nic", policy="unsafe"),
+    qnx_matrix.scenario("demo-8-nic-firewall", [], "protected", "posted", 2, kind="nic"),
+    qnx_matrix.scenario("demo-9-rollback", [], "rolled-back", "outstanding", 6,
+                        kind="rollback", restart=qnx_rollback.LIMIT),
 )
+# Each emulator takes 1 GiB; six at a time fits a 16 GiB host.
+PARALLEL = 6
+
+
+def execute(entry, out, accel, artifacts):
+    """Boot and judge one scene with the runner its device and judge belong to."""
+    if entry["kind"] == "nic":
+        return qnx_nic.execute(entry, out, accel, artifacts)
+    if entry["kind"] == "rollback":
+        return qnx_rollback.execute(entry, out, accel, artifacts)
+    return qnx_matrix.execute(entry, out, accel, artifacts)
 
 
 def say(text=""):
@@ -181,8 +197,60 @@ def scene_guarded(run_dir, verdict):
     say(verdict_line(verdict))
 
 
+def frames(numbers):
+    return ", ".join(f"#{n}" for n in numbers)
+
+
+def scene_nic_unsafe(run_dir, verdict):
+    measured = verdict["measurements"]
+    say("7. A network card (QEMU's e1000), baseline (a). The driver posts a receive buffer and is")
+    say("  killed; its pages are reused at once while the host keeps sending numbered frames.")
+    for generation, overwrite in sorted(measured.get("overwrites", {}).items(),
+                                        key=lambda item: int(item[0])):
+        say(f"  g{generation} marked its pages; one second later page {overwrite['pages'][0]} "
+            f"held frame {frames(overwrite['frames'])} from the wire.")
+    say(f"  Reused pages overwritten: {measured.get('markers_overwritten')} of "
+        f"{measured.get('trials')}.")
+    say(verdict_line(verdict))
+
+
+def scene_nic_firewall(run_dir, verdict):
+    measured = verdict["measurements"]
+    run = oracle.Run(run_dir)
+    retired = run.find(r"FW retirement generation=1 policy=firewall outstanding=\d held=(\d+) "
+                       r"revoked=(\d+) probes_refused=(\d+) reason=([a-z-]+)")
+    say("8. The same crash on the network card under FIREWALL X.")
+    if retired:
+        held, revoked, probes, _ = retired[0]
+        say(f"  Supervisor: revoked {revoked} of {held} pages, stopped the receiver, and saw the "
+            f"card refused a read of {probes} of them before reuse.")
+    say(f"  Reused pages overwritten: {measured.get('markers_overwritten')} of "
+        f"{measured.get('trials')}. The next driver then received frame "
+        f"#{measured.get('final_frame')} from the wire.")
+    say(verdict_line(verdict))
+
+
+def scene_rollback(run_dir, verdict):
+    measured = verdict["measurements"]
+    run = oracle.Run(run_dir)
+    rolled = run.find(r"FW rollback generation=(\d+) failures=(\d+) driver=(\S+)")
+    say("9. A faulty driver update, killed with DMA in flight each time it starts.")
+    faulty = ", ".join(str(g) for g in measured.get("faulty_generations", []))
+    say(f"  Generations {faulty} ran the update; VT-d "
+        f"refused {measured.get('rejected_in_flight_writes')} late write(s).")
+    if rolled:
+        say(f"  The restart breaker opened at g{rolled[0][0]}; after that generation's verified "
+            f"retirement the supervisor rolled back to {rolled[0][2]}.")
+    good = measured.get("known_good_generations", [])
+    matched = sum(1 for g in good
+                  if (str(g), "1") in run.find(r"FW_DRV roundtrip generation=(\d+) matched=([01])"))
+    say(f"  The known-good driver ran {len(good)} generations; round trips matched in {matched}.")
+    say(verdict_line(verdict))
+
+
 NARRATORS = (scene_unsafe, scene_firewall, scene_unenforced, scene_ineffective,
-             scene_supervisor, scene_guarded)
+             scene_supervisor, scene_guarded, scene_nic_unsafe, scene_nic_firewall,
+             scene_rollback)
 
 
 def main():
@@ -202,8 +270,8 @@ def main():
     say(f"QNX 8.0 on QEMU q35 with emulated Intel VT-d ({arguments.accel}). "
         f"Booting {len(SCENES)} scenarios; evidence in {out}")
     say()
-    with concurrent.futures.ProcessPoolExecutor(max_workers=len(SCENES)) as pool:
-        verdicts = list(pool.map(qnx_matrix.execute, SCENES, [out] * len(SCENES),
+    with concurrent.futures.ProcessPoolExecutor(max_workers=PARALLEL) as pool:
+        verdicts = list(pool.map(execute, SCENES, [out] * len(SCENES),
                                  [arguments.accel] * len(SCENES), [artifacts] * len(SCENES)))
     for scene, narrate, verdict in zip(SCENES, NARRATORS, verdicts):
         try:

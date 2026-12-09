@@ -186,7 +186,7 @@ Native runs need the licensed QNX SDP 8.0 x86-64 components and QEMU:
 ```sh
 source "$HOME/qnx800/qnxsdp-env.sh"
 make build
-make demo                         # six short native scenes, narrated from judged evidence
+make demo                         # nine short native scenes, narrated from judged evidence
 make test-native                  # every native scenario and baseline (about 40 min with KVM)
 make verify-evidence RUN=<dir>    # recompute every verdict of a native run from its recorded dumps, no QNX needed
 make verify-published             # the same for the run published in evidence/native

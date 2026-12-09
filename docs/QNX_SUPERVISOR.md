@@ -66,7 +66,7 @@ With the licensed QNX SDP 8.0 installed, from the repository root:
 ```sh
 source "$HOME/qnx800/qnxsdp-env.sh"
 make build          # host suite, supervisor, driver, workload, Phase 0 image
-make demo           # six short native scenes, narrated from judged evidence
+make demo           # nine short native scenes, narrated from judged evidence
 make test-native    # every native scenario and baseline, then the report
 ```
 
