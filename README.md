@@ -154,7 +154,7 @@ FIREWALL X is a supervisor model, not an in-process library. The device owner is
 3. `FW_QNX_DMA_WRITE` and `FW_QNX_DMA_READ` copy bytes into and out of the leased page. `FW_QNX_DMA_TO_DEVICE` and `FW_QNX_DMA_FROM_DEVICE` submit a transfer between that page and the device. `FW_QNX_DMA_STATUS` reports whether the engine is running.
 4. `FW_QNX_COMPLETE` returns the lease. It is refused with `EBUSY` while a transfer is still in the engine. `FW_QNX_FINISH` ends the generation in an orderly way.
 
-[`proof/qnx_edu_driver.c`](proof/qnx_edu_driver.c) is a complete example, about 300 lines.
+[`proof/qnx_edu_driver.c`](proof/qnx_edu_driver.c) is a complete example, about 300 lines. On the e1000, `FW_QNX_DMA_FROM_DEVICE` posts one receive buffer, `FW_QNX_DMA_TO_DEVICE` transmits, and `FW_QNX_DMA_STATUS` reports a posted receive not yet consumed; [`proof/qnx_nic_driver.c`](proof/qnx_nic_driver.c) is the example.
 
 What is generic and what is device-specific:
 

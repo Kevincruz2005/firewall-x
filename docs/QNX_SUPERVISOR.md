@@ -1,6 +1,6 @@
 # QNX supervisor
 
-`fw-qnx-supervisor --service --hardware` is the FIREWALL X runtime on QNX 8.0. It owns one QEMU EDU DMA function, the IOMMU domain that confines it and every byte of DMA memory. Drivers run as separate unprivileged processes and reach the device only through `/dev/firewall`. When a driver dies, the supervisor quarantines its generation and starts a replacement only after it has seen the device refused access to every retired buffer and seen the engine stop. Otherwise it holds the resources in `FAILED_SAFE`. [Recovery contract](../contracts/RECOVERY.md)
+`fw-qnx-supervisor --service --hardware` is the FIREWALL X runtime on QNX 8.0. It owns one PCI DMA function (QEMU's EDU engine by default, or QEMU's e1000 network card with `--nic`), the IOMMU domain that confines it and every byte of DMA memory. Drivers run as separate unprivileged processes and reach the device only through `/dev/firewall`. When a driver dies, the supervisor quarantines its generation and starts a replacement only after it has seen the device refused access to every retired buffer and seen the engine stop. Otherwise it holds the resources in `FAILED_SAFE`. [Recovery contract](../contracts/RECOVERY.md)
 
 All results on this page are `[NATIVE-HW-EMULATED]`: QNX 8.0 on QEMU 8.2.2 `pc-q35-8.2` with emulated Intel VT-d, not a physical machine.
 
@@ -30,6 +30,8 @@ Trusted: the supervisor, the QNX kernel and SMMUMAN, the IOMMU. Out of scope: co
 6. **Retire on death.** The QNX death pulse and `waitpid` identify the exact child. The generation is quarantined. Every held page is revoked first, because EDU cannot cancel a started transfer. The supervisor waits up to 2 s for the engine's RUN bit to clear, then reads each revoked page with the device and requires SMMUMAN to record the refusal. It waits for the engine again, overwrites the device's internal buffer from the zero sentinel because EDU has no reset, and only then marks the generation reclaimable.
 7. **Restart.** Attest again, spawn the replacement, admit it at its first attach.
 
+On the e1000 the same steps apply with the card's own mechanism. A transfer is one posted receive buffer (`FW_QNX_DMA_FROM_DEVICE`) or a transmit (`FW_QNX_DMA_TO_DEVICE`), and the status reports a posted receive not yet consumed. The descriptor rings live in a supervisor page that is mapped for the card and never leased. Retirement revokes every held page, clears the receiver's enable bit and requires it to read back clear within 2 s, has the card transmit one byte from each revoked page and requires SMMUMAN to record the refused read, then resets the rings. Attestation is the read probe only, because QEMU's e1000 loopback did not work. [Backend](../runtime/supervisor/qnx_nic.c)
+
 Any failed or unknown observation enters `FAILED_SAFE`: bus mastering off, every lease, page and mapping retained, no replacement, and the process stays alive.
 
 ## Observed limits
@@ -38,7 +40,8 @@ Any failed or unknown observation enters `FAILED_SAFE`: bus mastering off, every
 - **Recovery time measures the emulated device.** The supervisor prints the time from a death notice to reclaimable and to the replacement's attach, and the judge reports it only where the harness never paused the guest. Under the FIREWALL X policy with leases held it was about 0.4-0.5 s in the full run: a drain and four EDU transfers (three probes and a scrub), each 100 ms of emulated time. That is the EDU model's timer, not QNX, so it is reported and never judged.
 - **Two EDU functions on the default q35 machine** made SMMUMAN reject the emulator's DMAR table. The concurrent-workload scenario removes the unused SATA controller. The cause is not established.
 - **QEMU records no fault for a write through a cached read-only translation**, so attestation probes unmapped pages.
-- **Device-specific.** The retirement ordering follows EDU's model: one engine, a RUN bit that clears after every attempt, no reset and a 28-bit DMA mask. Another device needs its own documented drain or reset. Device addresses equal physical addresses in this backend; the types stay distinct in the code.
+- **Device-specific.** The retirement ordering follows each device's QEMU model. EDU: one engine, a RUN bit that clears after every attempt, no reset and a 28-bit DMA mask. e1000: a receiver that stops when its enable bit is cleared, and a descriptor status that reports a receive complete even when VT-d refused the write, so it is never used as evidence. Another device needs its own documented drain or reset.
+- **The e1000 probe is a transmit.** If a revoke silently fails, the probe that succeeds puts one byte of the page on the wire before the hold (`nic-revoke-ineffective`, recorded in `card.log`); a refused probe transmits zeros. In the published e1000 runs no frame reached the IOMMU: the receiver was stopped before the next frame arrived. Device addresses equal physical addresses in this backend; the types stay distinct in the code.
 - **Mediated data path.** A copy per access and 64 bytes per message suit the evaluation, not a high-rate device.
 
 ## Process-security policy
@@ -63,7 +66,7 @@ With the licensed QNX SDP 8.0 installed, from the repository root:
 ```sh
 source "$HOME/qnx800/qnxsdp-env.sh"
 make build          # host suite, supervisor, driver, workload, Phase 0 image
-make demo           # four short native scenes, narrated from judged evidence
+make demo           # six short native scenes, narrated from judged evidence
 make test-native    # every native scenario and baseline, then the report
 ```
 
@@ -73,10 +76,11 @@ Inside a hardware image the service starts like this, with the driver's plan as 
 
 ```sh
 /proc/boot/fw-qnx-supervisor --service --hardware [--policy firewall|dynamic|static|unsafe] \
-    [--inject NAME[,NAME]] [--pages N] [--cycles N] [--diagnostics] /proc/boot/fw-qnx-edu-driver PLAN
+    [--nic] [--inject NAME[,NAME]] [--pages N] [--cycles N] [--diagnostics] \
+    /proc/boot/fw-qnx-edu-driver PLAN      # or /proc/boot/fw-qnx-nic-driver with --nic
 ```
 
-Only `firewall` is the product. The other policies and every `--inject` exist for the matched baselines and fault injection. [Guest test script](../qnx/tests/hardware.sh) · [Matrix runner](../proof/qnx_matrix.py)
+Only `firewall` is the product. The other policies and every `--inject` exist for the matched baselines and fault injection. [Guest test script](../qnx/tests/hardware.sh) · [Matrix runner](../proof/qnx_matrix.py) · [Network-card runner](../proof/qnx_nic.py)
 
 ## How verdicts are reached
 
