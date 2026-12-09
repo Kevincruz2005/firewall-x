@@ -82,7 +82,7 @@ Each refusal is checked by the host-side judge in the full run; the check names 
 ## Target and toolchain
 
 - **OS:** QNX SDP 8.0 (guest `QNX 8.0.0 x86pc`), native x86-64.
-- **Target:** QEMU 8.2.2, machine `pc-q35` with `intel-iommu` and the `edu` PCI DMA device (`1234:11e8`), in KVM or TCG mode.
+- **Target:** QEMU 8.2.2, machine `pc-q35` with `intel-iommu` and the `edu` PCI DMA device (`1234:11e8`), in KVM or TCG mode; the network-card scenarios add an `e1000` (`8086:100e`) on a UDP socket to the host.
 - **Toolchain:** `qcc` (GCC 12.2.0) from the QNX SDP for the target; any C11 compiler, GNU Make and Python 3 for the portable checks and the host-side judge.
 - **Not included:** no QNX source, headers, binaries, boot images or license files. Each user needs their own licensed SDP; see [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
 
@@ -93,7 +93,7 @@ Each refusal is checked by the host-side judge in the full run; the check names 
 | IOMMU domain, per-page mappings, revocation and attestation through SMMUMAN (`smmu_obj_create`, `smmu_mapping_add`, `smmu_init`) | [`runtime/iommu/qnx_domain.c`](runtime/iommu/qnx_domain.c) |
 | `/dev/firewall` resource manager and driver authentication (`resmgr_attach`); read-only `/dev/firewall-status` with its own handlers | [`runtime/supervisor/qnx_deployment.c`](runtime/supervisor/qnx_deployment.c) |
 | Message-passing supervisor, death notification and recovery sequencing (`ChannelCreate`, `MsgReceive`, `procmgr_event_notify_add`) | [`runtime/supervisor/qnx_supervisor.c`](runtime/supervisor/qnx_supervisor.c) |
-| PCI discovery and the EDU function (`pci_device_find`, `pci_device_attach`) | [`runtime/drivers/qnx_edu.c`](runtime/drivers/qnx_edu.c) |
+| PCI discovery and the device functions (`pci_device_find`, `pci_device_attach`) | [`runtime/drivers/qnx_edu.c`](runtime/drivers/qnx_edu.c), [`runtime/drivers/qnx_e1000.c`](runtime/drivers/qnx_e1000.c) |
 | Physically contiguous DMA backing from typed memory (`posix_typed_mem_open`) | [`runtime/memory/qnx_backing.c`](runtime/memory/qnx_backing.c) |
 | Guardian that clears bus mastering when the device owner dies (`posix_spawn`, `waitpid`, `pci_device_attach`, `pci_device_write_cmd`) | [`runtime/guardian/qnx_guardian.c`](runtime/guardian/qnx_guardian.c) |
 | Boot images with `smmuman smmu vtd require` | [`qnx/buildfiles`](qnx/buildfiles) |
@@ -128,6 +128,23 @@ All results are from QNX 8.0 on QEMU 8.2.2 with emulated Intel VT-d and the EDU 
 
 QNX confirmed on the [hackathon forum](https://qnx.devpost.com/forum_topics/45882) that entrants may publish measurements of their own software. These results measure FIREWALL X and its baselines; none of them times QNX itself or compares it with another operating system.
 
+## A network card
+
+The same recovery on a second device: QEMU's e1000 network card (the Intel 82540EM model), whose receive path writes incoming frames into memory by DMA `[NATIVE-HW-EMULATED]`. A driver posts a receive buffer and is killed before the next frame arrives. Throughout the run the host sends a numbered Ethernet frame every 400 ms and logs each one, so any frame later found in memory can be named.
+
+| Recovery policy | Crashes with a receive posted | Reused page overwritten by a frame from the wire |
+|---|---:|---:|
+| Unsafe immediate reuse (baseline A) | 10 | **10** |
+| **FIREWALL X** | 10 | **0** |
+
+On this card FIREWALL X removes each held page from the card's IOMMU domain, stops the receiver and checks that it reads back stopped. It then asks the card to transmit one byte from each page and requires VT-d to refuse the read. Only then are the receive rings reset and the pages handed out. In these runs the receiver was stopped before the next frame arrived, so no frame reached the IOMMU: what protected the pages was the receiver stop, with the mapping removal proven by refused reads. The card's own completion status is never used, because QEMU's e1000 marks a receive complete even when VT-d refused the write.
+
+When a mechanism fails without reporting it:
+- **Revocation reports success and removes nothing (synthetic).** The probe read was not refused, so FIREWALL X held all 3 leases in `FAILED_SAFE` and started no replacement; the page table read from the host shows the pages still mapped. Dynamic unmap-and-drain (baseline C) with the same fault reclaimed the pages after each of its 10 crashes without noticing. No page was overwritten under it either, because stopping the receiver was enough on this card.
+- **A receiver that does not stop (injected).** `FAILED_SAFE` with the leases retained and bus mastering off; the posted page stayed unchanged.
+
+Limits: QEMU's model only; a real controller has its own receive-disable and reset procedure. The probe is a transmit, so when a revoke silently fails, the probe that succeeds puts one byte of the page on the wire before the hold (recorded in the run's `card.log`); a refused probe transmits zeros. QEMU's e1000 loopback did not work, so there is no write probe. These five scenarios are separate from the 37-scenario matrix and its 19 rows. The run is in [`evidence/native`](evidence/native); `make verify-published-nic` judges it again with Python 3 only.
+
 ## Using it with your own driver
 
 FIREWALL X is a supervisor model, not an in-process library. The device owner is the trusted process; your driver is an unprivileged process that does the device's work through `/dev/firewall` (`devctl`, requests defined in [`qnx_protocol.h`](runtime/supervisor/qnx_protocol.h)):
@@ -146,10 +163,11 @@ What is generic and what is device-specific:
 | Recovery policy and state machine, restart pacing | [`runtime/recovery/`](runtime/recovery) | No |
 | Lease and DMA page ownership | [`runtime/memory/dma_pool.c`](runtime/memory/dma_pool.c) | No |
 | IOMMU domain, revocation and attestation (SMMUMAN) | [`runtime/iommu/`](runtime/iommu) | Only the device's PCI identity |
-| PCI claim, register access, start and drain | [`runtime/drivers/qnx_edu.c`](runtime/drivers/qnx_edu.c) | **Yes.** The drain and reset steps follow the EDU model. |
+| PCI claim, register access, start and drain | [`runtime/drivers/qnx_edu.c`](runtime/drivers/qnx_edu.c), [`runtime/drivers/qnx_e1000.c`](runtime/drivers/qnx_e1000.c) | **Yes.** The drain and reset steps follow each device's QEMU model. |
+| How a device's transfer is started, stopped and probed | [`runtime/supervisor/qnx_hardware.c`](runtime/supervisor/qnx_hardware.c) (EDU), [`runtime/supervisor/qnx_nic.c`](runtime/supervisor/qnx_nic.c) (e1000) | **Yes**, about 250 lines for the e1000. |
 | Guardian for the owner's own death | [`runtime/guardian/`](runtime/guardian) | PCI ids on its command line, but it only helps a device that honours bus mastering and has not yet issued the write when the guardian acts. A device that binds its DMA targets when a command is submitted is not covered. |
 
-Limits to know before reusing it: the data path is mediated, so each access is a copy of at most 64 bytes, which suits this evaluation and not a high-rate device. Another device needs its own documented way to drain or reset, which is a real porting cost. Only the EDU device was exercised. The rest is in [QNX supervisor](docs/QNX_SUPERVISOR.md).
+Limits to know before reusing it: the data path is mediated, so each access is a copy of at most 64 bytes, which suits this evaluation and not a high-rate device. Another device needs its own documented way to drain or reset, which is a real porting cost. Two devices were exercised, both QEMU models: the EDU DMA engine and the e1000's receive path. The rest is in [QNX supervisor](docs/QNX_SUPERVISOR.md).
 
 ## Run it
 
@@ -170,6 +188,8 @@ make demo                         # six short native scenes, narrated from judge
 make test-native                  # every native scenario and baseline (about 40 min with KVM)
 make verify-evidence RUN=<dir>    # recompute every verdict of a native run from its recorded dumps, no QNX needed
 make verify-published             # the same for the run published in evidence/native
+make test-native-nic              # the five network-card scenarios (about a minute with KVM)
+make verify-published-nic         # recompute the published network-card run, no QNX needed
 python3 -m proof.qnx_matrix --only crash-outstanding   # rerun one scenario from its fixed seed and judge it
 NATIVE_PROFILE=quick make test-native
 make qnx-phase0-boot              # the original feasibility gate
@@ -182,7 +202,7 @@ Each command prints the private directory under `evidence/raw-local/` that holds
 
 - **License:** MIT, see [LICENSE](LICENSE). QNX components are not included; see [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
 - **AI use:** written with Claude (Anthropic) as a coding assistant. In the product, AI appears only in the evaluation: a blind Claude predictor ranks which driver variants to run. Recovery decisions are made by the supervisor's code from what it observes on the device.
-- **Timeline:** started 2026-11-27 with the specification and the portable recovery model. Native QNX feasibility, the runtime, recovery and the proof matrix were tagged on 2026-12-06, the blind AI evaluation on 2026-12-07, and the guardian and the status node were added on 2026-12-08. The commit history keeps the original dates.
+- **Timeline:** started 2026-11-27 with the specification and the portable recovery model. Native QNX feasibility, the runtime, recovery and the proof matrix were tagged on 2026-12-06, the blind AI evaluation on 2026-12-07, the guardian and the status node were added on 2026-12-08, and the network card on 2026-12-09. The commit history keeps the original dates.
 
 ## Read more
 
