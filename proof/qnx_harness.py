@@ -17,6 +17,8 @@ import tempfile
 import time
 from pathlib import Path
 
+from proof.qnx_wire import WireSender
+
 
 PAGE_BYTES = 4096
 MAX_CHECKPOINTS = 5000
@@ -174,8 +176,12 @@ def inspect(qmp, match, pages_dir, ordinal, pool):
     return record
 
 
-def run(image, run_dir, accel, seconds, abort_pattern=None, edu_count=1):
-    """Return the emulator exit status. Evidence is written below run_dir."""
+def run(image, run_dir, accel, seconds, abort_pattern=None, edu_count=1, wire=False):
+    """Return the emulator exit status. Evidence is written below run_dir.
+
+    With wire, the guest gets an e1000 and the host sends it numbered frames from
+    the moment the scenario starts (proof/qnx_wire.py).
+    """
     run_dir = run_dir.resolve()
     pages_dir = run_dir / "pages"
     pages_dir.mkdir(mode=0o700)
@@ -186,6 +192,9 @@ def run(image, run_dir, accel, seconds, abort_pattern=None, edu_count=1):
         QNX_ACCEL=accel, QNX_TIMEOUT_SECONDS=str(seconds), QNX_QMP_SOCKET=socket_path,
         QNX_VTD_TRACE=str(run_dir / "vtd.log"), QNX_EDU_COUNT=str(edu_count),
     )
+    sender = WireSender(run_dir / "wire.log") if wire else None
+    if sender is not None:
+        environment["QNX_NIC_PORTS"] = sender.ports
     launcher = Path(__file__).resolve().parent.parent / "scripts" / "run-qnx.sh"
     abort = re.compile(abort_pattern) if abort_pattern else None
     qmp = None
@@ -212,6 +221,8 @@ def run(image, run_dir, accel, seconds, abort_pattern=None, edu_count=1):
                 # Host arrival times, for diagnosing stalls. Never used in verdicts.
                 timeline.write(f"{time.monotonic() - started:9.3f} {clean}")
                 timeline.flush()
+                if sender is not None and clean.startswith("FW_TEST scenario "):
+                    sender.begin()
                 match = CHECKPOINT.fullmatch(clean.rstrip("\n"))
                 announced = POOL.fullmatch(clean.rstrip("\n"))
                 if announced:
@@ -235,6 +246,8 @@ def run(image, run_dir, accel, seconds, abort_pattern=None, edu_count=1):
                     break
         return process.wait(timeout=seconds + 15)
     finally:
+        if sender is not None:
+            sender.stop()
         if process.poll() is None:
             process.kill()
             process.wait()
