@@ -46,6 +46,7 @@ static int service_open(resmgr_context_t *ctp, io_open_t *message, iofunc_attr_t
         return EACCES;
     if ((message->connect.ioflag & (_IO_FLAG_RD | _IO_FLAG_WR)) != (_IO_FLAG_RD | _IO_FLAG_WR))
         return EACCES;
+    fw_qnx_note_driver_open(service->server, &ctp->info);
     return iofunc_open_default(ctp, message, device, extra);
 }
 

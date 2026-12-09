@@ -12,6 +12,8 @@ struct qnx_supervisor;
 struct fw_qnx_deployment;
 
 bool fw_qnx_managed_sender(const struct qnx_supervisor *server, const struct _msg_info *info);
+/* With --driver-type, reports the security type the driver's open arrived with. */
+void fw_qnx_note_driver_open(struct qnx_supervisor *server, const struct _msg_info *info);
 int fw_qnx_driver_request(struct qnx_supervisor *server, const struct _msg_info *info,
                          const struct fw_qnx_request *request, struct fw_qnx_reply *reply);
 int fw_qnx_dma_request(struct qnx_supervisor *server, const struct _msg_info *info,

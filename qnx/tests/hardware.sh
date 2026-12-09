@@ -6,6 +6,21 @@ echo "FW_TEST scenario kind=$kind policy=$policy inject=$inject cycles=$cycles p
 # driver's checkpoints are answered over it.
 exec 3<&0
 
+# Images built with the security policy (proof/qnx_secpol.py) carry it at
+# /proc/boot/secpol.bin. It is pushed here, once, before any FIREWALL X process
+# starts; a second push must be refused. The supervisor then runs as
+# fw_supervisor_t, and every process it starts becomes fw_driver_t.
+typed=
+drivertype=
+if [ -e /proc/boot/secpol.bin ]; then
+    secpolpush
+    echo "FW_TEST secpol_push=$?"
+    secpolpush
+    echo "FW_TEST secpol_second_push=$?"
+    typed="on -T fw_supervisor_t"
+    drivertype="--driver-type fw_driver_t"
+fi
+
 # Restart pacing is off unless the mode line carries LIMIT:BASE_MS:CAP_MS.
 pacing=
 # Only the guarded scenario runs the supervisor under fw-qnx-guardian.
@@ -51,8 +66,8 @@ case "$kind" in
 esac
 
 service() {
-    $guard fw-qnx-supervisor --service --hardware $device --policy "$policy" --inject "$inject" \
-        --pages 3 --cycles "$cycles" $pacing $fallback $leased --diagnostics "$driver" "$plan"
+    $guard $typed fw-qnx-supervisor --service --hardware $device --policy "$policy" --inject "$inject" \
+        --pages 3 --cycles "$cycles" $pacing $fallback $leased $drivertype --diagnostics "$driver" "$plan"
 }
 
 case "$kind" in
@@ -139,6 +154,32 @@ case "$kind" in
         # An observation interval, not a synchronization step.
         toybox sleep 1
         echo "FW_CHECKPOINT seq=9002 name=supervisor-after devfn=0x00 bar=0x0 pages=pool"
+        read -r answer
+        ;;
+    device-probe)
+        # Each direct device operation, each in its own process, under four
+        # identities: root with no type (the control), root as fw_driver_t (the
+        # policy alone), uid 48001 with no type (the identity alone) and uid 48001
+        # as fw_driver_t (the deployed driver). The host reads the device before
+        # and after.
+        fw-qnx-device-probe --locate /dev/shmem/fw-probe-device
+        read -r bar line devfn < /dev/shmem/fw-probe-device
+        echo "FW_CHECKPOINT seq=9201 name=probe-before devfn=$devfn bar=$bar pages=none"
+        read -r answer
+        for who in control policy-alone identity-alone deployed; do
+            case "$who" in
+                control) prefix= ;;
+                policy-alone) prefix="on -T fw_driver_t" ;;
+                identity-alone) prefix="on -u 48001:48001" ;;
+                deployed) prefix="on -u 48001:48001 -T fw_driver_t" ;;
+            esac
+            for op in pci-config-read pci-attach-owner map-device-registers io-privilege \
+                      interrupt-attach iommu-object; do
+                $prefix fw-qnx-device-probe --op $op $bar $line
+                echo "FW_TEST probe who=$who op=$op exit=$?"
+            done
+        done
+        echo "FW_CHECKPOINT seq=9202 name=probe-after devfn=$devfn bar=$bar pages=none"
         read -r answer
         ;;
     *)

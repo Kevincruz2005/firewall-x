@@ -1,5 +1,5 @@
 .RECIPEPREFIX = >
-.PHONY: doctor build build-host qnx-toolchain-check qnx-supervisor-binary qnx-hardware-artifacts qnx-nuttx-edu qnx-nuttx-dropin qnx-phase0-image qnx-phase0-boot qnx-supervisor-image test-qnx-supervisor qnx-deployment-images test-qnx-deployment test-qnx-replacement-startup qemu test check-recovery test-native fault-matrix ai-eval ai-ground-truth verify-evidence check-tla report demo verify-published test-native-nic verify-published-nic test-native-rollback test-native-leased verify-published-leased verify-published-rollback test-native-dropin verify-published-dropin replay
+.PHONY: doctor build build-host qnx-toolchain-check qnx-supervisor-binary qnx-hardware-artifacts qnx-nuttx-edu qnx-nuttx-dropin qnx-phase0-image qnx-phase0-boot qnx-supervisor-image test-qnx-supervisor qnx-deployment-images test-qnx-deployment test-qnx-replacement-startup qemu test check-recovery test-native fault-matrix ai-eval ai-ground-truth verify-evidence check-tla report demo verify-published test-native-nic verify-published-nic test-native-rollback test-native-leased verify-published-leased verify-published-rollback test-native-dropin verify-published-dropin test-native-secpol verify-published-secpol replay
 
 PYTHON ?= python3
 HOST_BUILD ?= build/host
@@ -66,7 +66,7 @@ qnx-phase0-boot: qnx-phase0-image
 > bash scripts/test-qnx-phase0.sh "$(abspath $(QNX_BUILD))/phase0.ifs"
 
 qnx-supervisor-binary: qnx-toolchain-check
-> qcc -Vgcc_ntox86_64 -D_QNX_SOURCE $(HOST_WARNINGS) $(NATIVE_INCLUDES) $(filter %.c,$(RECOVERY_CORE) $(GOVERNOR_CORE) $(MEMORY_CORE) $(SUPERVISOR_CORE)) $(MEMORY_DIR)/qnx_backing.c $(NATIVE_CORE) $(SUPERVISOR_DIR)/qnx_supervisor.c $(SUPERVISOR_DIR)/qnx_deployment.c $(SUPERVISOR_DIR)/qnx_hardware.c $(SUPERVISOR_DIR)/qnx_nic.c runtime/drivers/qnx_e1000.c -lsmmu -lpci -o "$(QNX_BUILD)/fw-qnx-supervisor"
+> qcc -Vgcc_ntox86_64 -D_QNX_SOURCE $(HOST_WARNINGS) $(NATIVE_INCLUDES) $(filter %.c,$(RECOVERY_CORE) $(GOVERNOR_CORE) $(MEMORY_CORE) $(SUPERVISOR_CORE)) $(MEMORY_DIR)/qnx_backing.c $(NATIVE_CORE) $(SUPERVISOR_DIR)/qnx_supervisor.c $(SUPERVISOR_DIR)/qnx_deployment.c $(SUPERVISOR_DIR)/qnx_hardware.c $(SUPERVISOR_DIR)/qnx_nic.c runtime/drivers/qnx_e1000.c -lsmmu -lpci -lsecpol -o "$(QNX_BUILD)/fw-qnx-supervisor"
 
 # The driver stays a static ELF: the confined supervisor allows executable maps only there.
 qnx-hardware-artifacts: qnx-supervisor-binary
@@ -75,6 +75,8 @@ qnx-hardware-artifacts: qnx-supervisor-binary
 > qcc -Vgcc_ntox86_64 -static -D_QNX_SOURCE $(HOST_WARNINGS) -I$(SUPERVISOR_DIR) -I$(RECOVERY_DIR) -I$(MEMORY_DIR) -Iproof proof/qnx_nic_driver.c proof/qnx_checkpoint.c -o "$(QNX_BUILD)/fw-qnx-nic-driver"
 > qcc -Vgcc_ntox86_64 -D_QNX_SOURCE $(HOST_WARNINGS) $(NATIVE_INCLUDES) proof/qnx_edu_workload.c $(NATIVE_CORE) $(MEMORY_DIR)/qnx_backing.c -lsmmu -lpci -o "$(QNX_BUILD)/fw-qnx-edu-workload"
 > qcc -Vgcc_ntox86_64 -D_QNX_SOURCE $(HOST_WARNINGS) runtime/guardian/qnx_guardian.c -lpci -o "$(QNX_BUILD)/fw-qnx-guardian"
+> qcc -Vgcc_ntox86_64 -D_QNX_SOURCE $(HOST_WARNINGS) proof/qnx_device_probe.c -lpci -lsmmu -o "$(QNX_BUILD)/fw-qnx-device-probe"
+> secpolcompile -o "$(QNX_BUILD)/secpol.bin" qnx/secpol/firewall.te
 
 # The third-party NuttX driver on QNX. NUTTX_DRIVER may name a mutant; the
 # vendored file is never edited. Third-party code is built without -Werror.
@@ -201,6 +203,10 @@ test-native-leased: qnx-hardware-artifacts
 test-native-dropin: qnx-hardware-artifacts qnx-nuttx-dropin
 > $(PYTHON) -m proof.qnx_dropin --accel "$(NATIVE_ACCEL)"
 
+# The full matrix and a device probe under the security policy (qnx/secpol/firewall.te).
+test-native-secpol: qnx-hardware-artifacts
+> $(PYTHON) -m proof.qnx_secpol --accel "$(NATIVE_ACCEL)"
+
 # Network-card receive custody on QEMU's e1000: FIREWALL X and baseline A.
 test-native-nic: qnx-hardware-artifacts
 > $(PYTHON) -m proof.qnx_nic --accel "$(NATIVE_ACCEL)"
@@ -230,6 +236,7 @@ verify-published-nic:
 
 PUBLISHED_LEASED_RUN ?= leased-afac511
 PUBLISHED_DROPIN_RUN ?= dropin-7f8f989
+PUBLISHED_SECPOL_RUN ?= secpol-pending
 verify-published-leased:
 > rm -rf "$(PUBLISHED_DIR)/$(PUBLISHED_LEASED_RUN)" && mkdir -p "$(PUBLISHED_DIR)"
 > tar -xJf evidence/native/$(PUBLISHED_LEASED_RUN).tar.xz -C "$(PUBLISHED_DIR)"
@@ -239,6 +246,11 @@ verify-published-dropin:
 > rm -rf "$(PUBLISHED_DIR)/$(PUBLISHED_DROPIN_RUN)" && mkdir -p "$(PUBLISHED_DIR)"
 > tar -xJf evidence/native/$(PUBLISHED_DROPIN_RUN).tar.xz -C "$(PUBLISHED_DIR)"
 > $(PYTHON) -m proof.qnx_dropin --verify "$(PUBLISHED_DIR)/$(PUBLISHED_DROPIN_RUN)"
+
+verify-published-secpol:
+> rm -rf "$(PUBLISHED_DIR)/$(PUBLISHED_SECPOL_RUN)" && mkdir -p "$(PUBLISHED_DIR)"
+> tar -xJf evidence/native/$(PUBLISHED_SECPOL_RUN).tar.xz -C "$(PUBLISHED_DIR)"
+> $(PYTHON) -m proof.qnx_secpol --verify "$(PUBLISHED_DIR)/$(PUBLISHED_SECPOL_RUN)"
 
 verify-published-rollback:
 > rm -rf "$(PUBLISHED_DIR)/$(PUBLISHED_ROLLBACK_RUN)" && mkdir -p "$(PUBLISHED_DIR)"

@@ -7,6 +7,7 @@
 
 #include <errno.h>
 #include <fcntl.h>
+#include <secpol/secpol.h>
 #include <inttypes.h>
 #include <malloc.h>
 #include <signal.h>
@@ -76,6 +77,12 @@ struct qnx_supervisor {
     uint64_t last_message_ns;
     /* When a deadline revoke was made and the driver's exit is awaited; 0 = none. */
     uint64_t deadline_ns;
+    /* Security policy (--driver-type NAME): every driver message must carry this
+     * type, which the policy gives every process the supervisor starts.
+     */
+    const char *driver_type;
+    uint32_t driver_type_id;
+    uint64_t driver_type_reported;
 };
 
 extern char **environ;
@@ -241,7 +248,45 @@ static bool start_driver(struct qnx_supervisor *server, char *driver_arg)
 bool fw_qnx_managed_sender(const struct qnx_supervisor *server, const struct _msg_info *info)
 {
     return info->nd == ND_LOCAL_NODE && server->driver > 0 && info->pid == server->driver &&
-           info->scoid >= 0 && info->coid >= 0;
+           info->scoid >= 0 && info->coid >= 0 &&
+           (server->driver_type == NULL || info->type_id == server->driver_type_id);
+}
+
+void fw_qnx_note_driver_open(struct qnx_supervisor *server, const struct _msg_info *info)
+{
+    const uint64_t generation = server->policy.recovery.generation;
+    if (server->driver_type == NULL || server->driver_type_reported == generation)
+        return;
+    server->driver_type_reported = generation;
+    printf("FW driver_type generation=%" PRIu64 " type_id=%u\n", generation,
+           (unsigned)info->type_id);
+}
+
+/* Resolved while the policy file can still be read, before the lockdown. */
+static bool resolve_driver_type(struct qnx_supervisor *server)
+{
+    if (server->driver_type == NULL)
+        return true;
+    secpol_file_t *const policy = secpol_open(NULL, 0);
+    if (policy == NULL) {
+        printf("FW secpol unreadable errno=%d\n", errno);
+        return false;
+    }
+    const uint32_t own = secpol_type_id();
+    /* The name points into the open policy file; it is printed before the close. */
+    const char *const own_name = secpol_get_type_name(policy, own);
+    server->driver_type_id = secpol_get_type_id(policy, server->driver_type);
+    const bool resolved = server->driver_type_id != SECPOL_INVALID_TYPE && own_name != NULL &&
+                          own != server->driver_type_id;
+    if (resolved)
+        printf("FW secpol self=%s self_id=%u driver_type=%s driver_type_id=%u\n", own_name,
+               (unsigned)own, server->driver_type, (unsigned)server->driver_type_id);
+    else
+        printf("FW secpol unresolved driver_type=%s self_id=%u self_named=%d driver_type_id=%u\n",
+               server->driver_type, (unsigned)own, own_name != NULL,
+               (unsigned)server->driver_type_id);
+    secpol_close(policy);
+    return resolved;
 }
 
 void fw_qnx_close_driver_connection(struct qnx_supervisor *server, const struct _msg_info *info)
@@ -840,7 +885,7 @@ static bool parse_count(const char *text, unsigned limit, unsigned *value)
 }
 
 /* --hardware [--policy P] [--inject I] [--pages N] [--cycles N] [--device N]
- *            [--leased-pages [--lease-deadline-ms N]]
+ *            [--leased-pages [--lease-deadline-ms N]] [--driver-type NAME]
  *            [--restart-limit N] [--restart-backoff BASE_MS:CAP_MS]
  *            [--fallback-driver /driver --fallback-arg ARG] [--diagnostics] /driver ARG
  */
@@ -904,6 +949,8 @@ static bool parse_hardware(struct qnx_supervisor *server, int argc, char **argv)
         } else if (strcmp(option, "--lease-deadline-ms") == 0) {
             if (!parse_count(value, 60000, &server->deadline_ms) || server->deadline_ms == 0)
                 return false;
+        } else if (strcmp(option, "--driver-type") == 0) {
+            server->driver_type = argv[next - 1];
         } else if (strcmp(option, "--device") == 0) {
             if (!parse_count(value, 7, &server->device.device_index))
                 return false;
@@ -946,7 +993,7 @@ int main(int argc, char **argv)
                     "[--inject NAME] [--pages N] [--cycles N] [--device N] [--restart-limit N] "
                     "[--restart-backoff BASE_MS:CAP_MS] "
                     "[--fallback-driver /driver --fallback-arg ARG] "
-                    "[--leased-pages [--lease-deadline-ms N]] [--diagnostics] "
+                    "[--leased-pages [--lease-deadline-ms N]] [--driver-type NAME] [--diagnostics] "
                     "/driver ARG\n", program);
             return EXIT_FAILURE;
         }
@@ -1018,7 +1065,7 @@ int main(int argc, char **argv)
         else
             printf("FW backend=simulated verification=%s\n", verification);
         /* The PCI function is claimed while privileged; everything after it is not. */
-        bool ready = (!hardware || fw_hw_claim(&server.device)) &&
+        bool ready = resolve_driver_type(&server) && (!hardware || fw_hw_claim(&server.device)) &&
                      (!deployment || fw_qnx_deployment_constrain(hardware)) &&
                      initialize_pool(&server);
         if (ready && hardware && server.device.policy == FW_POLICY_FIREWALL &&

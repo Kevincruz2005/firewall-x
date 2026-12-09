@@ -1,0 +1,44 @@
+# FIREWALL X security policy for QNX 8.0 (secpolcompile).
+#
+# Two types. fw_supervisor_t is the supervisor; fw_driver_t is every process it
+# starts. The driver type gets no device, memory, I/O or interrupt rights, and may
+# connect to the supervisor's channel and nothing else that is typed.
+#
+# Pushed by qnx/tests/hardware.sh with secpolpush when the image carries
+# /proc/boot/secpol.bin. pci-server, smmuman, slogger2 and the serial driver start
+# before the push and run with no type: this policy covers the FIREWALL X
+# processes, not the whole system.
+
+type fw_supervisor_t;
+type fw_driver_t;
+
+ability smmu/attach;
+
+# What the supervisor needs as root, before it drops to uid 48000: the PCI
+# function, its registers and interrupt, physical memory for the DMA pool, and
+# its two resource-manager nodes.
+allow fw_supervisor_t self:ability {
+    mem_phys io interrupt rsrcdbmgr pathspace public_channel
+    setuid:48000 setgid:48000
+};
+
+# What it still needs after the drop: start and reap drivers as uid 48001, keep
+# its SMMUMAN object, and load the static driver image. secpolcompile refuses a
+# type change that would give the child a right the parent lacks, so the
+# supervisor also holds the driver's one channel right.
+allow fw_supervisor_t self:ability {
+    nonroot spawn wait prot_exec map_fixed smmu/attach
+    settypeid:fw_driver_t spawn_setuid:48001 spawn_setgid:48001
+    channel_connect:fw_supervisor_t
+};
+
+allow_attach fw_supervisor_t { /dev/firewall /dev/firewall-status };
+
+# Every process the supervisor starts is a driver.
+default_spawn_type fw_supervisor_t fw_driver_t;
+
+# The driver may load itself and talk to the supervisor. Its exact load range is
+# set by the supervisor's own lockdown (0x400000-0x4fffff); the type does not
+# repeat it.
+allow fw_driver_t self:ability { nonroot prot_exec map_fixed };
+allow fw_driver_t fw_supervisor_t:channel connect;

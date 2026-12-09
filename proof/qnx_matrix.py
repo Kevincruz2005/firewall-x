@@ -26,7 +26,7 @@ from proof.qnx_harness import run as boot
 
 ROOT = Path(__file__).resolve().parent.parent
 ARTIFACTS = ("fw-qnx-supervisor", "fw-qnx-edu-driver", "fw-qnx-edu-workload",
-             "fw-qnx-guardian")
+             "fw-qnx-guardian", "fw-qnx-device-probe", "secpol.bin")
 STRESS_SEEDS = (11, 23, 37, 41, 53, 67, 79, 83)
 BASELINE_SEEDS = (11, 23)
 MAX_BOOT_SECONDS = 300
@@ -119,14 +119,15 @@ def mode_line(entry):
     return f"{entry['kind']} {entry['policy']} {injections} {entry['cycles']} {plan} {pacing}\n"
 
 
-def build_image(entry, directory, artifacts):
+def build_image(entry, directory, artifacts, buildfile=None):
     mode = directory / "mode"
     mode.write_text(mode_line(entry), encoding="ascii")
     image = directory / "scenario.ifs"
     environment = dict(os.environ, FIREWALL_QNX_ARTIFACTS=str(artifacts),
                        FIREWALL_QNX_CHECKS=str(ROOT / "qnx/tests/hardware.sh"),
                        FIREWALL_QNX_MODE=str(mode))
-    subprocess.run(["mkifs", str(ROOT / "qnx/buildfiles/hardware.build"), str(image)],
+    buildfile = buildfile or ROOT / "qnx/buildfiles/hardware.build"
+    subprocess.run(["mkifs", str(buildfile), str(image)],
                    env=environment, check=True, stdout=subprocess.DEVNULL, timeout=120)
     return image
 
