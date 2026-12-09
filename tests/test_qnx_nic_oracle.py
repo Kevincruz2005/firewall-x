@@ -60,6 +60,9 @@ class Fixture:
             if name in self.pages:
                 self.pages[name][POSTED] = received(number)
 
+    def records(self, record):
+        return record
+
     def write(self, root):
         (root / "pages").mkdir()
         records = []
@@ -69,8 +72,8 @@ class Fixture:
                 relative = f"pages/{ordinal}-{index}.bin"
                 (root / relative).write_bytes(data)
                 entries.append({"address": BASE + index * 4096, "file": relative})
-            records.append({"name": name, "pages": entries, "access": OWNED,
-                            "context": self.context})
+            records.append(self.records({"name": name, "pages": entries, "access": OWNED,
+                                         "context": self.context}))
         (root / "checkpoints.jsonl").write_text(
             "".join(json.dumps(record) + "\n" for record in records))
         (root / "serial-text.log").write_text("\n".join(self.lines) + "\n")
@@ -79,6 +82,41 @@ class Fixture:
             for address in self.faults))
         (root / "wire.log").write_text("# interval_s=0.4 frame_bytes=60\n" + "".join(
             f"{n} {0.4 * (n - 1):.3f}\n" for n in range(1, self.sent + 1)))
+
+
+class HoldFixture(Fixture):
+    """Generation 1 dies with a receive posted; recovery holds in FAILED_SAFE."""
+
+    def __init__(self, reason="revocation-not-effective"):
+        self.policy = "firewall"
+        self.context = {"present": True, "translation_type": 0, "translation_enabled": True}
+        self.sent = 6
+        marked = [base.page(1, slot) for slot in range(3)]
+        self.pages = {}
+        for name in ("marked-g1", "verify-g1", "dying-g1", "held"):
+            self.add(name, marked)
+        mapped = reason == "revocation-not-effective"
+        self.access = {"held": (["rw"] * 3 if mapped else ["-"] * 3) + ["r", "-"]}
+        self.bus_master = False
+        self.lines = [
+            f"FW pool devfn=0x10 bar=0x0 base={BASE:#x} pages=3",
+            "FW spawn generation=1 pid=1",
+            "FW_DRV dying generation=1 point=posted",
+            f"FW retirement generation=1 policy=firewall outstanding=1 held=3 revoked=3 "
+            f"probes_refused=0 reason={reason}",
+            "FW contained bus_master=off",
+            "FW failed_safe generation=1 held=3 reason=revocation",
+            "FW_TEST hold_announced=0", "FW_TEST hold_alive=0", "FW_TEST outsider_exit=0",
+            "FW_STATUS phase=failed-safe generation=1 driver=none leased=3 pool=3 bus_master=off "
+            "hold_reason=revocation restarts_left=1 breaker=closed failures=0",
+            "FW_TEST status_read=0", "FW_TEST scenario_end"]
+        self.faults = []
+
+    def records(self, record):
+        name = record["name"]
+        record["access"] = self.access.get(name, OWNED)
+        record["pci"] = {"bus_master": self.bus_master if name == "held" else True}
+        return record
 
 
 class NicOracleTest(unittest.TestCase):
@@ -173,6 +211,54 @@ class NicOracleTest(unittest.TestCase):
                                              kind="nic")
             verdict = oracle.judge(definition, directory)
         self.assertIn("evidence-is-readable-and-complete", self.failed(verdict))
+
+    def judge_hold(self, fixture, reason):
+        definition = qnx_matrix.scenario("fixture", [], "failed-safe", "posted", 1,
+                                         kind="nic-hold", injections=[], reason=reason)
+        with tempfile.TemporaryDirectory() as directory:
+            fixture.write(Path(directory))
+            return oracle.judge(definition, directory)
+
+    def test_hold_for_an_ineffective_revoke_passes(self):
+        verdict = self.judge_hold(HoldFixture(), "revocation-not-effective")
+        self.assertTrue(verdict["passed"], self.failed(verdict))
+
+    def test_hold_for_a_receiver_that_does_not_stop_passes(self):
+        verdict = self.judge_hold(HoldFixture("drain-timeout"), "drain-timeout")
+        self.assertTrue(verdict["passed"], self.failed(verdict))
+
+    def test_hold_with_the_wrong_reason_fails(self):
+        self.assertIn("failed-for-the-injected-reason",
+                      self.failed(self.judge_hold(HoldFixture(), "drain-timeout")))
+
+    def test_hold_whose_defect_is_not_in_the_page_table_fails(self):
+        fixture = HoldFixture()
+        fixture.access["held"] = ["-", "-", "-", "r", "-"]
+        self.assertIn("defect-confirmed-in-the-host-page-table",
+                      self.failed(self.judge_hold(fixture, "revocation-not-effective")))
+
+    def test_hold_with_bus_mastering_on_fails(self):
+        fixture = HoldFixture()
+        fixture.bus_master = True
+        self.assertIn("bus-mastering-off-read-by-the-host",
+                      self.failed(self.judge_hold(fixture, "revocation-not-effective")))
+
+    def test_hold_that_reclaims_fails(self):
+        fixture = HoldFixture()
+        fixture.lines.insert(4, "FW reclaimable generation=1 backend=e1000")
+        self.assertIn("no-reclamation-and-no-replacement",
+                      self.failed(self.judge_hold(fixture, "revocation-not-effective")))
+
+    def test_hold_whose_posted_page_changed_fails_for_drain_timeout(self):
+        fixture = HoldFixture("drain-timeout")
+        fixture.pages["held"][POSTED] = received(5)
+        self.assertIn("retained-pages-unchanged",
+                      self.failed(self.judge_hold(fixture, "drain-timeout")))
+
+    def test_baseline_has_no_required_outcome(self):
+        fixture = Fixture("dynamic")
+        verdict = self.judge(fixture, "baseline")
+        self.assertTrue(verdict["passed"], self.failed(verdict))
 
 
 if __name__ == "__main__":

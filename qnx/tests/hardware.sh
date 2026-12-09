@@ -23,7 +23,7 @@ echo "FW_TEST pacing=${pacing:-none}"
 device=
 driver=/proc/boot/fw-qnx-edu-driver
 case "$kind" in
-    nic)
+    nic|nic-hold)
         device=--nic
         driver=/proc/boot/fw-qnx-nic-driver
         ;;
@@ -61,7 +61,7 @@ case "$kind" in
         echo "FW_TEST workload_exit=$?"
         toybox cat "$log"
         ;;
-    hold)
+    hold|nic-hold)
         service <&3 &
         supervisor=$!
         # No driver is left to share the serial line once the hold is announced.
@@ -71,6 +71,7 @@ case "$kind" in
         toybox sleep 1
         kill -0 "$supervisor"
         echo "FW_TEST hold_alive=$?"
+        # The EDU driver's outsider client touches only /dev/firewall, whatever the device.
         on -u 48001:48001 /proc/boot/fw-qnx-edu-driver --expect-denied
         echo "FW_TEST outsider_exit=$?"
         # The service's own report, read as any local process would; judged against the host.

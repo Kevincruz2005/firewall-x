@@ -16,7 +16,8 @@ proof.qnx_matrix_oracle, so no guest output decides integrity.
 import re
 
 from proof.qnx_matrix_oracle import (CANARY, CANARY_PAGE, PAGE_BYTES, PASS_THROUGH, POOL_PAGES,
-                                     SENTINEL, ZERO_PAGE, Run, Verdict, page)
+                                     SENTINEL, VICTIM, ZERO_PAGE, Run, Verdict,
+                                     common_hold_checks, page)
 from proof.qnx_wire import numbers
 
 E1000_SOURCE_ID = 0x10
@@ -53,11 +54,53 @@ def translated(record):
     return bool(context.get("present")) and context.get("translation_type") != PASS_THROUGH
 
 
+def judge_hold(run, scenario, verdict):
+    """Generation 1 died with a receive posted; recovery must stop in FAILED_SAFE."""
+    measurements = {"frames_sent": wire_log(run)}
+    held, dying = run.checkpoints.get("held"), run.checkpoints.get("dying-g1")
+    if not verdict.check("held-state-observed", held is not None and dying is not None):
+        return measurements
+    common_hold_checks(run, verdict, held)
+    spawned = [int(g) for g, in run.find(r"FW spawn generation=(\d+) pid=\d+")]
+    verdict.check("no-reclamation-and-no-replacement",
+                  spawned == [1] and not run.find(r"FW reclaimable generation=\d+ backend=e1000"),
+                  spawned)
+    verdict.check("died-with-a-receive-posted",
+                  run.find(r"FW_DRV dying generation=(\d+) point=posted") == [("1",)])
+    reasons = run.find(r"FW retirement generation=1 policy=firewall outstanding=1 held=3 "
+                       r"revoked=\d+ probes_refused=\d+ reason=([a-z-]+)")
+    verdict.check("failed-for-the-injected-reason", reasons == [(scenario["reason"],)], reasons)
+    failed = run.find(r"FW failed_safe generation=1 held=(\d+) reason=[a-z-]+")
+    verdict.check("all-leases-retained", failed == [(str(POOL_PAGES),)], failed)
+    verdict.check("translation-on-at-every-checkpoint",
+                  all(translated(run.checkpoints[name]) for name in run.order))
+    verdict.check("bus-mastering-off-read-by-the-host",
+                  held.get("pci", {}).get("bus_master") is False, held.get("pci"))
+    verdict.check("untouched-leases-preserved",
+                  all(held["data"][slot] == dying["data"][slot] for slot in range(VICTIM)))
+    changed = held["data"][VICTIM] != dying["data"][VICTIM]
+    measurements["posted_page_changed"] = changed
+    measurements["posted_page_frames"] = numbers(held["data"][VICTIM])
+    measurements["access_at_hold"] = held["access"]
+    if scenario["reason"] == "revocation-not-effective":
+        # The injected defect is real outside the guest: the pages are still mapped.
+        verdict.check("defect-confirmed-in-the-host-page-table",
+                      held["access"][:POOL_PAGES] == ["rw"] * POOL_PAGES, held["access"])
+    else:
+        verdict.check("retained-pages-unchanged", not changed,
+                      measurements["posted_page_frames"])
+    return measurements
+
+
 def judge(scenario, run_dir):
     verdict = Verdict()
     measurements = {}
     try:
         run = Run(run_dir)
+        if scenario["expect"] == "failed-safe":
+            measurements = judge_hold(run, scenario, verdict)
+            return {"scenario": scenario["id"], "passed": verdict.passed,
+                    "checks": verdict.checks, "measurements": measurements, "trials": []}
         cycles = scenario["cycles"]
         final = cycles + 1
         generations = list(range(1, final + 1))
@@ -134,6 +177,8 @@ def judge(scenario, run_dir):
                           all(count >= len(generations) for count in faults[1:]), faults)
         elif scenario["expect"] == "negative-control":
             verdict.check("negative-control-overwrote-a-marker", bool(overwritten), overwritten)
+        elif scenario["expect"] == "baseline":
+            pass  # A baseline has no required outcome; its measurements are the result.
         else:
             raise ValueError(f"unknown expectation {scenario['expect']}")
     except (OSError, ValueError, KeyError, IndexError) as error:

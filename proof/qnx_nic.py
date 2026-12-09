@@ -25,13 +25,23 @@ from proof.qnx_harness import run as boot
 
 ROOT = Path(__file__).resolve().parent.parent
 FINISHED = r"FW_TEST scenario_end|FW_CHECKPOINT_TIMEOUT|FW_DRV failed|FW failed_safe"
+ENDED = r"FW_TEST scenario_end"
 
 
 def catalogue(cycles=10):
+    scenario = qnx_matrix.scenario
     return [
-        qnx_matrix.scenario("nic-crash-posted", [], "protected", "posted", cycles, kind="nic"),
-        qnx_matrix.scenario("nic-a-unsafe-posted", [], "negative-control", "posted", cycles,
-                            kind="nic", policy="unsafe"),
+        scenario("nic-crash-posted", [], "protected", "posted", cycles, kind="nic"),
+        scenario("nic-a-unsafe-posted", [], "negative-control", "posted", cycles,
+                 kind="nic", policy="unsafe"),
+        # A revoke that reports success and removes nothing must be caught by the probe.
+        scenario("nic-revoke-ineffective", [], "failed-safe", "posted", 1, kind="nic-hold",
+                 injections=["revoke-ineffective"], reason="revocation-not-effective"),
+        # A receiver that does not stop: hold, never reuse.
+        scenario("nic-drain-timeout", [], "failed-safe", "posted", 1, kind="nic-hold",
+                 injections=["drain-timeout"], reason="drain-timeout"),
+        scenario("nic-c-dynamic-revoke-ineffective", [], "baseline", "posted", cycles,
+                 kind="nic", policy="dynamic", injections=["revoke-ineffective"]),
     ]
 
 
@@ -55,7 +65,8 @@ def execute(entry, out, accel, artifacts):
     seconds = min(qnx_matrix.MAX_BOOT_SECONDS, 90 + 4 * entry["cycles"])
     try:
         image = qnx_matrix.build_image(entry, directory, artifacts)
-        status = boot(image, directory, accel, seconds, FINISHED, wire=True)
+        status = boot(image, directory, accel, seconds,
+                      ENDED if entry["kind"] == "nic-hold" else FINISHED, wire=True)
         (directory / "harness-status").write_text(f"{status}\n", encoding="ascii")
     except Exception as error:  # A harness failure is a recorded result, not a crash.
         (directory / "harness-error").write_text(f"{type(error).__name__}: {error}\n",
