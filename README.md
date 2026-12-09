@@ -2,11 +2,11 @@
 
 Evidence-gated DMA recovery for QNX 8.0. The driver died. The device didn't.
 
-Built with AI assistance from Claude (Anthropic).
+- **The problem.** QNX can restart a crashed driver in milliseconds. But if its device was doing DMA, the transfer the dead driver started keeps running and can land in memory already handed to the replacement.
+- **What FIREWALL X does.** A small supervisor owns the device, its IOMMU domain and every DMA buffer; drivers never see an address. After a crash it starts a replacement only once it has seen the device refused access to every old buffer and seen the device stop. If it cannot show that, it holds everything in `FAILED_SAFE`.
+- **The result.** On QNX 8.0 with emulated Intel VT-d, unsafe reuse corrupted the reused buffer in 81 of 81 crashes with DMA in flight; FIREWALL X in none of 278. It also caught two silent failures that a competent baseline missed, works on a second device (a network card), and can roll a crash-looping driver update back to a known-good one. The recorded runs behind these results are in the repository and can be judged again without QNX.
 
-A QNX driver can be killed and restarted in milliseconds. If the device does DMA, that is not enough: a transfer the dead driver started keeps running and can land in memory that was already handed to its replacement. FIREWALL X is the missing piece, a QNX 8.0 PCI/DMA device owner and IOMMU domain manager. It owns the device, the SMMUMAN domain and every DMA buffer, and drivers never see an address. When a driver dies, it quarantines that driver's generation and starts a replacement only after it has seen the device refused access to each retired buffer and seen the engine stop. If it cannot establish that, it holds everything in `FAILED_SAFE` instead of guessing.
-
-Entry for the QNX Global Hackathon 2026, category **Low-level Software**. [Specification](docs/SPEC.md)
+Entry for the QNX Global Hackathon 2026, category **Low-level Software**. Built with AI assistance from Claude (Anthropic). [Specification](docs/SPEC.md) · [Run it](#run-it) · [Check it without QNX](#check-it-without-qnx)
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/results-dark.svg">
