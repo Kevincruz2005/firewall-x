@@ -45,6 +45,12 @@ struct qnx_supervisor {
     unsigned replacements;
     /* Restart pacing and breaker. Off unless --restart-limit or --restart-backoff is given. */
     struct fw_restart_governor governor;
+    /* Known-good driver to roll back to, once, when the breaker opens. Off unless
+     * --fallback-driver and --fallback-arg are given.
+     */
+    char *fallback_path;
+    char *fallback_arg;
+    bool rolled_back;
     /* Native EDU backend. The simulated backend leaves these unused. */
     bool hardware;
     bool diagnostics;
@@ -442,7 +448,22 @@ static bool restart_permitted(struct qnx_supervisor *server, uint64_t generation
     bool progress = false;
     for (size_t index = 0; index < inventory->count; ++index)
         progress = progress || inventory->leases[index].completed;
-    const struct fw_restart_decision decision = fw_restart_governor_next(&server->governor, progress);
+    struct fw_restart_decision decision = fw_restart_governor_next(&server->governor, progress);
+    if (!decision.allowed && server->fallback_path != NULL && !server->rolled_back) {
+        /* The retirement is already verified here. The primary's breaker stays open
+         * and the primary is not restarted; the fallback starts with its own governor
+         * under the same policy.
+         */
+        printf("FW restart_denied generation=%" PRIu64 " failures=%u limit=%u\n",
+               generation, decision.failures, server->governor.policy.max_failures);
+        printf("FW rollback generation=%" PRIu64 " failures=%u driver=%s\n", generation,
+               decision.failures, server->fallback_path);
+        server->rolled_back = true;
+        server->driver_path = server->fallback_path;
+        server->replacement_arg = server->fallback_arg;
+        fw_restart_governor_init(&server->governor, server->governor.policy);
+        decision = (struct fw_restart_decision) { .allowed = true };
+    }
     if (!decision.allowed) {
         printf("FW restart_denied generation=%" PRIu64 " failures=%u limit=%u\n",
                generation, decision.failures, server->governor.policy.max_failures);
@@ -680,7 +701,8 @@ static bool parse_count(const char *text, unsigned limit, unsigned *value)
 }
 
 /* --hardware [--policy P] [--inject I] [--pages N] [--cycles N] [--device N]
- *            [--restart-limit N] [--restart-backoff BASE_MS:CAP_MS] [--diagnostics] /driver ARG
+ *            [--restart-limit N] [--restart-backoff BASE_MS:CAP_MS]
+ *            [--fallback-driver /driver --fallback-arg ARG] [--diagnostics] /driver ARG
  */
 static bool parse_hardware(struct qnx_supervisor *server, int argc, char **argv)
 {
@@ -729,6 +751,12 @@ static bool parse_hardware(struct qnx_supervisor *server, int argc, char **argv)
                 return false;
             server->governor.policy.base_delay_ms = base;
             server->governor.policy.cap_delay_ms = cap;
+        } else if (strcmp(option, "--fallback-driver") == 0) {
+            if (value[0] != '/')
+                return false;
+            server->fallback_path = argv[next - 1];
+        } else if (strcmp(option, "--fallback-arg") == 0) {
+            server->fallback_arg = argv[next - 1];
         } else if (strcmp(option, "--device") == 0) {
             if (!parse_count(value, 7, &server->device.device_index))
                 return false;
@@ -736,7 +764,8 @@ static bool parse_hardware(struct qnx_supervisor *server, int argc, char **argv)
             return false;
         }
     }
-    if (argc - next != 2 || argv[next][0] != '/')
+    if (argc - next != 2 || argv[next][0] != '/' ||
+        (server->fallback_path == NULL) != (server->fallback_arg == NULL))
         return false;
     server->driver_path = argv[next];
     server->replacement_arg = argv[next + 1];
@@ -766,7 +795,8 @@ int main(int argc, char **argv)
         if (!deployment || !parse_hardware(&server, argc, argv)) {
             fprintf(stderr, "Usage: %s --service --hardware [--policy firewall|dynamic|static|unsafe] "
                     "[--inject NAME] [--pages N] [--cycles N] [--device N] [--restart-limit N] "
-                    "[--restart-backoff BASE_MS:CAP_MS] [--diagnostics] "
+                    "[--restart-backoff BASE_MS:CAP_MS] "
+                    "[--fallback-driver /driver --fallback-arg ARG] [--diagnostics] "
                     "/driver ARG\n", program);
             return EXIT_FAILURE;
         }
