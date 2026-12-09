@@ -1,5 +1,5 @@
 .RECIPEPREFIX = >
-.PHONY: doctor build build-host qnx-toolchain-check qnx-supervisor-binary qnx-hardware-artifacts qnx-nuttx-edu qnx-phase0-image qnx-phase0-boot qnx-supervisor-image test-qnx-supervisor qnx-deployment-images test-qnx-deployment test-qnx-replacement-startup qemu test check-recovery test-native fault-matrix ai-eval ai-ground-truth verify-evidence check-tla report demo verify-published test-native-nic
+.PHONY: doctor build build-host qnx-toolchain-check qnx-supervisor-binary qnx-hardware-artifacts qnx-nuttx-edu qnx-phase0-image qnx-phase0-boot qnx-supervisor-image test-qnx-supervisor qnx-deployment-images test-qnx-deployment test-qnx-replacement-startup qemu test check-recovery test-native fault-matrix ai-eval ai-ground-truth verify-evidence check-tla report demo verify-published test-native-nic verify-published-nic
 
 PYTHON ?= python3
 HOST_BUILD ?= build/host
@@ -191,6 +191,12 @@ verify-published:
 > rm -rf "$(PUBLISHED_DIR)" && mkdir -p "$(PUBLISHED_DIR)"
 > tar -xJf evidence/native/$(PUBLISHED_RUN).tar.xz -C "$(PUBLISHED_DIR)"
 > $(PYTHON) scripts/verify-evidence.py "$(PUBLISHED_DIR)/$(PUBLISHED_RUN)"
+
+PUBLISHED_NIC_RUN ?= nic-full-1bc38aa
+verify-published-nic:
+> rm -rf "$(PUBLISHED_DIR)/$(PUBLISHED_NIC_RUN)" && mkdir -p "$(PUBLISHED_DIR)"
+> tar -xJf evidence/native/$(PUBLISHED_NIC_RUN).tar.xz -C "$(PUBLISHED_DIR)"
+> $(PYTHON) -m proof.qnx_nic --verify "$(PUBLISHED_DIR)/$(PUBLISHED_NIC_RUN)"
 
 # Score the recorded blind predictions against recorded native ground truth (no QNX needed).
 # To execute the ground truth natively (about 90 minutes, KVM): make ai-ground-truth AI_RUN_DIR=<new dir>

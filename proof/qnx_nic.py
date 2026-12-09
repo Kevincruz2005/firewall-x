@@ -4,6 +4,7 @@
     make test-native-nic
     python3 -m proof.qnx_nic --only nic-crash-posted --out DIR
     python3 -m proof.qnx_nic --judge-only DIR
+    python3 -m proof.qnx_nic --verify DIR     # recompute, compare, write nothing
 
 A driver posts a receive buffer for its network card and is killed before the
 next frame arrives. The host keeps sending numbered frames throughout. The judge
@@ -45,7 +46,7 @@ def catalogue(cycles=10):
     ]
 
 
-def judge_directory(directory):
+def judged(directory):
     entry = json.loads((directory / "scenario.json").read_text(encoding="ascii"))
     verdict = oracle.judge(entry, directory)
     error = directory / "harness-error"
@@ -54,8 +55,41 @@ def judge_directory(directory):
         verdict["checks"].append({"name": "harness-completed", "passed": False,
                                   "detail": error.read_text(encoding="utf-8")[:400]})
     verdict["definition"] = entry
+    return verdict
+
+
+def judge_directory(directory):
+    verdict = judged(directory)
     (directory / "verdict.json").write_text(json.dumps(verdict, indent=1) + "\n", encoding="ascii")
     return verdict
+
+
+def verify(out):
+    """Judge every recorded scenario again and compare with its recorded verdict.
+
+    Shows the recorded evidence supports the verdicts; it cannot show the evidence
+    came from a real run. Every scenario of the catalogue must be present and pass.
+    """
+    problems = []
+    found = sorted(path.parent for path in out.glob("*/scenario.json"))
+    names = [directory.name for directory in found]
+    if sorted(names) != sorted(entry["id"] for entry in catalogue()):
+        problems.append(f"scenarios {names} do not match the catalogue")
+    for directory in found:
+        recomputed = json.loads(json.dumps(judged(directory)))
+        recorded = json.loads((directory / "verdict.json").read_text(encoding="ascii"))
+        if recomputed != recorded:
+            problems.append(f"{directory.name}: recomputed verdict differs from the record")
+        if not recomputed["passed"]:
+            problems.append(f"{directory.name}: did not pass")
+        print(f"{'ok  ' if recomputed['passed'] and recomputed == recorded else 'FAIL'} "
+              f"{directory.name}")
+    for problem in problems:
+        print(problem)
+    print("VERIFIED" if not problems else "NOT VERIFIED")
+    print("scope: Recomputed from the recorded dumps, traces and frame logs under the judge in "
+          "this repository, without QNX. It does not prove the evidence came from a real run.")
+    return 1 if problems else 0
 
 
 def execute(entry, out, accel, artifacts):
@@ -78,12 +112,15 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--out", type=Path)
     parser.add_argument("--judge-only", type=Path)
+    parser.add_argument("--verify", type=Path)
     parser.add_argument("--accel", choices=("tcg", "kvm"), default="kvm")
     parser.add_argument("--cycles", type=int, default=10, choices=range(1, 51))
     parser.add_argument("--only", help="comma-separated scenario ids")
     parser.add_argument("--artifacts", type=Path, default=ROOT / "build/qnx")
     arguments = parser.parse_args()
     os.umask(0o077)
+    if arguments.verify:
+        return verify(arguments.verify.resolve())
     if arguments.judge_only:
         out = arguments.judge_only.resolve()
         verdicts = [judge_directory(path.parent) for path in sorted(out.glob("*/scenario.json"))]
