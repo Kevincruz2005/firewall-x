@@ -42,7 +42,7 @@ Any failed or unknown observation enters `FAILED_SAFE`: bus mastering off, every
 - **QEMU records no fault for a write through a cached read-only translation**, so attestation probes unmapped pages.
 - **Device-specific.** The retirement ordering follows each device's QEMU model. EDU: one engine, a RUN bit that clears after every attempt, no reset and a 28-bit DMA mask. e1000: a receiver that stops when its enable bit is cleared, and a descriptor status that reports a receive complete even when VT-d refused the write, so it is never used as evidence. Another device needs its own documented drain or reset.
 - **The e1000 probe is a transmit.** If a revoke silently fails, the probe that succeeds puts one byte of the page on the wire before the hold (`nic-revoke-ineffective`, recorded in `card.log`); a refused probe transmits zeros. In the published e1000 runs no frame reached the IOMMU: the receiver was stopped before the next frame arrived. Device addresses equal physical addresses in this backend; the types stay distinct in the code.
-- **Mediated data path.** A copy per access and 64 bytes per message suit the evaluation, not a high-rate device.
+- **Mediated data path.** Drivers move data through the supervisor in copies of at most 64 bytes per message, so it can check every access. That suits this evaluation. A high-rate device needs a faster path: a production data path would map leased pages into the driver without revealing their device addresses and keep the same recovery steps. That path is not built yet.
 
 ## Process-security policy
 
