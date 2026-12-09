@@ -271,6 +271,42 @@ class NicOracleTest(unittest.TestCase):
         self.assertEqual(verdict["measurements"]["card_frames"],
                          {"transmitted": 2, "carrying_page_data": 1, "largest_bytes": 1})
 
+    def refused_fixture(self):
+        fixture = HoldFixture()
+        fixture.pages = {"held": fixture.pages["held"]}
+        fixture.access = {"held": ["-", "-", "-", "r", "-"]}
+        fixture.context = {"present": True, "translation_type": base.PASS_THROUGH}
+        fixture.lines = [
+            f"FW pool devfn=0x10 bar=0x0 base={BASE:#x} pages=3",
+            "FW attestation unmapped_read=NOT_REFUSED unmapped_write=not_available",
+            "FW contained bus_master=off",
+            "FW failed_safe generation=1 held=0 reason=attestation",
+            "FW_TEST hold_announced=0", "FW_TEST hold_alive=0", "FW_TEST outsider_exit=0",
+            "FW_TEST scenario_end"]
+        return fixture
+
+    def judge_refused(self, fixture):
+        definition = qnx_matrix.scenario("fixture", [], "attestation-refused", "posted", 1,
+                                         kind="nic-hold", injections=["attach-first"])
+        with tempfile.TemporaryDirectory() as directory:
+            fixture.write(Path(directory))
+            return oracle.judge(definition, directory)
+
+    def test_refused_admission_passes(self):
+        verdict = self.judge_refused(self.refused_fixture())
+        self.assertTrue(verdict["passed"], self.failed(verdict))
+
+    def test_refused_admission_with_translation_on_fails(self):
+        fixture = self.refused_fixture()
+        fixture.context = {"present": True, "translation_type": 0}
+        self.assertIn("defect-confirmed-outside-the-guest",
+                      self.failed(self.judge_refused(fixture)))
+
+    def test_refused_admission_that_spawned_a_driver_fails(self):
+        fixture = self.refused_fixture()
+        fixture.lines.insert(3, "FW spawn generation=1 pid=1")
+        self.assertIn("no-driver-was-admitted", self.failed(self.judge_refused(fixture)))
+
 
 if __name__ == "__main__":
     unittest.main()

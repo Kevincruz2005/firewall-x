@@ -41,6 +41,9 @@ def catalogue(cycles=10):
         # A receiver that does not stop: hold, never reuse.
         scenario("nic-drain-timeout", [], "failed-safe", "posted", 1, kind="nic-hold",
                  injections=["drain-timeout"], reason="drain-timeout"),
+        # The SMMUMAN defect: attached before the first mapping, the card is unrestricted.
+        scenario("nic-unenforced-iommu", [], "attestation-refused", "posted", 1,
+                 kind="nic-hold", injections=["attach-first"]),
         scenario("nic-c-dynamic-revoke-ineffective", [], "baseline", "posted", cycles,
                  kind="nic", policy="dynamic", injections=["revoke-ineffective"]),
     ]

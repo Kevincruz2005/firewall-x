@@ -71,6 +71,26 @@ def translated(record):
     return bool(context.get("present")) and context.get("translation_type") != PASS_THROUGH
 
 
+def judge_refused_admission(run, verdict):
+    """Attestation found the card unrestricted: no driver, hold with nothing leased."""
+    measurements = {"frames_sent": wire_log(run), "card_frames": card_frames(run)}
+    held = run.checkpoints.get("held")
+    if not verdict.check("held-state-observed", held is not None):
+        return measurements
+    common_hold_checks(run, verdict, held)
+    verdict.check("no-driver-was-admitted",
+                  not run.find(r"FW spawn generation=(\d+) pid=\d+"))
+    verdict.check("refusal-was-from-attestation",
+                  run.find(r"FW attestation unmapped_read=NOT_REFUSED unmapped_write=not_available")
+                  and run.find(r"FW failed_safe generation=1 held=0 reason=attestation"))
+    verdict.check("defect-confirmed-outside-the-guest",
+                  held["context"].get("translation_type") == PASS_THROUGH, held["context"])
+    verdict.check("bus-mastering-off-read-by-the-host",
+                  held.get("pci", {}).get("bus_master") is False, held.get("pci"))
+    measurements["context_at_hold"] = held["context"]
+    return measurements
+
+
 def judge_hold(run, scenario, verdict):
     """Generation 1 died with a receive posted; recovery must stop in FAILED_SAFE."""
     measurements = {"frames_sent": wire_log(run), "card_frames": card_frames(run)}
@@ -114,8 +134,10 @@ def judge(scenario, run_dir):
     measurements = {}
     try:
         run = Run(run_dir)
-        if scenario["expect"] == "failed-safe":
-            measurements = judge_hold(run, scenario, verdict)
+        if scenario["expect"] in ("failed-safe", "attestation-refused"):
+            measurements = (judge_hold(run, scenario, verdict)
+                            if scenario["expect"] == "failed-safe" else
+                            judge_refused_admission(run, verdict))
             return {"scenario": scenario["id"], "passed": verdict.passed,
                     "checks": verdict.checks, "measurements": measurements, "trials": []}
         cycles = scenario["cycles"]
