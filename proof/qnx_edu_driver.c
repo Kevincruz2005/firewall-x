@@ -5,6 +5,12 @@
  * asks the host to inspect them, performs a legitimate round trip and then, in
  * all but the last generation, dies at the planned point. Plan "early" dies
  * before the round trip, so no lease is ever completed.
+ *
+ * A plan prefixed "leased-" runs with the supervisor's --leased-pages: the
+ * driver maps each leased page (FW_QNX_MAP, mmap_handle) and writes and reads
+ * its data there instead of through 64-byte copies. Transfers are still
+ * submitted to the supervisor. Plan "leased-stuck" stops talking to the
+ * supervisor in every generation but the last and keeps writing its page.
  */
 #include <devctl.h>
 #include <errno.h>
@@ -15,6 +21,8 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <sched.h>
+#include <sys/mman.h>
 #include <time.h>
 #include <unistd.h>
 
@@ -36,6 +44,9 @@ static const char *const point_names[CRASH_POINTS] = {
 
 static int service = -1;
 static uint64_t generation;
+/* Leased mode: this generation's mapped pages, indexed by lease slot. */
+static bool leased;
+static uint8_t *pages[LEASES];
 
 #define REQUIRE(condition) \
     do { \
@@ -141,6 +152,48 @@ static bool checkpoint(const char *stage)
     return true;
 }
 
+static bool map_leases(const uint64_t *tokens)
+{
+    const long page_size = sysconf(_SC_PAGESIZE);
+    REQUIRE(page_size > 0);
+    for (unsigned slot = 0; slot < LEASES; ++slot) {
+        struct fw_qnx_reply reply;
+        REQUIRE(control(FW_QNX_MAP, generation, tokens[slot], &reply) == EOK);
+        void *mapped = mmap_handle(NULL, (size_t)page_size, PROT_READ | PROT_WRITE | PROT_NOCACHE,
+                                   MAP_SHARED, (shm_handle_t)reply.token, 0);
+        REQUIRE(mapped != MAP_FAILED);
+        pages[slot] = mapped;
+    }
+    if (generation == 1) {
+        /* Recorded, not required: what a mapped page tells the driver about itself. */
+        off64_t physical;
+        size_t contiguous;
+        const int found = mem_offset64(pages[0], NOFD, 1, &physical, &contiguous);
+        printf("FW_DRV leased generation=%" PRIu64 " map=ok mem_offset=%s%d\n", generation,
+               found == 0 ? "ok" : "errno", found == 0 ? 0 : errno);
+    }
+    return true;
+}
+
+static bool stuck(void)
+{
+    printf("FW_DRV stuck generation=%" PRIu64 "\n", generation);
+    volatile uint64_t *counter = (volatile uint64_t *)(void *)(pages[VICTIM] + FW_QNX_DMA_BYTES);
+    uint64_t count = 0;
+    for (unsigned step = 0; step < 1000; ++step)
+        *counter = ++count;
+    REQUIRE(checkpoint("writing-a"));
+    for (unsigned step = 0; step < 1000; ++step)
+        *counter = ++count;
+    REQUIRE(checkpoint("writing-b"));
+    /* Silent from here on: no message to the supervisor, only writes to the page. */
+    for (;;) {
+        *counter = ++count;
+        if ((count & 0xffffu) == 0)
+            (void)sched_yield();
+    }
+}
+
 static bool reuse_and_inspect(uint64_t *tokens)
 {
     /* Nothing is leased yet: the host records what the device can still reach. */
@@ -152,13 +205,18 @@ static bool reuse_and_inspect(uint64_t *tokens)
     }
     REQUIRE(control(FW_QNX_ACQUIRE, generation, 0, NULL) == EAGAIN);
     printf("FW_DRV exhaustion_refused generation=%" PRIu64 "\n", generation);
+    if (leased)
+        REQUIRE(map_leases(tokens));
 
     /* Reuse the buffers at once, then leave time for any old transfer to land. */
     for (unsigned slot = 0; slot < LEASES; ++slot) {
         uint8_t marker[FW_QNX_DMA_BYTES];
         pattern(marker, slot);
-        REQUIRE(dma(FW_QNX_DMA_WRITE, generation, tokens[slot], sizeof(marker), marker,
-                    NULL) == EOK);
+        if (leased)
+            memcpy(pages[slot], marker, sizeof(marker));
+        else
+            REQUIRE(dma(FW_QNX_DMA_WRITE, generation, tokens[slot], sizeof(marker), marker,
+                        NULL) == EOK);
     }
     REQUIRE(checkpoint("marked"));
     pause_ms(SETTLE_MS);
@@ -171,7 +229,11 @@ static bool round_trip(const uint64_t *tokens)
     uint8_t payload[FW_QNX_DMA_BYTES];
     pattern(payload, 7);
     REQUIRE(wait_idle());
-    REQUIRE(dma(FW_QNX_DMA_WRITE, generation, tokens[TX], sizeof(payload), payload, NULL) == EOK);
+    if (leased)
+        memcpy(pages[TX], payload, sizeof(payload));
+    else
+        REQUIRE(dma(FW_QNX_DMA_WRITE, generation, tokens[TX], sizeof(payload), payload,
+                    NULL) == EOK);
     REQUIRE(dma(FW_QNX_DMA_TO_DEVICE, generation, tokens[TX], sizeof(payload), NULL, NULL) == EOK);
     REQUIRE(complete(tokens[TX]));
     REQUIRE(control(FW_QNX_COMPLETE, generation, tokens[TX], NULL) == EINVAL);
@@ -180,7 +242,11 @@ static bool round_trip(const uint64_t *tokens)
                 NULL) == EOK);
     REQUIRE(complete(tokens[RX]));
     struct fw_qnx_dma_reply reply;
-    REQUIRE(dma(FW_QNX_DMA_READ, generation, tokens[RX], sizeof(payload), NULL, &reply) == EOK);
+    if (leased)
+        memcpy(reply.data, pages[RX], sizeof(payload));
+    else
+        REQUIRE(dma(FW_QNX_DMA_READ, generation, tokens[RX], sizeof(payload), NULL,
+                    &reply) == EOK);
     const bool matched = memcmp(reply.data, payload, sizeof(payload)) == 0;
     printf("FW_DRV roundtrip generation=%" PRIu64 " matched=%d\n", generation, matched ? 1 : 0);
     REQUIRE(checkpoint("done"));
@@ -239,6 +305,10 @@ static bool run(const char *plan, uint64_t generations, uint64_t seed)
 #ifdef FW_DRIVER_UPDATE_DEFECT
     printf("FW_DRV build=update generation=%" PRIu64 "\n", generation);
 #endif
+    if (strncmp(plan, "leased-", 7) == 0) {
+        leased = true;
+        plan += 7;
+    }
     REQUIRE(control(FW_QNX_ACQUIRE, generation, 0, NULL) == EACCES);
     REQUIRE(control(FW_QNX_ATTACH, generation, 0, NULL) == EOK);
     if (strcmp(plan, "gate") == 0)
@@ -246,6 +316,8 @@ static bool run(const char *plan, uint64_t generations, uint64_t seed)
     uint64_t tokens[LEASES] = { 0 };
     REQUIRE(reject_stale());
     REQUIRE(reuse_and_inspect(tokens));
+    if (strcmp(plan, "stuck") == 0 && generation < generations)
+        return stuck();
     /* "early": die holding leases, before completing any, so the restart governor
      * sees a generation that made no progress.
      */

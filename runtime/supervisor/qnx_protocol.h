@@ -13,7 +13,11 @@ enum fw_qnx_operation {
     FW_QNX_ACQUIRE,
     FW_QNX_COMPLETE,
     FW_QNX_FINISH,
-    FW_QNX_HARDWARE_STATUS
+    FW_QNX_HARDWARE_STATUS,
+    /* Leased mode only: a single-use handle for the caller to map its leased
+     * page (mmap_handle, PROT_NOCACHE). The reply's token field carries it.
+     */
+    FW_QNX_MAP
 };
 
 /* Local channel protocol. Sender identity is carried by the QNX kernel. */
@@ -34,8 +38,11 @@ union fw_qnx_control {
     struct fw_qnx_reply reply;
 };
 
-/* Supervisor-mediated data path of the hardware backend. A driver never sees an
- * address, never maps DMA memory and never touches the device.
+/* Supervisor-mediated data path of the hardware backend. On this path a driver
+ * never sees an address, never maps DMA memory and never touches the device.
+ * In the opt-in leased mode (FW_QNX_MAP) a driver maps its own leased pages and
+ * can learn their physical address with mem_offset; it still never touches the
+ * device, its registers or the IOMMU.
  */
 enum { FW_QNX_DMA_BYTES = 64 };
 

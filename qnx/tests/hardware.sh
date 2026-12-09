@@ -26,6 +26,12 @@ driver=/proc/boot/fw-qnx-edu-driver
 # back to the known-good driver, "rollback-hold" to the faulty one again, and
 # "update-hold" has no fallback.
 fallback=
+# The leased-pages scenarios map each lease into the driver instead of copying.
+leased=
+case "$kind" in
+    leased) leased=--leased-pages ;;
+    leased-stuck) leased="--leased-pages --lease-deadline-ms 1000" ;;
+esac
 case "$kind" in
     nic|nic-hold)
         device=--nic
@@ -46,11 +52,11 @@ esac
 
 service() {
     $guard fw-qnx-supervisor --service --hardware $device --policy "$policy" --inject "$inject" \
-        --pages 3 --cycles "$cycles" $pacing $fallback --diagnostics "$driver" "$plan"
+        --pages 3 --cycles "$cycles" $pacing $fallback $leased --diagnostics "$driver" "$plan"
 }
 
 case "$kind" in
-    run|nic|rollback)
+    run|nic|rollback|leased)
         service
         echo "FW_TEST supervisor_exit=$?"
         ;;
@@ -94,6 +100,22 @@ case "$kind" in
         echo "FW_TEST status_read=$?"
         echo "FW_CHECKPOINT seq=9001 name=held devfn=0x00 bar=0x0 pages=pool"
         read -r answer
+        ;;
+    leased-stuck)
+        service <&3 &
+        supervisor=$!
+        # The supervisor announces its deadline revoke and waits for the host to look.
+        waitfor /dev/shmem/fw-revoked 60
+        echo "FW_TEST revoke_announced=$?"
+        echo "FW_CHECKPOINT seq=9001 name=revoked-a devfn=0x00 bar=0x0 pages=pool"
+        read -r answer
+        # An observation interval: a driver still able to write would change the page.
+        toybox sleep 0.3
+        echo "FW_CHECKPOINT seq=9002 name=revoked-b devfn=0x00 bar=0x0 pages=pool"
+        read -r answer
+        : > /dev/shmem/fw-revoked-go
+        wait "$supervisor"
+        echo "FW_TEST supervisor_exit=$?"
         ;;
     ipc)
         service <&3 &

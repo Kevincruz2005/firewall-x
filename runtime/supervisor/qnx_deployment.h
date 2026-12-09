@@ -18,6 +18,8 @@ int fw_qnx_dma_request(struct qnx_supervisor *server, const struct _msg_info *in
                        const struct fw_qnx_dma_request *request, struct fw_qnx_dma_reply *reply);
 void fw_qnx_close_driver_connection(struct qnx_supervisor *server, const struct _msg_info *info);
 bool fw_qnx_driver_exited(struct qnx_supervisor *server, pid_t pid, const char *notice);
+/* Leased mode: retire a driver that holds leases and has been silent past its deadline. */
+bool fw_qnx_deadline(struct qnx_supervisor *server);
 _Noreturn void fw_qnx_hold(struct qnx_supervisor *server, const char *operation);
 /* Writes one FW_STATUS line into text (NUL-terminated) and returns its length. */
 size_t fw_qnx_status(const struct qnx_supervisor *server, char *text, size_t size);

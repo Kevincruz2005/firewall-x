@@ -47,7 +47,9 @@ enum fw_hw_injection {
     /* The supervisor kills itself right after submitting into the last page. */
     FW_INJECT_DIE_AFTER_SUBMIT,
     /* The device writes a page that was never leased, as each driver attaches. */
-    FW_INJECT_STRAY_WRITE
+    FW_INJECT_STRAY_WRITE,
+    /* Test hook: after a deadline revoke, wait for the host to read the pages. */
+    FW_INJECT_REVOKE_GATE
 };
 
 enum { FW_HW_MAX_PAGES = 8 };
@@ -69,6 +71,8 @@ struct fw_hardware {
     /* Bit (1u << injection) for each requested fault. */
     unsigned injections;
     unsigned device_index;
+    /* Leased mode: the pool is a revocable shared-memory object (EDU only). */
+    bool leased;
 };
 
 struct fw_hw_retirement {

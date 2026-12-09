@@ -1,5 +1,5 @@
 .RECIPEPREFIX = >
-.PHONY: doctor build build-host qnx-toolchain-check qnx-supervisor-binary qnx-hardware-artifacts qnx-nuttx-edu qnx-phase0-image qnx-phase0-boot qnx-supervisor-image test-qnx-supervisor qnx-deployment-images test-qnx-deployment test-qnx-replacement-startup qemu test check-recovery test-native fault-matrix ai-eval ai-ground-truth verify-evidence check-tla report demo verify-published test-native-nic verify-published-nic test-native-rollback verify-published-rollback replay
+.PHONY: doctor build build-host qnx-toolchain-check qnx-supervisor-binary qnx-hardware-artifacts qnx-nuttx-edu qnx-phase0-image qnx-phase0-boot qnx-supervisor-image test-qnx-supervisor qnx-deployment-images test-qnx-deployment test-qnx-replacement-startup qemu test check-recovery test-native fault-matrix ai-eval ai-ground-truth verify-evidence check-tla report demo verify-published test-native-nic verify-published-nic test-native-rollback test-native-leased verify-published-rollback replay
 
 PYTHON ?= python3
 HOST_BUILD ?= build/host
@@ -185,6 +185,10 @@ verify-evidence:
 # Driver rollback: a faulty update, the restart breaker, and the known-good fallback.
 test-native-rollback: qnx-hardware-artifacts
 > $(PYTHON) -m proof.qnx_rollback --accel "$(NATIVE_ACCEL)"
+
+# Leased pages: the driver maps its leased pages instead of copying (opt-in mode).
+test-native-leased: qnx-hardware-artifacts
+> $(PYTHON) -m proof.qnx_leased --accel "$(NATIVE_ACCEL)"
 
 # Network-card receive custody on QEMU's e1000: FIREWALL X and baseline A.
 test-native-nic: qnx-hardware-artifacts

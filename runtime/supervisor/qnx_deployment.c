@@ -115,7 +115,8 @@ static int service_timeout(message_context_t *ctp, int code, unsigned flags, voi
     (void)code;
     (void)flags;
     struct fw_qnx_deployment *service = handle;
-    service->done = fw_qnx_driver_exited(service->server, 0, "timeout");
+    service->done = fw_qnx_deadline(service->server) ||
+                    fw_qnx_driver_exited(service->server, 0, "timeout");
     return 0;
 }
 

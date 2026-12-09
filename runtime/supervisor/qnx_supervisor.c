@@ -22,6 +22,8 @@
 #include <unistd.h>
 
 enum { DRIVER_DEATH = _PULSE_CODE_MINAVAIL + 1 };
+/* Handles are consumed by their first use, even a refused one. */
+enum { FW_MAPS_PER_LEASE = 4 };
 
 enum simulated_verification {
     SIM_VERIFIED,
@@ -60,6 +62,20 @@ struct qnx_supervisor {
     const char *hold_reason;
     /* Monotonic time the last death notice was accounted for; 0 when none is pending. */
     uint64_t notice_ns;
+    /* Leased mode (--leased-pages): single-use handles issued this generation,
+     * copy-path use, and the silence deadline (--lease-deadline-ms, 0 = none).
+     */
+    shm_handle_t handles[FW_HW_MAX_PAGES * FW_MAPS_PER_LEASE];
+    unsigned handle_count;
+    unsigned handles_issued;
+    unsigned maps_per_page[FW_HW_MAX_PAGES];
+    unsigned leases_held;
+    unsigned copies_written;
+    unsigned copies_read;
+    unsigned deadline_ms;
+    uint64_t last_message_ns;
+    /* When a deadline revoke was made and the driver's exit is awaited; 0 = none. */
+    uint64_t deadline_ns;
 };
 
 extern char **environ;
@@ -210,6 +226,14 @@ static bool start_driver(struct qnx_supervisor *server, char *driver_arg)
     server->scoid = -1;
     server->coid = -1;
     server->finished = false;
+    server->handle_count = 0;
+    server->handles_issued = 0;
+    memset(server->maps_per_page, 0, sizeof(server->maps_per_page));
+    server->leases_held = 0;
+    server->copies_written = 0;
+    server->copies_read = 0;
+    server->last_message_ns = now_ns();
+    server->deadline_ns = 0;
     printf("FW spawn generation=%s pid=%jd\n", generation, (intmax_t)server->driver);
     return true;
 }
@@ -240,7 +264,8 @@ int fw_qnx_driver_request(struct qnx_supervisor *server, const struct _msg_info 
     const uint64_t generation = server->policy.recovery.generation;
     if (request->generation != generation)
         return ESTALE;
-    if ((request->operation == FW_QNX_COMPLETE) != (request->token != 0))
+    if ((request->operation == FW_QNX_COMPLETE || request->operation == FW_QNX_MAP) !=
+        (request->token != 0))
         return EINVAL;
 
     /* Use positive opaque identity for the portable API, including scoid zero. */
@@ -269,6 +294,7 @@ int fw_qnx_driver_request(struct qnx_supervisor *server, const struct _msg_info 
     if (server->scoid != info->scoid || server->coid != info->coid || server->finished ||
         server->policy.recovery.phase != FW_RECOVERY_ACTIVE)
         return EACCES;
+    server->last_message_ns = now_ns();
 
     switch (request->operation) {
     case FW_QNX_ACQUIRE: {
@@ -284,6 +310,7 @@ int fw_qnx_driver_request(struct qnx_supervisor *server, const struct _msg_info 
                 contain_device(server);
                 return EIO;
             }
+            ++server->leases_held;
             if (server->diagnostics)
                 printf("FW lease generation=%" PRIu64 " token=%" PRIu64 " index=%u\n",
                        lease.generation, lease.token, index);
@@ -308,6 +335,32 @@ int fw_qnx_driver_request(struct qnx_supervisor *server, const struct _msg_info 
     case FW_QNX_FINISH:
         server->finished = true;
         return EOK;
+    case FW_QNX_MAP: {
+        if (!server->hardware || !server->device.leased)
+            return ENOTSUP;
+        struct fw_dma_region region;
+        const struct fw_dma_lease lease = { generation, request->token };
+        if (!fw_supervisor_driver_region(&server->policy, sender, lease, &region))
+            return EINVAL;
+        const size_t page_size = server->device.backing.page_size;
+        const uint64_t offset = region.physical.value - fw_hw_page_address(&server->device, 0);
+        const unsigned index = (unsigned)(offset / page_size);
+        if (offset % page_size != 0 || index >= server->device.pages)
+            return EINVAL;
+        if (server->maps_per_page[index] >= FW_MAPS_PER_LEASE ||
+            server->handle_count >= sizeof(server->handles) / sizeof(server->handles[0]))
+            return EAGAIN;
+        shm_handle_t handle;
+        if (shm_create_subrange_handle(server->device.backing.object, info->pid, O_RDWR, &handle,
+                                       SHM_CREATE_HANDLE_OPT_SUBRANGE | SHM_CREATE_HANDLE_OPT_NOFD,
+                                       page_size, (off_t)offset) == -1)
+            return errno == EOK ? EIO : errno;
+        server->handles[server->handle_count++] = handle;
+        ++server->handles_issued;
+        ++server->maps_per_page[index];
+        *reply = (struct fw_qnx_reply) { generation, (uint64_t)handle };
+        return EOK;
+    }
     case FW_QNX_HARDWARE_STATUS:
         if (server->hardware) {
             *reply = (struct fw_qnx_reply) { generation, server->device.pages };
@@ -336,6 +389,7 @@ int fw_qnx_dma_request(struct qnx_supervisor *server, const struct _msg_info *in
         return EACCES;
     if (request->reserved != 0 || request->length > FW_QNX_DMA_BYTES)
         return EINVAL;
+    server->last_message_ns = now_ns();
 
     *reply = (struct fw_qnx_dma_reply) { .generation = generation, .token = request->token };
     if (request->operation == FW_QNX_DMA_STATUS) {
@@ -358,10 +412,13 @@ int fw_qnx_dma_request(struct qnx_supervisor *server, const struct _msg_info *in
     case FW_QNX_DMA_READ:
         if (engine_busy && request->token == server->inflight_token)
             return EBUSY;
-        if (request->operation == FW_QNX_DMA_WRITE)
+        if (request->operation == FW_QNX_DMA_WRITE) {
             memcpy(fw_hw_page(&server->device, index), request->data, request->length);
-        else
+            ++server->copies_written;
+        } else {
             memcpy(reply->data, fw_hw_page(&server->device, index), request->length);
+            ++server->copies_read;
+        }
         reply->length = request->length;
         return EOK;
     case FW_QNX_DMA_TO_DEVICE:
@@ -513,6 +570,27 @@ static void attempt_illegal_requests(struct qnx_supervisor *server, uint64_t gen
 }
 
 /* Return true only when verified cleanup permits the server to exit. */
+/* Leased mode: take back every CPU mapping of the pool from pid and delete the
+ * handles issued this generation. Used handles are already gone; ESRCH for one
+ * is expected. Returns false only when the revoke itself failed for a reason
+ * other than the process being gone.
+ */
+static bool cpu_revoke(struct qnx_supervisor *server, pid_t pid, const char *when)
+{
+    if (!server->hardware || !server->device.leased)
+        return true;
+    const int revoked = shm_revoke(server->device.backing.object, pid);
+    const int error = revoked == -1 ? errno : EOK;
+    unsigned deleted = 0;
+    for (unsigned index = 0; index < server->handle_count; ++index)
+        if (shm_delete_handle(server->handles[index]) == 0)
+            ++deleted;
+    server->handle_count = 0;
+    printf("FW cpu_revoked generation=%" PRIu64 " pid=%jd rc=%d handles_deleted=%u when=%s\n",
+           server->policy.recovery.generation, (intmax_t)pid, error, deleted, when);
+    return error == EOK || error == ESRCH;
+}
+
 static bool account_for_exit(struct qnx_supervisor *server, const char *notice)
 {
     if (server->driver <= 0)
@@ -536,6 +614,7 @@ static bool account_for_exit(struct qnx_supervisor *server, const char *notice)
            WIFSIGNALED(status) ? WTERMSIG(status) : 0, notice);
     server->driver_retired = server->driver;
     server->driver = 0;
+    server->deadline_ns = 0;
     server->notice_ns = noticed;
     server->scoid = -1;
     server->coid = -1;
@@ -557,6 +636,15 @@ static bool account_for_exit(struct qnx_supervisor *server, const char *notice)
 
     if (server->hardware && fw_hw_injected(&server->device, FW_INJECT_ILLEGAL_REQUESTS))
         attempt_illegal_requests(server, generation);
+
+    if (server->hardware && server->device.leased) {
+        printf("FW copies generation=%" PRIu64 " writes=%u reads=%u maps=%u\n", generation,
+               server->copies_written, server->copies_read, server->handles_issued);
+        if (!cpu_revoke(server, server->driver_retired, "retirement")) {
+            record_hold(server, generation, "cpu-revocation");
+            return false;
+        }
+    }
 
     struct fw_hw_retirement observed;
     const char *backend = "simulated";
@@ -636,6 +724,52 @@ bool fw_qnx_driver_exited(struct qnx_supervisor *server, pid_t pid, const char *
     return (pid == 0 || pid == server->driver) && account_for_exit(server, notice);
 }
 
+bool fw_qnx_deadline(struct qnx_supervisor *server)
+{
+    if (!server->hardware || !server->device.leased || server->deadline_ms == 0 ||
+        server->driver <= 0 || server->finished || server->leases_held == 0 ||
+        server->policy.recovery.phase != FW_RECOVERY_ACTIVE)
+        return false;
+    const uint64_t generation = server->policy.recovery.generation;
+    if (server->deadline_ns != 0) {
+        if ((now_ns() - server->deadline_ns) / 1000000u < 500)
+            return false;
+        /* The service may not signal another UID; hold rather than reuse anything. */
+        server->deadline_ns = 0;
+        printf("FW deadline_unfaulted generation=%" PRIu64 "\n", generation);
+        record_hold(server, generation, "deadline");
+        return false;
+    }
+    const uint64_t silent_ms = (now_ns() - server->last_message_ns) / 1000000u;
+    if (silent_ms < server->deadline_ms)
+        return false;
+    printf("FW deadline generation=%" PRIu64 " silent_ms=%" PRIu64 "\n", generation, silent_ms);
+    if (!cpu_revoke(server, server->driver, "deadline")) {
+        record_hold(server, generation, "cpu-revocation");
+        return false;
+    }
+    if (fw_hw_injected(&server->device, FW_INJECT_REVOKE_GATE)) {
+        /* Test hook: let the host read the pages before anything else changes. */
+        const int fd = open("/dev/shmem/fw-revoked", O_WRONLY | O_CREAT | O_EXCL | O_CLOEXEC, 0644);
+        if (fd == -1 || close(fd) == -1)
+            perror("announce deadline revoke");
+        unsigned waited = 0;
+        while (waited < 10000 && access("/dev/shmem/fw-revoked-go", F_OK) != 0) {
+            sleep_ms(10);
+            waited += 10;
+        }
+        printf("FW revoke_gate generation=%" PRIu64 " released=%d\n", generation,
+               waited < 10000 ? 1 : 0);
+    }
+    /* Back to the message loop: a dying driver's close of /dev/firewall is a
+     * message to this service, so waiting here would stall its exit. Its death
+     * notice drives the usual retirement; a driver still alive 500 ms from now
+     * did not fault and is held below.
+     */
+    server->deadline_ns = now_ns();
+    return false;
+}
+
 static void serve(struct qnx_supervisor *server)
 {
     for (;;) {
@@ -701,6 +835,7 @@ static bool parse_count(const char *text, unsigned limit, unsigned *value)
 }
 
 /* --hardware [--policy P] [--inject I] [--pages N] [--cycles N] [--device N]
+ *            [--leased-pages [--lease-deadline-ms N]]
  *            [--restart-limit N] [--restart-backoff BASE_MS:CAP_MS]
  *            [--fallback-driver /driver --fallback-arg ARG] [--diagnostics] /driver ARG
  */
@@ -719,6 +854,10 @@ static bool parse_hardware(struct qnx_supervisor *server, int argc, char **argv)
         }
         if (strcmp(option, "--nic") == 0) {
             server->device.kind = FW_HW_E1000;
+            continue;
+        }
+        if (strcmp(option, "--leased-pages") == 0) {
+            server->device.leased = true;
             continue;
         }
         if (next >= argc)
@@ -757,6 +896,9 @@ static bool parse_hardware(struct qnx_supervisor *server, int argc, char **argv)
             server->fallback_path = argv[next - 1];
         } else if (strcmp(option, "--fallback-arg") == 0) {
             server->fallback_arg = argv[next - 1];
+        } else if (strcmp(option, "--lease-deadline-ms") == 0) {
+            if (!parse_count(value, 60000, &server->deadline_ms) || server->deadline_ms == 0)
+                return false;
         } else if (strcmp(option, "--device") == 0) {
             if (!parse_count(value, 7, &server->device.device_index))
                 return false;
@@ -765,7 +907,9 @@ static bool parse_hardware(struct qnx_supervisor *server, int argc, char **argv)
         }
     }
     if (argc - next != 2 || argv[next][0] != '/' ||
-        (server->fallback_path == NULL) != (server->fallback_arg == NULL))
+        (server->fallback_path == NULL) != (server->fallback_arg == NULL) ||
+        (server->device.leased && server->device.kind != FW_HW_EDU) ||
+        (server->deadline_ms != 0 && !server->device.leased))
         return false;
     server->driver_path = argv[next];
     server->replacement_arg = argv[next + 1];
@@ -796,7 +940,8 @@ int main(int argc, char **argv)
             fprintf(stderr, "Usage: %s --service --hardware [--policy firewall|dynamic|static|unsafe] "
                     "[--inject NAME] [--pages N] [--cycles N] [--device N] [--restart-limit N] "
                     "[--restart-backoff BASE_MS:CAP_MS] "
-                    "[--fallback-driver /driver --fallback-arg ARG] [--diagnostics] "
+                    "[--fallback-driver /driver --fallback-arg ARG] "
+                    "[--leased-pages [--lease-deadline-ms N]] [--diagnostics] "
                     "/driver ARG\n", program);
             return EXIT_FAILURE;
         }

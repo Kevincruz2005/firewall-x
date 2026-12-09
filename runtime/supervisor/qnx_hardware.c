@@ -28,7 +28,8 @@ static const char *const injection_names[] = {
     [FW_INJECT_DRAIN_TIMEOUT] = "drain-timeout",
     [FW_INJECT_ILLEGAL_REQUESTS] = "illegal-requests",
     [FW_INJECT_DIE_AFTER_SUBMIT] = "die-after-submit",
-    [FW_INJECT_STRAY_WRITE] = "stray-write"
+    [FW_INJECT_STRAY_WRITE] = "stray-write",
+    [FW_INJECT_REVOKE_GATE] = "revoke-gate"
 };
 
 const char *fw_hw_policy_name(enum fw_hw_policy policy)
@@ -133,7 +134,8 @@ bool fw_hw_prepare(struct fw_hardware *hardware, unsigned pages)
     /* Two extra pages are never leased: the read-only sentinel and a canary that
      * is never mapped at all.
      */
-    if (!fw_qnx_backing_allocate(&hardware->backing, (size_t)pages + 2))
+    if (!(hardware->leased ? fw_qnx_backing_allocate_shared(&hardware->backing, (size_t)pages + 2) :
+                             fw_qnx_backing_allocate(&hardware->backing, (size_t)pages + 2)))
         return false;
     hardware->pages = pages;
     /* The scrub transfer fills the whole device buffer from the sentinel page. */
