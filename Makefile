@@ -1,5 +1,5 @@
 .RECIPEPREFIX = >
-.PHONY: doctor build build-host qnx-toolchain-check qnx-supervisor-binary qnx-hardware-artifacts qnx-nuttx-edu qnx-phase0-image qnx-phase0-boot qnx-supervisor-image test-qnx-supervisor qnx-deployment-images test-qnx-deployment test-qnx-replacement-startup qemu test check-recovery test-native fault-matrix ai-eval ai-ground-truth verify-evidence check-tla report demo verify-published test-native-nic verify-published-nic test-native-rollback test-native-leased verify-published-leased verify-published-rollback replay
+.PHONY: doctor build build-host qnx-toolchain-check qnx-supervisor-binary qnx-hardware-artifacts qnx-nuttx-edu qnx-phase0-image qnx-phase0-boot qnx-supervisor-image test-qnx-supervisor qnx-deployment-images test-qnx-deployment test-qnx-replacement-startup qemu test check-recovery test-native fault-matrix ai-eval ai-ground-truth verify-evidence check-tla report demo verify-published test-native-nic verify-published-nic test-native-rollback test-native-leased verify-published-leased verify-published-rollback test-native-dropin verify-published-dropin replay
 
 PYTHON ?= python3
 HOST_BUILD ?= build/host
@@ -197,6 +197,10 @@ test-native-rollback: qnx-hardware-artifacts
 test-native-leased: qnx-hardware-artifacts
 > $(PYTHON) -m proof.qnx_leased --accel "$(NATIVE_ACCEL)"
 
+# The unmodified NuttX EDU driver killed in a transfer, with and without fw-qnx-guardian.
+test-native-dropin: qnx-hardware-artifacts qnx-nuttx-dropin
+> $(PYTHON) -m proof.qnx_dropin --accel "$(NATIVE_ACCEL)"
+
 # Network-card receive custody on QEMU's e1000: FIREWALL X and baseline A.
 test-native-nic: qnx-hardware-artifacts
 > $(PYTHON) -m proof.qnx_nic --accel "$(NATIVE_ACCEL)"
@@ -225,10 +229,16 @@ verify-published-nic:
 > $(PYTHON) -m proof.qnx_nic --verify "$(PUBLISHED_DIR)/$(PUBLISHED_NIC_RUN)"
 
 PUBLISHED_LEASED_RUN ?= leased-afac511
+PUBLISHED_DROPIN_RUN ?= dropin-pending
 verify-published-leased:
 > rm -rf "$(PUBLISHED_DIR)/$(PUBLISHED_LEASED_RUN)" && mkdir -p "$(PUBLISHED_DIR)"
 > tar -xJf evidence/native/$(PUBLISHED_LEASED_RUN).tar.xz -C "$(PUBLISHED_DIR)"
 > $(PYTHON) -m proof.qnx_leased --verify "$(PUBLISHED_DIR)/$(PUBLISHED_LEASED_RUN)"
+
+verify-published-dropin:
+> rm -rf "$(PUBLISHED_DIR)/$(PUBLISHED_DROPIN_RUN)" && mkdir -p "$(PUBLISHED_DIR)"
+> tar -xJf evidence/native/$(PUBLISHED_DROPIN_RUN).tar.xz -C "$(PUBLISHED_DIR)"
+> $(PYTHON) -m proof.qnx_dropin --verify "$(PUBLISHED_DIR)/$(PUBLISHED_DROPIN_RUN)"
 
 verify-published-rollback:
 > rm -rf "$(PUBLISHED_DIR)/$(PUBLISHED_ROLLBACK_RUN)" && mkdir -p "$(PUBLISHED_DIR)"
