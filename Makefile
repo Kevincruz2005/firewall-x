@@ -236,7 +236,7 @@ verify-published-nic:
 
 PUBLISHED_LEASED_RUN ?= leased-afac511
 PUBLISHED_DROPIN_RUN ?= dropin-7f8f989
-PUBLISHED_SECPOL_RUN ?= secpol-pending
+PUBLISHED_SECPOL_RUN ?= secpol-3d770ec
 verify-published-leased:
 > rm -rf "$(PUBLISHED_DIR)/$(PUBLISHED_LEASED_RUN)" && mkdir -p "$(PUBLISHED_DIR)"
 > tar -xJf evidence/native/$(PUBLISHED_LEASED_RUN).tar.xz -C "$(PUBLISHED_DIR)"
