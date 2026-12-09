@@ -112,7 +112,8 @@ def main():
         render(page, OUT / "silent-failures.png", 1500, 470)
     # Views of docs/replay.html, which make replay builds from the published runs.
     for view, step in (("crash", 6), ("crash", 3), ("silent", 3), ("nic", 4), ("dropin", 4)):
-        render(ROOT / "docs/replay.html", OUT / f"replay-{view}-{step}.png", 1500, 1000, scale=1,
+        # 1875x1250 CSS pixels at 0.8 is still a 1500x1000 image, with the whole step in view.
+        render(ROOT / "docs/replay.html", OUT / f"replay-{view}-{step}.png", 1875, 1250, scale=0.8,
                fragment=f"#{view}-{step}")
 
 

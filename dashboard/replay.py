@@ -208,6 +208,13 @@ def never(index, data):
     return None
 
 
+def strip(hex_bytes):
+    """The shown bytes as a row of cells, darker for larger values; decorative, the text is below."""
+    cells = "".join(f'<i style="opacity:{0.08 + 0.92 * int(b, 16) / 255:.2f}"></i>'
+                    for b in hex_bytes.split())
+    return f'<div class="strip" aria-hidden="true">{cells}</div>'
+
+
 def render_buffers(cells, note="", outlined=oracle.VICTIM):
     out = []
     for cell in cells:
@@ -223,6 +230,7 @@ def render_buffers(cells, note="", outlined=oracle.VICTIM):
         <div class="{' '.join(classes)}">
           <p class="name">{escape(cell.get('name', f"Buffer {cell['index']}"))}</p>
           <p class="content">{escape(cell['content'])}</p>{flag}{access}
+          {strip(cell['bytes'])}
           <details><summary>bytes</summary>
             <code>{escape(cell['bytes'])} &hellip;</code>
             <span class="source">{escape(cell['file'])}<br>sha256 {cell['sha256']}</span>
@@ -335,7 +343,7 @@ def scene_crash(root):
                         "buffer 2."], edu_stale("verify-g2")),
         ]
     return {
-        "key": "crash", "run": RUN, "columns": columns, "steps": [steps(c) for c in columns],
+        "key": "crash", "tab": "Crash with DMA in flight", "run": RUN, "columns": columns, "steps": [steps(c) for c in columns],
         "title": "A driver killed with DMA in flight",
         "lead": "A driver is killed while its device is still writing into one of its DMA "
                 "buffers. Unsafe reuse hands the buffers straight to the replacement. Baseline C "
@@ -396,7 +404,7 @@ def scene_silent(root):
                                        "still read and write: {access}."),
         ]
     return {
-        "key": "silent", "run": RUN, "columns": columns, "steps": [steps(c) for c in columns],
+        "key": "silent", "tab": "Revoke that silently fails", "run": RUN, "columns": columns, "steps": [steps(c) for c in columns],
         "title": "Revocation reports success and removes nothing",
         "lead": "A synthetic injection makes the revoke call report success while the device "
                 "keeps its access. Baseline C trusts the call; FIREWALL X checks the device.",
@@ -491,7 +499,7 @@ def scene_nic(root):
                        engine=False),
         ]
     return {
-        "key": "nic", "run": NIC_RUN, "columns": columns, "steps": [steps(c) for c in columns],
+        "key": "nic", "tab": "Network card", "run": NIC_RUN, "columns": columns, "steps": [steps(c) for c in columns],
         "title": "A network card receiving from the wire",
         "lead": "QEMU's e1000 network card keeps receiving after its driver dies. The host sends a "
                 "numbered frame every 0.4 seconds, so any frame found in memory can be named.",
@@ -636,7 +644,7 @@ def scene_dropin(root):
                               landed_flag=True),
         ]
     return {
-        "key": "dropin", "run": DROPIN_RUN, "columns": columns, "steps": [steps(c) for c in columns],
+        "key": "dropin", "tab": "Unmodified driver + guardian", "run": DROPIN_RUN, "columns": columns, "steps": [steps(c) for c in columns],
         "title": "An unmodified driver, with and without the guardian",
         "lead": "Apache NuttX's EDU driver, unchanged and checked by hash, owns its device and its "
                 "own SMMUMAN domain with no FIREWALL X supervisor. It is killed while a transfer "
@@ -750,7 +758,7 @@ def scene_leased(root):
     ]
     column.crash = crash
     return {
-        "key": "leased", "run": LEASED_RUN, "columns": [column], "steps": [steps],
+        "key": "leased", "tab": "Leased pages", "run": LEASED_RUN, "columns": [column], "steps": [steps],
         "title": "Leased pages: a driver that stops answering",
         "lead": "With --leased-pages (off by default) a driver maps its DMA pages and writes them "
                 "directly, with no copies through the supervisor. Here the danger is the driver's "
@@ -885,7 +893,7 @@ def scene_policy(root):
          "source": f"{PROBE}/checkpoints.jsonl, checkpoints probe-before and probe-after"},
     ]
     return {
-        "key": "policy", "run": SECPOL_RUN, "columns": [column], "steps": [probe_steps],
+        "key": "policy", "tab": "Security policy", "run": SECPOL_RUN, "columns": [column], "steps": [probe_steps],
         "title": "Under a QNX security policy",
         "lead": "Not a crash: the whole matrix was run again in an image that pushes a QNX security "
                 "policy, and a probe tried the device directly under four identities. pci-server, "
@@ -914,18 +922,39 @@ def summary_policy(column):
             "The failed probe check is the type-alone row above, reported as recorded.")
 
 
+def column_role(column):
+    """A visual accent only: FIREWALL X and its guardian, the unsafe baseline, or neither."""
+    if column.title.startswith(("FIREWALL X", "With fw-qnx-guardian", "Under the policy")):
+        return "protected"
+    if column.title.startswith(("Unsafe", "The driver alone")):
+        return "unsafe"
+    return "baseline"
+
+
+def render_fact(text):
+    for separator in (": ", "="):
+        if separator in text and not text.startswith(("command ", "VT-d")):
+            key, value = text.split(separator, 1)
+            return (f'<li><span class="k">{escape(key)}</span>'
+                    f'<span class="v">{escape(value)}</span></li>')
+    return f'<li><span class="v">{escape(text)}</span></li>'
+
+
 def render_column(column, step):
     says = "".join(f"<li>{escape(text)}</li>" for text in step["says"])
-    facts = "".join(f"<li>{escape(text)}</li>" for text in step["facts"])
-    subtitle = f" <span>{escape(column.subtitle)}</span>" if column.subtitle else ""
+    facts = "".join(render_fact(text) for text in step["facts"])
+    facts = f'<ul class="facts">{facts}</ul>' if facts else ""
+    subtitle = f' <span class="sub">{escape(column.subtitle)}</span>' if column.subtitle else ""
     return f"""
-      <section class="column" aria-label="{escape(column.title)}">
-        <h4>{escape(column.title)}{subtitle}</h4>
-        <p class="time">host time since the emulator started: {escape(step['time'])} s</p>
+      <section class="column role-{column_role(column)}" aria-label="{escape(column.title)}">
+        <header class="column-head">
+          <h4>{escape(column.title)}{subtitle}</h4>
+          <p class="time" title="host time since the emulator started"><span>t = {escape(step['time'])} s</span> since the emulator started</p>
+        </header>
         <ul class="says">{says}</ul>
-        <ul class="facts">{facts}</ul>
+        {facts}
         {step['buffers']}
-        <p class="source">{escape(step['source'])}</p>
+        <p class="source"><span>Source</span> {escape(step['source'])}</p>
       </section>"""
 
 
@@ -933,13 +962,14 @@ def render_scene(scene, number):
     key, columns = scene["key"], scene["columns"]
     if len(scene["titles"]) != len(scene["steps"][0]):
         raise ValueError(f"{key}: step titles and steps disagree")
+    titles = list(scene["titles"]) + [scene["summary_title"]]
     sections = []
     for index, title in enumerate(scene["titles"]):
         pair = "".join(render_column(column, scene["steps"][n][index])
                        for n, column in enumerate(columns))
         sections.append(f"""
       <section class="step" id="{key}-step-{index + 1}" aria-labelledby="{key}-{index + 1}-title">
-        <h3 id="{key}-{index + 1}-title">{index + 1}. {escape(title)}</h3>
+        <h3 id="{key}-{index + 1}-title"><span class="n">{index + 1}</span> {escape(title)}</h3>
         <div class="pair cols-{len(columns)}">{pair}</div>
       </section>""")
     totals = []
@@ -947,96 +977,202 @@ def render_scene(scene, number):
         facts, meaning = scene["summary"](column)
         items = "".join(f"<li>{escape(fact)}</li>" for fact in facts)
         totals.append(f"""
-      <section class="column" aria-label="{escape(column.title)} totals">
-        <h4>{escape(column.title)}</h4>
-        <ul class="facts">{items}</ul>
-        <p>{escape(meaning)}</p>
-        <p class="source">{escape(column.scenario)}/verdict.json{scene.get("totals_extra", "")}</p>
+      <section class="column role-{column_role(column)}" aria-label="{escape(column.title)} totals">
+        <header class="column-head"><h4>{escape(column.title)}</h4></header>
+        <ul class="totals">{items}</ul>
+        <p class="meaning">{escape(meaning)}</p>
+        <p class="source"><span>Source</span> {escape(column.scenario)}/verdict.json{scene.get("totals_extra", "")}</p>
       </section>""")
     last = len(scene["titles"]) + 1
     sections.append(f"""
-      <section class="step" id="{key}-step-{last}" aria-labelledby="{key}-{last}-title">
-        <h3 id="{key}-{last}-title">{last}. {escape(scene['summary_title'])}</h3>
+      <section class="step summary" id="{key}-step-{last}" aria-labelledby="{key}-{last}-title">
+        <h3 id="{key}-{last}-title"><span class="n">{last}</span> {escape(scene['summary_title'])}</h3>
         <div class="pair cols-{len(columns)}">{"".join(totals)}</div>
       </section>""")
-    dots = "".join(f'<button type="button" aria-label="Step {i + 1}">{i + 1}</button>'
-                   for i in range(len(sections)))
+    rail = "".join(f'<li><button type="button" aria-label="Step {i + 1}: {escape(title)}">'
+                   f'<span class="n">{i + 1}</span><span class="t">{escape(title)}</span></button></li>'
+                   for i, title in enumerate(titles))
     return f"""
   <section class="scene" id="{key}" data-scene="{key}" aria-labelledby="{key}-title">
-    <h2 id="{key}-title">{number}. {escape(scene['title'])}</h2>
-    <p class="lead">{escape(scene['lead'])}</p>
-    <p><span class="label">[NATIVE-HW-EMULATED]</span> <span class="label">run {escape(scene['run'])}</span></p>
+    <header class="scene-head">
+      <p class="eyebrow">View {number} of 6</p>
+      <h2 id="{key}-title">{escape(scene['title'])}</h2>
+      <p class="lead">{escape(scene['lead'])}</p>
+      <p class="labels"><span class="label">[NATIVE-HW-EMULATED]</span> <span class="label">run {escape(scene['run'])}</span></p>
+    </header>
     <nav class="controls" aria-label="{escape(scene['title'])} steps" hidden>
-      <button type="button" class="back">&larr; Back</button>
-      <div class="dots">{dots}</div>
-      <button type="button" class="next">Next &rarr;</button>
-      <span class="status" role="status" aria-live="polite"></span>
-    </nav>{"".join(sections)}
+      <div class="bar">
+        <button type="button" class="back" aria-label="Previous step">&larr;</button>
+        <span class="status" role="status" aria-live="polite"></span>
+        <button type="button" class="next">Next &rarr;</button>
+      </div>
+      <div class="progress" aria-hidden="true"><span></span></div>
+      <ol class="dots">{rail}</ol>
+    </nav>
+    <div class="steps">{"".join(sections)}
+    </div>
   </section>"""
 
 
 STYLE = """
-:root { color-scheme: light dark; --ink: #1d1d1f; --muted: #5b5b63; --line: #d4d4da;
-  --surface: #ffffff; --panel: #f4f4f6; --bad: #a3221b; --bad-bg: #fbe9e7;
-  --accent: #2f5fb3; font: 16px/1.5 system-ui, -apple-system, "Segoe UI", sans-serif; }
-@media (prefers-color-scheme: dark) { :root { --ink: #ececf1; --muted: #a8a8b3; --line: #3a3a42;
-  --surface: #17171b; --panel: #222228; --bad: #ff8a80; --bad-bg: #3b1715; --accent: #8fb3ff; } }
+:root { color-scheme: light dark;
+  --ink: #17181c; --muted: #5d606b; --faint: #8a8d98; --line: #e3e4ea; --line-strong: #cfd1d9;
+  --page: #f6f7f9; --surface: #ffffff; --panel: #fbfbfd;
+  --accent: #2f5fb3; --accent-soft: #e8eefa; --accent-ink: #ffffff;
+  --bad: #b3261e; --bad-bg: #fdecea; --unsafe: #9a6b1f;
+  --shadow: 0 1px 2px rgba(20, 22, 30, .06), 0 4px 16px rgba(20, 22, 30, .05);
+  --radius: 14px; --mono: ui-monospace, "SF Mono", "Cascadia Mono", "JetBrains Mono", Menlo, monospace;
+  font: 16px/1.55 system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", sans-serif; }
+@media (prefers-color-scheme: dark) { :root {
+  --ink: #ecedf2; --muted: #a9acb8; --faint: #7f8290; --line: #2c2e36; --line-strong: #3b3e48;
+  --page: #0f1014; --surface: #17181e; --panel: #1c1d24;
+  --accent: #8fb3ff; --accent-soft: #1c2a47; --accent-ink: #0f1014;
+  --bad: #ff8a80; --bad-bg: #3a1714; --unsafe: #e0b46a;
+  --shadow: 0 1px 2px rgba(0, 0, 0, .4), 0 6px 20px rgba(0, 0, 0, .25); } }
 * { box-sizing: border-box; }
-body { margin: 0 auto; max-width: 96rem; padding: 2rem clamp(1rem, 3vw, 2.5rem);
-  background: var(--surface); color: var(--ink); }
-h1 { font-size: clamp(1.6rem, 4vw, 2.3rem); line-height: 1.2; margin: 0 0 .5rem; }
-h2 { font-size: 1.4rem; margin: 0 0 .25rem; }
-h3 { font-size: 1.15rem; margin: 0; }
-h4 { font-size: 1rem; margin: 0 0 .25rem; }
-h4 span { font-weight: 400; color: var(--muted); font-size: .88rem; }
-p.lead { color: var(--muted); max-width: 52rem; margin: .25rem 0 .5rem; }
-.label { display: inline-block; font: 600 .75rem/1.6 ui-monospace, monospace; border: 1px solid var(--line);
-  border-radius: 4px; padding: 0 .4rem; color: var(--muted); }
-nav.scenes { display: flex; gap: .5rem; flex-wrap: wrap; margin: 1.25rem 0 .5rem; }
-nav.scenes button[aria-current="true"] { background: var(--accent); color: var(--surface); border-color: var(--accent); }
-nav.controls { display: flex; align-items: center; gap: .75rem; margin: 1rem 0; flex-wrap: wrap; }
-button { font: inherit; padding: .4rem .9rem; border-radius: 6px; border: 1px solid var(--line);
-  background: var(--panel); color: var(--ink); cursor: pointer; }
+html { scroll-padding-top: 4.4rem; }
+body { margin: 0; background: var(--page); color: var(--ink); -webkit-font-smoothing: antialiased; }
+.wrap { max-width: 92rem; margin: 0 auto; padding: 0 clamp(1rem, 3vw, 2.5rem); }
+code { font-family: var(--mono); font-size: .86em; }
+button { font: inherit; color: inherit; cursor: pointer; }
 button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
-button[disabled] { opacity: .45; cursor: default; }
-.dots { display: flex; gap: .35rem; }
-.dots button { width: 2rem; padding: .2rem 0; font-size: .8rem; }
-.dots button[aria-current="step"] { background: var(--accent); color: var(--surface); border-color: var(--accent); }
-.scene { border-top: 2px solid var(--line); padding-top: 1.25rem; margin-top: 1.25rem; }
-.step { padding-top: .75rem; }
+
+/* Header */
+.hero { padding: clamp(1.5rem, 3.5vw, 2.5rem) 0 1.25rem; }
+.kicker { margin: 0 0 .6rem; font: 600 .78rem/1 var(--mono); letter-spacing: .08em; text-transform: uppercase; color: var(--accent); }
+h1 { font-size: clamp(1.8rem, 4.2vw, 2.9rem); line-height: 1.1; letter-spacing: -.02em; margin: 0 0 .6rem; }
+.hero .lead { font-size: 1.06rem; color: var(--muted); max-width: 54rem; margin: 0; }
+.legend { list-style: none; display: flex; flex-wrap: wrap; gap: .5rem 1.25rem; padding: 0; margin: 1.25rem 0 0; font-size: .85rem; color: var(--muted); }
+.legend li { display: flex; align-items: center; gap: .45rem; }
+.swatch { width: 1.1rem; height: .8rem; border-radius: 3px; border: 1px solid var(--line-strong); background: var(--surface); display: inline-block; }
+.swatch.outlined { border: 2px solid var(--accent); }
+.swatch.defect { border: 2px solid var(--bad); background: var(--bad-bg); }
+
+/* View picker */
+nav.scenes { position: sticky; top: 0; z-index: 20; background: color-mix(in srgb, var(--page) 88%, transparent);
+  backdrop-filter: saturate(1.4) blur(10px); -webkit-backdrop-filter: saturate(1.4) blur(10px);
+  border-bottom: 1px solid var(--line); }
+nav.scenes .wrap { display: flex; gap: .4rem; overflow-x: auto; padding-top: .6rem; padding-bottom: .6rem; scrollbar-width: thin; }
+nav.scenes button { flex: 0 0 auto; display: flex; align-items: center; gap: .5rem; border: 1px solid var(--line);
+  background: var(--surface); border-radius: 999px; padding: .4rem .9rem .4rem .45rem; font-size: .9rem; color: var(--muted);
+  transition: background .15s, color .15s, border-color .15s; }
+nav.scenes button:hover { color: var(--ink); border-color: var(--line-strong); }
+nav.scenes button .n { display: grid; place-items: center; width: 1.5rem; height: 1.5rem; border-radius: 50%;
+  background: var(--panel); border: 1px solid var(--line); font: 600 .75rem/1 var(--mono); }
+nav.scenes button[aria-current="true"] { background: var(--accent); border-color: var(--accent); color: var(--accent-ink); }
+nav.scenes button[aria-current="true"] .n { background: transparent; border-color: currentColor; }
+
+/* A view */
+.scene { padding: 1.5rem 0 1rem; }
+.scene + .scene { border-top: 1px solid var(--line); }
+.eyebrow { margin: 0 0 .35rem; font: 600 .74rem/1 var(--mono); letter-spacing: .08em; text-transform: uppercase; color: var(--faint); }
+h2 { font-size: clamp(1.35rem, 2.6vw, 1.8rem); letter-spacing: -.01em; line-height: 1.2; margin: 0 0 .5rem; }
+.scene-head .lead { color: var(--muted); max-width: 56rem; margin: 0 0 .75rem; }
+.labels { margin: 0; display: flex; flex-wrap: wrap; gap: .4rem; }
+.label { font: 600 .72rem/1.7 var(--mono); border: 1px solid var(--line-strong); border-radius: 6px; padding: 0 .45rem; color: var(--muted); background: var(--surface); }
+
+/* Step controls */
+nav.controls { position: sticky; top: 3.6rem; z-index: 10; margin: 1.25rem 0 .5rem; background: var(--surface);
+  border: 1px solid var(--line); border-radius: var(--radius); box-shadow: var(--shadow); padding: .7rem .8rem .55rem; }
+.bar { display: flex; align-items: center; gap: .75rem; }
+.bar .status { flex: 1; font-size: .9rem; color: var(--muted); font-variant-numeric: tabular-nums; }
+.bar .status b { color: var(--ink); font-weight: 600; }
+.bar button { border: 1px solid var(--line); background: var(--panel); border-radius: 10px; padding: .45rem .9rem; transition: background .15s, border-color .15s, opacity .15s; }
+.bar button:hover:not([disabled]) { border-color: var(--line-strong); }
+.bar .next { background: var(--accent); color: var(--accent-ink); border-color: var(--accent); font-weight: 600; }
+.bar button[disabled] { opacity: .35; cursor: default; }
+.progress { height: 3px; background: var(--line); border-radius: 3px; margin: .6rem 0 .5rem; overflow: hidden; }
+.progress span { display: block; height: 100%; width: 0; background: var(--accent); border-radius: 3px; transition: width .3s ease; }
+ol.dots { list-style: none; margin: 0; padding: 0 0 .15rem; display: flex; gap: .3rem; overflow-x: auto; scrollbar-width: none; }
+ol.dots::-webkit-scrollbar { display: none; }
+ol.dots button { display: flex; align-items: center; gap: .4rem; border: 0; background: none; border-radius: 8px;
+  padding: .3rem .55rem .3rem .3rem; font-size: .8rem; color: var(--faint); white-space: nowrap; max-width: 17rem; transition: background .15s, color .15s; }
+ol.dots button:hover { background: var(--panel); color: var(--ink); }
+ol.dots .n { flex: 0 0 auto; display: grid; place-items: center; width: 1.35rem; height: 1.35rem; border-radius: 50%;
+  border: 1px solid var(--line-strong); font: 600 .7rem/1 var(--mono); }
+ol.dots .t { overflow: hidden; text-overflow: ellipsis; }
+ol.dots button.done { color: var(--muted); }
+ol.dots button.done .n { background: var(--accent-soft); border-color: transparent; color: var(--accent); }
+ol.dots button[aria-current="step"] { background: var(--accent-soft); color: var(--ink); }
+ol.dots button[aria-current="step"] .n { background: var(--accent); border-color: var(--accent); color: var(--accent-ink); }
+
+/* Steps and columns */
+.step { padding: 1rem 0 .5rem; }
 .js .step[hidden], .js .scene[hidden] { display: none; }
-.pair { display: grid; gap: 1rem; margin-top: .75rem; grid-template-columns: 1fr; }
-@media (min-width: 60rem) { .pair.cols-2 { grid-template-columns: 1fr 1fr; } }
-@media (min-width: 80rem) { .pair.cols-3 { grid-template-columns: 1fr 1fr 1fr; } }
-@media (min-width: 60rem) and (max-width: 79.99rem) { .pair.cols-3 { grid-template-columns: 1fr 1fr; } }
-.column { background: var(--panel); border-radius: 10px; padding: .9rem 1rem; min-width: 0; }
-.time { color: var(--muted); font-size: .78rem; margin: 0 0 .4rem; }
-ul.says { margin: 0 0 .5rem; padding-left: 1.1rem; }
-ul.facts { list-style: none; padding: 0; margin: 0 0 .6rem; display: flex; flex-wrap: wrap; gap: .35rem; }
-ul.facts li { font: .76rem/1.6 ui-monospace, monospace; border: 1px solid var(--line); border-radius: 4px; padding: 0 .4rem; }
-.buffers { display: grid; grid-template-columns: repeat(3, 1fr); gap: .45rem; }
-.buffer { background: var(--surface); border: 1px solid var(--line); border-radius: 8px; padding: .5rem .55rem; min-width: 0; }
-.buffer.victim { border-width: 2px; border-color: var(--accent); }
-.buffer.stale { background: var(--bad-bg); border-color: var(--bad); }
+.js .step.enter { animation: enter .28s ease both; }
+.js .step.enter.from-left { animation-name: enter-left; }
+@keyframes enter { from { opacity: 0; transform: translateX(14px); } to { opacity: 1; transform: none; } }
+@keyframes enter-left { from { opacity: 0; transform: translateX(-14px); } to { opacity: 1; transform: none; } }
+h3 { display: flex; align-items: center; gap: .6rem; font-size: 1.15rem; margin: 0 0 .9rem; }
+h3 .n { display: grid; place-items: center; width: 1.8rem; height: 1.8rem; border-radius: 50%; background: var(--ink); color: var(--page); font: 600 .8rem/1 var(--mono); flex: 0 0 auto; }
+.pair { display: grid; gap: 1rem; grid-template-columns: 1fr; }
+@media (min-width: 60rem) { .pair.cols-2 { grid-template-columns: 1fr 1fr; } .pair.cols-3 { grid-template-columns: 1fr 1fr; } }
+@media (min-width: 84rem) { .pair.cols-3 { grid-template-columns: 1fr 1fr 1fr; } }
+.column { position: relative; background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius);
+  box-shadow: var(--shadow); padding: 1.05rem 1.1rem 1rem; min-width: 0; overflow: hidden; }
+.column::before { content: ""; position: absolute; inset: 0 0 auto 0; height: 3px; background: var(--line-strong); }
+.column.role-protected::before { background: var(--accent); }
+.column.role-unsafe::before { background: var(--unsafe); }
+.column-head { margin-bottom: .55rem; }
+h4 { font-size: 1.02rem; margin: 0; }
+h4 .sub { font-weight: 500; font-size: .8rem; color: var(--muted); background: var(--panel); border: 1px solid var(--line); border-radius: 999px; padding: .05rem .5rem; margin-left: .3rem; white-space: nowrap; }
+.time { margin: .25rem 0 0; font-size: .76rem; color: var(--faint); }
+.time span { font-family: var(--mono); color: var(--muted); }
+ul.says { margin: 0 0 .75rem; padding-left: 1.1rem; }
+ul.says li { margin: .2rem 0; }
+ul.says li::marker { color: var(--faint); }
+ul.facts { list-style: none; padding: 0; margin: 0 0 .8rem; display: flex; flex-wrap: wrap; gap: .35rem; }
+ul.facts li { display: inline-flex; font: .74rem/1.75 var(--mono); border: 1px solid var(--line); border-radius: 6px; overflow: hidden; background: var(--panel); }
+ul.facts .k { padding: 0 .45rem; color: var(--muted); border-right: 1px solid var(--line); }
+ul.facts .v { padding: 0 .45rem; font-weight: 600; }
+ul.totals { margin: .2rem 0 .7rem; padding: 0; list-style: none; }
+ul.totals li { padding: .45rem 0; border-bottom: 1px dashed var(--line); font-variant-numeric: tabular-nums; }
+ul.totals li:last-child { border-bottom: 0; }
+p.meaning { color: var(--muted); font-size: .9rem; margin: 0; }
+
+/* Memory pages */
+.buffers { display: grid; grid-template-columns: repeat(auto-fit, minmax(8.25rem, 1fr)); gap: .55rem; }
+.pair.cols-1 .buffers { max-width: 52rem; }
+.buffer { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: .6rem .65rem .5rem; min-width: 0; transition: border-color .15s; }
+.buffer.victim { border: 2px solid var(--accent); }
+.buffer.stale { background: var(--bad-bg); border: 2px solid var(--bad); }
 .buffer p { margin: 0; }
-.buffer .name { font-size: .72rem; color: var(--muted); }
-.buffer .content { font-weight: 600; overflow-wrap: anywhere; }
-.buffer .flag { color: var(--bad); font-weight: 700; font-size: .78rem; }
-.buffer .access { font-size: .76rem; color: var(--muted); }
-.buffer details { font-size: .7rem; margin-top: .3rem; }
-.buffer code { display: block; word-break: break-all; }
-p.note { font-size: .85rem; margin: .5rem 0 0; }
-.source { font-size: .7rem; color: var(--muted); word-break: break-word; margin: .4rem 0 0; }
-footer { margin-top: 2rem; border-top: 1px solid var(--line); padding-top: 1rem; color: var(--muted); font-size: .9rem; }
-footer code { font-size: .85rem; }
-.table { overflow-x: auto; }
+.buffer .name { font: .7rem/1.4 var(--mono); color: var(--faint); }
+.buffer .content { font-weight: 650; font-size: .95rem; line-height: 1.3; margin: .15rem 0 .3rem !important; overflow-wrap: anywhere; }
+.buffer .flag { color: var(--bad); font-weight: 700; font-size: .76rem; margin-bottom: .25rem !important; }
+.buffer .flag::before { content: "\\26A0\\FE0E  "; }
+.buffer .access { font-size: .74rem; color: var(--muted); }
+.strip { display: grid; grid-template-columns: repeat(16, 1fr); gap: 1px; height: .55rem; margin: .4rem 0 .3rem; border-radius: 3px; overflow: hidden; }
+.strip i { background: var(--accent); }
+.buffer.stale .strip i { background: var(--bad); }
+.buffer details { font-size: .7rem; margin-top: .2rem; }
+.buffer summary { cursor: pointer; color: var(--muted); }
+.buffer code { display: block; word-break: break-all; margin-top: .25rem; }
+p.note { font-size: .86rem; color: var(--muted); margin: .6rem 0 0; }
+.source { font: .7rem/1.5 var(--mono); color: var(--faint); word-break: break-word; margin: .75rem 0 0; }
+.source span { font-family: system-ui, sans-serif; font-weight: 600; text-transform: uppercase; letter-spacing: .06em; font-size: .62rem; margin-right: .35rem; }
+
+/* The probe table */
+.table { overflow-x: auto; border: 1px solid var(--line); border-radius: 10px; }
 table { border-collapse: collapse; font-size: .85rem; width: 100%; background: var(--surface); }
-th, td { border: 1px solid var(--line); padding: .35rem .5rem; text-align: left; vertical-align: top; }
-thead th { font-weight: 600; }
+th, td { border-bottom: 1px solid var(--line); padding: .55rem .65rem; text-align: left; vertical-align: top; }
+tr:last-child th, tr:last-child td { border-bottom: 0; }
+thead th { font-weight: 600; font-size: .78rem; color: var(--muted); background: var(--panel); }
+tbody th { font-weight: 600; white-space: nowrap; }
 tbody th span { display: block; font-weight: 400; color: var(--muted); font-size: .76rem; }
-td.allowed { background: var(--bad-bg); color: var(--bad); font-weight: 600; }
+td.refused { color: var(--muted); }
+td.allowed { background: var(--bad-bg); color: var(--bad); font-weight: 700; }
+td.control { color: var(--ink); }
 td.faulted { color: var(--muted); font-style: italic; }
-@media (forced-colors: active) { .buffer.stale { border: 3px double CanvasText; } }
+
+footer { margin: 2.5rem 0 0; border-top: 1px solid var(--line); padding: 1.5rem 0 3rem; color: var(--muted); font-size: .88rem; }
+footer p { max-width: 70rem; margin: 0; }
+.keys { margin-top: .6rem !important; color: var(--faint); }
+kbd { font: .75rem var(--mono); border: 1px solid var(--line-strong); border-bottom-width: 2px; border-radius: 4px; padding: 0 .3rem; background: var(--surface); }
+@media (max-width: 40rem) { nav.controls { top: 3.4rem; } ol.dots .t { display: none; } ol.dots button { padding: .3rem; } .bar .next { padding: .45rem .7rem; } }
+@media (prefers-reduced-motion: reduce) { .js .step.enter { animation: none; } .progress span, button { transition: none; } }
+@media (forced-colors: active) { .buffer.stale { border: 3px double CanvasText; } .strip { display: none; } }
+@media print { nav.scenes, nav.controls { display: none; } .step[hidden], .scene[hidden] { display: block !important; } .column { box-shadow: none; } }
 """
 
 SCRIPT = """
@@ -1044,36 +1180,70 @@ document.documentElement.classList.add('js');
 const scenes = [...document.querySelectorAll('.scene')];
 const tabs = [...document.querySelectorAll('nav.scenes button')];
 const state = new Map();
-function showStep(scene, index) {
+const calm = window.matchMedia('(prefers-reduced-motion: reduce)');
+function address(scene) { history.replaceState(null, '', `#${scene.dataset.scene}-${state.get(scene) + 1}`); }
+function showStep(scene, index, how) {
   const steps = [...scene.querySelectorAll('.step')];
+  const before = state.has(scene) ? state.get(scene) : 0;
   const current = Math.max(0, Math.min(steps.length - 1, index));
   state.set(scene, current);
-  steps.forEach((step, i) => { step.hidden = i !== current; });
-  scene.querySelectorAll('.dots button').forEach((dot, i) => {
-    if (i === current) dot.setAttribute('aria-current', 'step'); else dot.removeAttribute('aria-current');
+  steps.forEach((step, i) => {
+    step.hidden = i !== current;
+    step.classList.remove('enter', 'from-left');
+    if (i === current && how) { void step.offsetWidth; step.classList.add('enter'); if (current < before) step.classList.add('from-left'); }
   });
+  const dots = [...scene.querySelectorAll('.dots button')];
+  dots.forEach((dot, i) => {
+    if (i === current) dot.setAttribute('aria-current', 'step'); else dot.removeAttribute('aria-current');
+    dot.classList.toggle('done', i < current);
+  });
+  if (dots[current] && how) dots[current].scrollIntoView({ block: 'nearest', inline: 'nearest', behavior: calm.matches ? 'auto' : 'smooth' });
   scene.querySelector('.back').disabled = current === 0;
   scene.querySelector('.next').disabled = current === steps.length - 1;
-  scene.querySelector('.status').textContent = `Step ${current + 1} of ${steps.length}`;
+  scene.querySelector('.next').innerHTML = current === steps.length - 2 ? 'Totals &rarr;' : 'Next &rarr;';
+  const title = steps[current].querySelector('h3').textContent.replace(/^\\s*\\d+\\s*/, '');
+  scene.querySelector('.status').innerHTML = `<b>Step ${current + 1}</b> of ${steps.length} &middot; ${title}`;
+  scene.querySelector('.progress span').style.width = `${((current + 1) / steps.length) * 100}%`;
+  if (how) {
+    address(scene);
+    const nav = scene.querySelector('nav.controls');
+    if (nav.getBoundingClientRect().top < 0 || steps[current].getBoundingClientRect().top < 0)
+      nav.scrollIntoView({ block: 'start', behavior: calm.matches ? 'auto' : 'smooth' });
+  }
 }
-function showScene(key) {
+function showScene(key, how) {
   scenes.forEach((scene) => { scene.hidden = scene.dataset.scene !== key; });
   tabs.forEach((tab) => tab.setAttribute('aria-current', String(tab.dataset.scene === key)));
+  const tab = tabs.find((t) => t.dataset.scene === key);
+  if (tab) tab.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+  if (how) address(scenes.find((s) => s.dataset.scene === key));
 }
 scenes.forEach((scene) => {
   scene.querySelector('nav.controls').hidden = false;
-  scene.querySelector('.back').addEventListener('click', () => showStep(scene, state.get(scene) - 1));
-  scene.querySelector('.next').addEventListener('click', () => showStep(scene, state.get(scene) + 1));
-  scene.querySelectorAll('.dots button').forEach((dot, i) => dot.addEventListener('click', () => showStep(scene, i)));
+  scene.querySelector('.back').addEventListener('click', () => showStep(scene, state.get(scene) - 1, 'click'));
+  scene.querySelector('.next').addEventListener('click', () => showStep(scene, state.get(scene) + 1, 'click'));
+  scene.querySelectorAll('.dots button').forEach((dot, i) => dot.addEventListener('click', () => showStep(scene, i, 'click')));
+  let x = null;
+  scene.addEventListener('touchstart', (e) => { x = e.touches.length === 1 ? e.touches[0].clientX : null; }, { passive: true });
+  scene.addEventListener('touchend', (e) => {
+    if (x === null || e.target.closest('.table, ol.dots')) return;
+    const dx = e.changedTouches[0].clientX - x;
+    if (Math.abs(dx) > 60) showStep(scene, state.get(scene) + (dx < 0 ? 1 : -1), 'swipe');
+    x = null;
+  });
   showStep(scene, 0);
 });
-tabs.forEach((tab) => tab.addEventListener('click', () => showScene(tab.dataset.scene)));
+tabs.forEach((tab) => tab.addEventListener('click', () => {
+  showScene(tab.dataset.scene, 'click');
+  window.scrollTo({ top: 0, behavior: calm.matches ? 'auto' : 'smooth' });
+}));
 document.querySelector('nav.scenes').hidden = false;
 document.addEventListener('keydown', (event) => {
-  if (event.target.closest('details')) return;
+  if (event.target.closest('details, input, textarea') || event.altKey || event.ctrlKey || event.metaKey) return;
   const scene = scenes.find((s) => !s.hidden);
-  if (event.key === 'ArrowRight') showStep(scene, state.get(scene) + 1);
-  if (event.key === 'ArrowLeft') showStep(scene, state.get(scene) - 1);
+  const last = scene.querySelectorAll('.step').length - 1;
+  const moves = { ArrowRight: state.get(scene) + 1, ArrowLeft: state.get(scene) - 1, Home: 0, End: last };
+  if (event.key in moves) { event.preventDefault(); showStep(scene, moves[event.key], 'key'); }
 });
 // Open on a view and step named in the address: #nic-4, #silent-2, #crash-6 (#step-6 means crash).
 function openFromAddress() {
@@ -1095,8 +1265,9 @@ def render(run_root, nic_root, dropin_root, leased_root, secpol_root):
             raise ValueError(f"{root} is not the run {name} this page names; update the constants")
     scenes = [scene_crash(run_root), scene_silent(run_root), scene_nic(nic_root),
               scene_dropin(dropin_root), scene_leased(leased_root), scene_policy(secpol_root)]
-    tabs = "".join(f'<button type="button" data-scene="{s["key"]}">{escape(s["title"])}</button>'
-                   for s in scenes)
+    tabs = "".join(f'<button type="button" data-scene="{s["key"]}" title="{escape(s["title"])}">'
+                   f'<span class="n">{n}</span>'
+                   f'{escape(s["tab"])}</button>' for n, s in enumerate(scenes, start=1))
     body = "".join(render_scene(scene, n) for n, scene in enumerate(scenes, start=1))
     names = (RUN, NIC_RUN, DROPIN_RUN, LEASED_RUN, SECPOL_RUN)
     archives = ", ".join(f"<code>evidence/native/{escape(name)}.tar.xz</code>" for name in names[:-1])
@@ -1106,27 +1277,36 @@ def render(run_root, nic_root, dropin_root, leased_root, secpol_root):
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light dark">
 <title>FIREWALL X: recorded runs, replayed</title>
 <style>{STYLE}</style>
 </head>
 <body>
-<header>
+<header class="hero"><div class="wrap">
+  <p class="kicker">FIREWALL X &middot; evidence replay</p>
   <h1>Recorded runs, replayed step by step</h1>
   <p class="lead">QNX 8.0 in QEMU with emulated Intel VT-d, judged from the host. Side-by-side
     columns are separate runs of the same plan. Every buffer below is the memory the host read from
     the paused machine; every sentence is read from that run's logs.</p>
-</header>
-<nav class="scenes" aria-label="Views" hidden>{tabs}</nav>
-<main>{body}
+  <ul class="legend">
+    <li><span class="swatch outlined"></span> the buffer each step is about (buffer 2, or the transfer's destination)</li>
+    <li><span class="swatch defect"></span> a defect, decided from the bytes or the device's mapping</li>
+    <li><span class="label">t = 0.5 s</span> host time since the emulator started</li>
+  </ul>
+</div></header>
+<nav class="scenes" aria-label="Views" hidden><div class="wrap">{tabs}</div></nav>
+<main class="wrap">{body}
 </main>
-<footer>
+<footer><div class="wrap">
   <p>Built by <code>make replay</code> from {archives}.
     <code>make verify-published</code> rejudges the full run and checks that this page matches the
     archives. Buffer 2, or the transfer's destination page, is outlined. "STALE", "OVERWRITTEN" and
     "WRITTEN" are decided from the bytes alone; "STILL REACHABLE" from the device's IOMMU mapping and
     command register, both read by the host. Only the first {SHOWN_BYTES} bytes of each 4 KiB page are
-    shown; the SHA-256 covers the whole page.</p>
-</footer>
+    shown, as text under "bytes" and as the strip above it (darker is a larger byte value); the
+    SHA-256 covers the whole page.</p>
+  <p class="keys">Keys: <kbd>&larr;</kbd> <kbd>&rarr;</kbd> step, <kbd>Home</kbd> <kbd>End</kbd> first and last step. On a touch screen, swipe.</p>
+</div></footer>
 <script>{SCRIPT}</script>
 </body>
 </html>
