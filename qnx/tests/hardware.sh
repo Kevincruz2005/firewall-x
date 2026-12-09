@@ -22,20 +22,35 @@ echo "FW_TEST pacing=${pacing:-none}"
 # The network scenarios run the same service with the e1000 backend and driver.
 device=
 driver=/proc/boot/fw-qnx-edu-driver
+# The rollback scenarios start a faulty update of the EDU driver. "rollback" falls
+# back to the known-good driver, "rollback-hold" to the faulty one again, and
+# "update-hold" has no fallback.
+fallback=
 case "$kind" in
     nic|nic-hold)
         device=--nic
         driver=/proc/boot/fw-qnx-nic-driver
         ;;
+    rollback|rollback-hold|update-hold)
+        driver=/proc/boot/fw-qnx-edu-driver-update
+        ;;
+esac
+case "$kind" in
+    rollback)
+        fallback="--fallback-driver /proc/boot/fw-qnx-edu-driver --fallback-arg normal:${plan#*:}"
+        ;;
+    rollback-hold)
+        fallback="--fallback-driver /proc/boot/fw-qnx-edu-driver-update --fallback-arg $plan"
+        ;;
 esac
 
 service() {
     $guard fw-qnx-supervisor --service --hardware $device --policy "$policy" --inject "$inject" \
-        --pages 3 --cycles "$cycles" $pacing --diagnostics "$driver" "$plan"
+        --pages 3 --cycles "$cycles" $pacing $fallback --diagnostics "$driver" "$plan"
 }
 
 case "$kind" in
-    run|nic)
+    run|nic|rollback)
         service
         echo "FW_TEST supervisor_exit=$?"
         ;;
@@ -61,7 +76,7 @@ case "$kind" in
         echo "FW_TEST workload_exit=$?"
         toybox cat "$log"
         ;;
-    hold|nic-hold)
+    hold|nic-hold|rollback-hold|update-hold)
         service <&3 &
         supervisor=$!
         # No driver is left to share the serial line once the hold is announced.

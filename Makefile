@@ -71,6 +71,7 @@ qnx-supervisor-binary: qnx-toolchain-check
 # The driver stays a static ELF: the confined supervisor allows executable maps only there.
 qnx-hardware-artifacts: qnx-supervisor-binary
 > qcc -Vgcc_ntox86_64 -static -D_QNX_SOURCE $(HOST_WARNINGS) -I$(SUPERVISOR_DIR) -I$(RECOVERY_DIR) -I$(MEMORY_DIR) -Iproof proof/qnx_edu_driver.c proof/qnx_checkpoint.c -o "$(QNX_BUILD)/fw-qnx-edu-driver"
+> qcc -Vgcc_ntox86_64 -static -D_QNX_SOURCE -DFW_DRIVER_UPDATE_DEFECT $(HOST_WARNINGS) -I$(SUPERVISOR_DIR) -I$(RECOVERY_DIR) -I$(MEMORY_DIR) -Iproof proof/qnx_edu_driver.c proof/qnx_checkpoint.c -o "$(QNX_BUILD)/fw-qnx-edu-driver-update"
 > qcc -Vgcc_ntox86_64 -static -D_QNX_SOURCE $(HOST_WARNINGS) -I$(SUPERVISOR_DIR) -I$(RECOVERY_DIR) -I$(MEMORY_DIR) -Iproof proof/qnx_nic_driver.c proof/qnx_checkpoint.c -o "$(QNX_BUILD)/fw-qnx-nic-driver"
 > qcc -Vgcc_ntox86_64 -D_QNX_SOURCE $(HOST_WARNINGS) $(NATIVE_INCLUDES) proof/qnx_edu_workload.c $(NATIVE_CORE) $(MEMORY_DIR)/qnx_backing.c -lsmmu -lpci -o "$(QNX_BUILD)/fw-qnx-edu-workload"
 > qcc -Vgcc_ntox86_64 -D_QNX_SOURCE $(HOST_WARNINGS) runtime/guardian/qnx_guardian.c -lpci -o "$(QNX_BUILD)/fw-qnx-guardian"

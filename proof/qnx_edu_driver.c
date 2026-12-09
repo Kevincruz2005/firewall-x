@@ -236,6 +236,9 @@ static bool wait_for_outsiders(void)
 
 static bool run(const char *plan, uint64_t generations, uint64_t seed)
 {
+#ifdef FW_DRIVER_UPDATE_DEFECT
+    printf("FW_DRV build=update generation=%" PRIu64 "\n", generation);
+#endif
     REQUIRE(control(FW_QNX_ACQUIRE, generation, 0, NULL) == EACCES);
     REQUIRE(control(FW_QNX_ATTACH, generation, 0, NULL) == EOK);
     if (strcmp(plan, "gate") == 0)
@@ -248,6 +251,12 @@ static bool run(const char *plan, uint64_t generations, uint64_t seed)
      */
     if (strcmp(plan, "early") == 0 && generation < generations)
         return die(CRASH_BEFORE_SUBMIT, tokens);
+#ifdef FW_DRIVER_UPDATE_DEFECT
+    /* A faulty update for the rollback scenarios: it is killed with a transfer in
+     * the engine before completing any lease, every generation, whatever the plan.
+     */
+    return die(CRASH_OUTSTANDING, tokens);
+#endif
     REQUIRE(round_trip(tokens));
     if (generation >= generations) {
         printf("FW_DRV final generation=%" PRIu64 "\n", generation);
