@@ -872,7 +872,7 @@ def scene_policy(root):
                   "identities. The deployed driver identity is refused all six; so is uid 48001 "
                   "without the type, so for device access the non-root user does the work.",
                   "The type alone, given to a root process, refused register mapping, I/O "
-                  "privilege and interrupt attach. It did not stop the exclusive PCI claim or the "
+                  "privilege and interrupt attach. In this setup it did not stop the exclusive PCI claim or the "
                   "IOMMU object, and the first config read faulted."],
          "facts": [], "buffers": render_probe_table(column.results), "cells": [],
          "source": f"{PROBE}/serial-text.log (FW_PROBE and FW_TEST probe lines)"},
@@ -1088,6 +1088,11 @@ openFromAddress();
 
 
 def render(run_root, nic_root, dropin_root, leased_root, secpol_root):
+    # The run names are printed on the page; a rerun must update them here, not only in the Makefile.
+    for root, name in ((run_root, RUN), (nic_root, NIC_RUN), (dropin_root, DROPIN_RUN),
+                       (leased_root, LEASED_RUN), (secpol_root, SECPOL_RUN)):
+        if Path(root).resolve().name != name:
+            raise ValueError(f"{root} is not the run {name} this page names; update the constants")
     scenes = [scene_crash(run_root), scene_silent(run_root), scene_nic(nic_root),
               scene_dropin(dropin_root), scene_leased(leased_root), scene_policy(secpol_root)]
     tabs = "".join(f'<button type="button" data-scene="{s["key"]}">{escape(s["title"])}</button>'
