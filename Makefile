@@ -1,5 +1,5 @@
 .RECIPEPREFIX = >
-.PHONY: doctor build build-host qnx-toolchain-check qnx-supervisor-binary qnx-hardware-artifacts qnx-nuttx-edu qnx-phase0-image qnx-phase0-boot qnx-supervisor-image test-qnx-supervisor qnx-deployment-images test-qnx-deployment test-qnx-replacement-startup qemu test check-recovery test-native fault-matrix ai-eval ai-ground-truth verify-evidence check-tla report demo
+.PHONY: doctor build build-host qnx-toolchain-check qnx-supervisor-binary qnx-hardware-artifacts qnx-nuttx-edu qnx-phase0-image qnx-phase0-boot qnx-supervisor-image test-qnx-supervisor qnx-deployment-images test-qnx-deployment test-qnx-replacement-startup qemu test check-recovery test-native fault-matrix ai-eval ai-ground-truth verify-evidence check-tla report demo verify-published
 
 PYTHON ?= python3
 HOST_BUILD ?= build/host
@@ -178,6 +178,14 @@ check-tla:
 verify-evidence:
 > @test -n "$(RUN)" || { echo "usage: make verify-evidence RUN=<native run directory>"; exit 2; }
 > $(PYTHON) scripts/verify-evidence.py "$(RUN)"
+
+# Unpack the published native run and recompute its verdicts. Needs only Python 3, not QNX.
+PUBLISHED_RUN ?= qnx-matrix-full-kvm-7b2ee5c
+PUBLISHED_DIR ?= build/published
+verify-published:
+> rm -rf "$(PUBLISHED_DIR)" && mkdir -p "$(PUBLISHED_DIR)"
+> tar -xJf evidence/native/$(PUBLISHED_RUN).tar.xz -C "$(PUBLISHED_DIR)"
+> $(PYTHON) scripts/verify-evidence.py "$(PUBLISHED_DIR)/$(PUBLISHED_RUN)"
 
 # Score the recorded blind predictions against recorded native ground truth (no QNX needed).
 # To execute the ground truth natively (about 90 minutes, KVM): make ai-ground-truth AI_RUN_DIR=<new dir>

@@ -31,7 +31,17 @@ Baseline C is a competent design and ties FIREWALL X when every mechanism works.
 | Device attached before its first mapping, which leaves it unrestricted on the tested SMMUMAN build (real defect) | Ran 4 driver generations with the device unrestricted; a stray device write hit a page that was never mapped | Its own probe found the device unrestricted. Admitted no driver and held in `FAILED_SAFE` |
 | Revocation reports success and removes nothing (synthetic injection) | Handed out buffers the device could still reach in 10 of 10 generations | Its probe found the device still had access. Held all 3 leases in `FAILED_SAFE`; no replacement |
 
-Counts come from the full run described under Results and are recomputed by `make verify-evidence`.
+Counts come from the full run described under Results.
+
+### Check it without QNX
+
+The recorded full run is in the repository ([`evidence/native`](evidence/native), 0.6 MiB, no QNX binaries). With only Python 3:
+
+```sh
+make verify-published
+```
+
+This unpacks the run and judges all 37 scenarios again from the page dumps and VT-d traces read from the paused machine. It prints `VERIFIED` when every verdict and all 19 mandatory rows match. It shows the recorded evidence supports the verdicts; it cannot prove the evidence came from a real run.
 
 ## One crash, step by step
 
@@ -155,6 +165,7 @@ make build
 make demo                         # six short native scenes, narrated from judged evidence
 make test-native                  # every native scenario and baseline (about 40 min with KVM)
 make verify-evidence RUN=<dir>    # recompute every verdict of a native run from its recorded dumps, no QNX needed
+make verify-published             # the same for the run published in evidence/native
 python3 -m proof.qnx_matrix --only crash-outstanding   # rerun one scenario from its fixed seed and judge it
 NATIVE_PROFILE=quick make test-native
 make qnx-phase0-boot              # the original feasibility gate
