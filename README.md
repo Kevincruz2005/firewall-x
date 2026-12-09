@@ -79,7 +79,7 @@ Each refusal is checked by the host-side judge in the full run; the check names 
 
 ## Architecture
 
-<img src="docs/architecture.svg" width="900" alt="Architecture: fw-qnx-guardian spawns and watches fw-qnx-supervisor, which owns the PCI function, the SMMUMAN domain and every DMA page. An unprivileged driver reaches it only through devctl on /dev/firewall; any local reader can read /dev/firewall-status. SMMUMAN programs Intel VT-d, which checks every DMA from the EDU device. If the supervisor dies the guardian clears bus mastering. A host judge outside the VM pauses the machine over QMP and reads memory, IOMMU tables and PCI registers.">
+<img src="docs/architecture.svg" width="900" alt="Architecture: fw-qnx-guardian spawns and watches fw-qnx-supervisor, which owns the PCI function, the SMMUMAN domain and every DMA page. An unprivileged driver reaches it only through devctl on /dev/firewall; any local reader can read /dev/firewall-status. SMMUMAN programs Intel VT-d, which checks every DMA from the device (the EDU engine or the e1000 network card). If the supervisor dies the guardian clears bus mastering. A host judge outside the VM pauses the machine over QMP and reads memory, IOMMU tables and PCI registers.">
 
 ## Target and toolchain
 

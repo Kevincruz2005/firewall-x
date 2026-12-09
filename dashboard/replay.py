@@ -342,7 +342,9 @@ document.addEventListener('keydown', (event) => {
   if (event.key === 'ArrowLeft') show(current - 1);
 });
 document.querySelector('nav.controls').hidden = false;
-show(0);
+// Open on a step named in the address, for example replay.html#step-6.
+const named = /^#step-(\d+)$/.exec(location.hash);
+show(named ? Number(named[1]) - 1 : 0);
 """
 
 

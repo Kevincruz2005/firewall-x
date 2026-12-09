@@ -27,13 +27,15 @@ def chrome():
     raise SystemExit("needs google-chrome or chromium for headless rendering")
 
 
-def render(source, target, width, height, scale=2):
+def render(source, target, width, height, scale=2, fragment=""):
     with tempfile.TemporaryDirectory() as profile:
+        # Light theme: Devpost shows gallery images on a white page.
         subprocess.run([chrome(), "--headless=new", "--disable-gpu", "--no-sandbox",
                         "--hide-scrollbars", f"--user-data-dir={profile}",
+                        "--blink-settings=preferredColorScheme=1",
                         f"--force-device-scale-factor={scale}",
                         f"--window-size={width},{height}", f"--screenshot={target}",
-                        source.resolve().as_uri()],
+                        source.resolve().as_uri() + fragment],
                        check=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
     print(target.relative_to(ROOT))
 
@@ -108,6 +110,10 @@ def main():
         page = OUT / "silent-failures.html"
         page.write_text(silent_failures(run), encoding="utf-8")
         render(page, OUT / "silent-failures.png", 1500, 470)
+    # Steps of docs/replay.html, which make replay builds from the published run.
+    for step in (3, 6):
+        render(ROOT / "docs/replay.html", OUT / f"replay-step{step}.png", 1500, 1000, scale=1,
+               fragment=f"#step-{step}")
 
 
 if __name__ == "__main__":

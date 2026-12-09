@@ -37,8 +37,8 @@
 <text x="580.0" y="804" font-size="19" font-weight="600" text-anchor="middle" fill="#191919">Intel VT-d</text>
 <text x="580.0" y="832" font-size="15" text-anchor="middle" fill="#666">refuses unmapped DMA</text>
 <rect x="820" y="770" width="240" height="84" rx="10" fill="#fff" stroke="#b3ad98" stroke-width="2"/>
-<text x="940.0" y="804" font-size="19" font-weight="600" text-anchor="middle" fill="#191919">EDU DMA device</text>
-<text x="940.0" y="832" font-size="15" text-anchor="middle" fill="#666">PCI 1234:11e8</text>
+<text x="940.0" y="804" font-size="19" font-weight="600" text-anchor="middle" fill="#191919">DMA device</text>
+<text x="940.0" y="832" font-size="15" text-anchor="middle" fill="#666">EDU or e1000 network card</text>
 <rect x="1170" y="420" width="300" height="150" rx="10" fill="#fff" stroke="#191919" stroke-width="2" stroke-dasharray="7 5"/>
 <text x="1320.0" y="454" font-size="19" font-weight="700" text-anchor="middle" fill="#191919">host judge</text>
 <text x="1320.0" y="482" font-size="15" text-anchor="middle" fill="#666">outside the VM, independent</text>
