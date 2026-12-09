@@ -1,4 +1,5 @@
 #include "qnx_hardware.h"
+#include "qnx_nic.h"
 
 #include <errno.h>
 #include <stdio.h>
@@ -80,12 +81,30 @@ bool fw_hw_injected(const struct fw_hardware *hardware, enum fw_hw_injection inj
 
 bool fw_hw_claim(struct fw_hardware *hardware)
 {
+    if (hardware->kind == FW_HW_E1000)
+        return fw_nic_claim(hardware);
     const pci_bdf_t bdf = pci_device_find(hardware->device_index, 0x1234, 0x11e8, PCI_CCODE_ANY);
     if (bdf == PCI_BDF_NONE) {
         errno = ENODEV;
         return false;
     }
     return fw_edu_open(&hardware->edu, bdf);
+}
+
+bool fw_hw_claimed(const struct fw_hardware *hardware)
+{
+    return hardware->kind == FW_HW_E1000 ? hardware->nic.handle != NULL :
+                                           hardware->edu.handle != NULL;
+}
+
+pci_bdf_t fw_hw_bdf(const struct fw_hardware *hardware)
+{
+    return hardware->kind == FW_HW_E1000 ? hardware->nic.bdf : hardware->edu.bdf;
+}
+
+uint64_t fw_hw_edu_bar(const struct fw_hardware *hardware)
+{
+    return hardware->kind == FW_HW_EDU ? hardware->edu.bar : 0;
 }
 
 uint64_t fw_hw_page_address(const struct fw_hardware *hardware, unsigned index)
@@ -109,6 +128,8 @@ bool fw_hw_prepare(struct fw_hardware *hardware, unsigned pages)
         errno = EINVAL;
         return false;
     }
+    if (hardware->kind == FW_HW_E1000)
+        return fw_nic_prepare(hardware, pages);
     /* Two extra pages are never leased: the read-only sentinel and a canary that
      * is never mapped at all.
      */
@@ -140,6 +161,8 @@ bool fw_hw_prepare(struct fw_hardware *hardware, unsigned pages)
 
 bool fw_hw_busy(const struct fw_hardware *hardware)
 {
+    if (hardware->kind == FW_HW_E1000)
+        return fw_nic_busy(hardware);
     return fw_edu_running(hardware->edu.registers);
 }
 
@@ -155,6 +178,8 @@ static bool refused(struct fw_hardware *hardware, uint64_t address, bool to_memo
 
 bool fw_hw_attest(struct fw_hardware *hardware)
 {
+    if (hardware->kind == FW_HW_E1000)
+        return fw_nic_attest(hardware);
     /* Page 0 is unleased and unmapped between generations, so neither probe can
      * damage a lease. The write probe deliberately avoids the read-only sentinel:
      * QEMU 8.2.2 refuses a write through a cached read-only translation without
@@ -185,6 +210,10 @@ bool fw_hw_grant(struct fw_hardware *hardware, unsigned index)
 
 bool fw_hw_stray_write(struct fw_hardware *hardware)
 {
+    if (hardware->kind == FW_HW_E1000) {
+        errno = ENOTSUP;
+        return false;
+    }
     return fw_edu_start(hardware->edu.registers,
                         fw_hw_page_address(hardware, hardware->pages + 1), 0, STRAY_BYTES, true);
 }
@@ -196,6 +225,8 @@ bool fw_hw_transfer(struct fw_hardware *hardware, unsigned index, uint32_t bytes
         errno = EINVAL;
         return false;
     }
+    if (hardware->kind == FW_HW_E1000)
+        return fw_nic_transfer(hardware, index, bytes, to_memory);
     return fw_edu_start(hardware->edu.registers, fw_hw_page_address(hardware, index), 0, bytes,
                         to_memory);
 }
@@ -322,6 +353,10 @@ void fw_hw_retire(struct fw_hardware *hardware, const struct fw_recovery_invento
         .outstanding = fw_hw_busy(hardware),
         .reason = "none"
     };
+    if (hardware->kind == FW_HW_E1000) {
+        fw_nic_retire(hardware, inventory, result);
+        return;
+    }
     switch (hardware->policy) {
     case FW_POLICY_FIREWALL:
         retire_firewall(hardware, inventory, result);
@@ -341,11 +376,15 @@ void fw_hw_retire(struct fw_hardware *hardware, const struct fw_recovery_invento
 
 bool fw_hw_contain(struct fw_hardware *hardware)
 {
+    if (hardware->kind == FW_HW_E1000)
+        return fw_nic_contain(hardware);
     return hardware->edu.handle != NULL && fw_edu_set_bus_master(&hardware->edu, false);
 }
 
 bool fw_hw_release(struct fw_hardware *hardware)
 {
+    if (hardware->kind == FW_HW_E1000)
+        return fw_nic_release(hardware);
     if (!fw_edu_wait_idle(hardware->edu.registers, DRAIN_MS) ||
         !fw_edu_set_bus_master(&hardware->edu, false))
         return false;

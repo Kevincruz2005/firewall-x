@@ -1,12 +1,15 @@
 #ifndef FIREWALL_QNX_HARDWARE_H
 #define FIREWALL_QNX_HARDWARE_H
 
-/* Native EDU backend: the supervisor owns the PCI function, its MMIO, the
+/* Native device backends: the supervisor owns the PCI function, its MMIO, the
  * IOMMU domain and the backing pages. Drivers reach them only through IPC.
+ * The EDU DMA engine is the default; the e1000 network card is selected with
+ * --nic and implemented in qnx_nic.c.
  */
 
 #include "qnx_backing.h"
 #include "qnx_domain.h"
+#include "qnx_e1000.h"
 #include "qnx_edu.h"
 #include "supervisor.h"
 
@@ -49,8 +52,16 @@ enum fw_hw_injection {
 
 enum { FW_HW_MAX_PAGES = 8 };
 
+enum fw_hw_device {
+    FW_HW_EDU,
+    /* Intel 82540EM: one posted receive buffer is the transfer in flight. */
+    FW_HW_E1000
+};
+
 struct fw_hardware {
+    enum fw_hw_device kind;
     struct fw_edu edu;
+    struct fw_e1000 nic;
     struct fw_iommu_domain domain;
     struct fw_qnx_backing backing;
     unsigned pages;
@@ -79,6 +90,12 @@ bool fw_hw_injected(const struct fw_hardware *hardware, enum fw_hw_injection inj
 
 /* Privileged startup: claim the PCI function and map its registers. */
 bool fw_hw_claim(struct fw_hardware *hardware);
+
+/* The claimed function, whichever device it is. */
+bool fw_hw_claimed(const struct fw_hardware *hardware);
+pci_bdf_t fw_hw_bdf(const struct fw_hardware *hardware);
+/* BAR0 of an EDU function, read by the host judge at checkpoints; 0 otherwise. */
+uint64_t fw_hw_edu_bar(const struct fw_hardware *hardware);
 
 /* Allocate the pool, a sentinel and a canary and build the domain. */
 bool fw_hw_prepare(struct fw_hardware *hardware, unsigned pages);

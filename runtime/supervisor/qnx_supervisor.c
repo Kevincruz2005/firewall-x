@@ -66,7 +66,7 @@ static bool initialize_pool(struct qnx_supervisor *server)
     if (server->hardware) {
         struct fw_dma_region regions[FW_HW_MAX_PAGES];
         if (!fw_hw_prepare(&server->device, server->device.pages)) {
-            perror("prepare the native EDU backend");
+            perror("prepare the native device backend");
             return false;
         }
         page_size = server->device.backing.page_size;
@@ -79,9 +79,9 @@ static bool initialize_pool(struct qnx_supervisor *server)
         }
         if (server->diagnostics)
             printf("FW pool devfn=0x%02x bar=0x%" PRIx64 " base=0x%" PRIx64 " pages=%u\n",
-                   (unsigned)((PCI_DEV(server->device.edu.bdf) << 3) |
-                              PCI_FUNC(server->device.edu.bdf)),
-                   server->device.edu.bar, fw_hw_page_address(&server->device, 0),
+                   (unsigned)((PCI_DEV(fw_hw_bdf(&server->device)) << 3) |
+                              PCI_FUNC(fw_hw_bdf(&server->device))),
+                   fw_hw_edu_bar(&server->device), fw_hw_page_address(&server->device, 0),
                    server->device.pages);
         return fw_supervisor_init(&server->policy, 1, regions, server->device.pages, page_size);
     }
@@ -130,9 +130,9 @@ size_t fw_qnx_status(const struct qnx_supervisor *server, char *text, size_t siz
         leased += server->policy.pool.slots[index].lease.token != 0;
     /* Read the device itself, so the report can be checked against the host's view. */
     const char *bus_master = "none";
-    if (server->hardware && server->device.edu.handle != NULL) {
+    if (server->hardware && fw_hw_claimed(&server->device)) {
         pci_cmd_t command = 0;
-        bus_master = pci_device_read_cmd(server->device.edu.bdf, &command) != PCI_ERR_OK ?
+        bus_master = pci_device_read_cmd(fw_hw_bdf(&server->device), &command) != PCI_ERR_OK ?
                      "unreadable" : (command & (1u << 2)) != 0 ? "on" : "off";
     }
     const struct fw_restart_governor *governor = &server->governor;
@@ -150,7 +150,7 @@ size_t fw_qnx_status(const struct qnx_supervisor *server, char *text, size_t siz
 
 static void contain_device(struct qnx_supervisor *server)
 {
-    if (server->hardware && server->device.edu.handle != NULL)
+    if (server->hardware && fw_hw_claimed(&server->device))
         printf("FW contained bus_master=%s\n",
                fw_hw_contain(&server->device) ? "off" : "UNCHANGED");
 }
@@ -540,7 +540,7 @@ static bool account_for_exit(struct qnx_supervisor *server, const char *notice)
     struct fw_hw_retirement observed;
     const char *backend = "simulated";
     if (server->hardware) {
-        backend = "edu";
+        backend = server->device.kind == FW_HW_E1000 ? "e1000" : "edu";
         fw_hw_retire(&server->device, &inventory, &observed);
         printf("FW retirement generation=%" PRIu64 " policy=%s outstanding=%d held=%zu "
                "revoked=%u probes_refused=%u reason=%s\n",
@@ -695,6 +695,10 @@ static bool parse_hardware(struct qnx_supervisor *server, int argc, char **argv)
             server->diagnostics = true;
             continue;
         }
+        if (strcmp(option, "--nic") == 0) {
+            server->device.kind = FW_HW_E1000;
+            continue;
+        }
         if (next >= argc)
             return false;
         const char *value = argv[next++];
@@ -829,7 +833,8 @@ int main(int argc, char **argv)
         perror("procmgr_event_notify_add");
     } else {
         if (hardware)
-            printf("FW backend=edu policy=%s\n", fw_hw_policy_name(server.device.policy));
+            printf("FW backend=%s policy=%s\n", server.device.kind == FW_HW_E1000 ? "e1000" : "edu",
+                   fw_hw_policy_name(server.device.policy));
         else
             printf("FW backend=simulated verification=%s\n", verification);
         /* The PCI function is claimed while privileged; everything after it is not. */
