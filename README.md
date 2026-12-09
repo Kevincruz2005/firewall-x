@@ -6,7 +6,7 @@ Evidence-gated DMA recovery for QNX 8.0. The driver died. The device didn't.
 - **What FIREWALL X does.** A small supervisor owns the device, its IOMMU domain and every DMA buffer; drivers never see an address. After a crash it starts a replacement only once it has seen the device refused access to every old buffer and seen the device stop. If it cannot show that, it holds everything in `FAILED_SAFE`.
 - **The result.** On QNX 8.0 with emulated Intel VT-d, unsafe reuse corrupted the reused buffer in 81 of 81 crashes with DMA in flight; FIREWALL X in none of 278. It also caught two silent failures that a competent baseline missed, works on a second device (a network card), and can roll a crash-looping driver update back to a known-good one. The recorded runs behind these results are in the repository and can be judged again without QNX.
 
-Entry for the QNX Global Hackathon 2026, category **Low-level Software**. Built with AI assistance from Claude (Anthropic). [Specification](docs/SPEC.md) · [Run it](#run-it) · [Check it without QNX](#check-it-without-qnx)
+Entry for the QNX Global Hackathon 2026, category **Low-level Software**. Built with AI assistance from Claude (Anthropic). [Specification](docs/SPEC.md) · [Who it is for](#where-it-matters) · [Run it](#run-it) · [Check it without QNX](#check-it-without-qnx)
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/results-dark.svg">
@@ -111,6 +111,16 @@ How this maps to the QNX technologies named in the rules:
 QNX runs in cars, medical devices and industrial controllers. In QNX each driver is an ordinary process in its own address space, and [QNX's own guide](https://www.qnx.com/developers/docs/8.0/com.qnx.doc.neutrino.user_guide/topic/os_intro_Unique.html) notes that "you can usually stop and restart a driver without rebooting the system". That is how these systems keep running through a driver fault.
 
 A process's memory protection is enforced by the CPU's MMU. A device doing DMA writes physical memory directly, and only an IOMMU restricts it. So when a DMA driver is restarted, the process is gone but the transfers it started are not, and neither is the device's access to the old driver's buffers. In these markets the devices that do DMA include camera and image-processing pipelines, Ethernet controllers and storage controllers. A late write from one of them into memory that now belongs to the restarted driver, or to anything else, is a fault crossing from one component into another. Safety standards for these markets, such as ISO 26262 for road vehicles, ask the system's safety argument to rule that out ("freedom from interference").
+
+Who it is for:
+
+| Market | Example devices | What FIREWALL X adds |
+|---|---|---|
+| Cars | camera and driver-assistance pipelines, in-car Ethernet, often with supplier drivers | A restarted driver never receives memory that the dead driver's transfer can still reach. |
+| Medical devices | imaging and patient-monitoring equipment | A recovery it cannot show safe becomes a visible stop in `FAILED_SAFE`, not silent data corruption. |
+| Industrial and robotics | controllers that must keep running or stop safely | Recovery without a reboot, and rollback when a driver update keeps crashing. |
+
+The users are the system integrator who runs drivers they did not write, and the safety engineer who needs evidence for that freedom-from-interference argument. A driver team can also use the host-side judge to check that its own recovery is safe. Today FIREWALL X is a reference design proven on emulated hardware: its data path copies at most 64 bytes per access, so a high-rate device needs a faster path, and each device needs its own documented drain or reset procedure.
 
 FIREWALL X closes that gap with mechanisms QNX already has and an IOMMU, and it keeps the recovery path bounded. The death of a driver arrives as a kernel pulse, message waits are bounded with `TimerTimeout`, and device drains have fixed limits. A recovery that cannot be shown safe within those limits ends in `FAILED_SAFE` instead of a longer wait, so the worst case is known in advance. It has not been assessed against any standard.
 
