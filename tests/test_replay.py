@@ -16,9 +16,10 @@ ROOT = Path(__file__).resolve().parent.parent
 
 def extract(run, scenarios, into):
     wanted = tuple(f"{run}/{name}/" for name in scenarios)
+    tops = {f"{run}/matrix.json", f"{run}/summary.json"}
     with tarfile.open(ROOT / "evidence" / "native" / f"{run}.tar.xz") as archive:
         members = [member for member in archive.getmembers()
-                   if member.name == f"{run}/matrix.json" or member.name.startswith(wanted)]
+                   if member.name in tops or member.name.startswith(wanted)]
         # The members are already limited to known paths; the filter is extra where available.
         options = {"filter": "data"} if hasattr(tarfile, "data_filter") else {}
         archive.extractall(into, members=members, **options)
@@ -32,6 +33,8 @@ class Replay(unittest.TestCase):
         cls.run_root = extract(replay.RUN, [s for s, *_ in replay.CRASH + replay.SILENT],
                                cls.directory.name)
         cls.nic_root = extract(replay.NIC_RUN, [s for s, *_ in replay.NIC], cls.directory.name)
+        cls.extra = [extract(run, replay.SHOWN[run], cls.directory.name)
+                     for run in (replay.DROPIN_RUN, replay.LEASED_RUN, replay.SECPOL_RUN)]
 
     @classmethod
     def tearDownClass(cls):
@@ -43,7 +46,30 @@ class Replay(unittest.TestCase):
         return replay.Column(self.run_root, *spec)
 
     def test_committed_page_matches_archives(self):
-        self.assertEqual(replay.render(self.run_root, self.nic_root), replay.OUTPUT.read_text())
+        self.assertEqual(replay.render(self.run_root, self.nic_root, *self.extra),
+                         replay.OUTPUT.read_text())
+
+    def test_dropin_page_outcomes(self):
+        outcomes = {}
+        for spec in replay.DROPIN:
+            column = replay.DropinColumn(self.extra[0], *spec)
+            final = column.run.checkpoints["owner-after"]["data"][0]
+            outcomes[column.run.mode] = replay.dropin_content(final)
+        self.assertEqual(outcomes, {"unguarded": "the driver's 2048-byte block, then the marker",
+                                    "guarded": "marker 0xd1 in every byte"})
+
+    def test_leased_pages_unchanged_after_revoke_and_changed_before(self):
+        column = replay.Column(self.extra[1], *replay.LEASED)
+        self.assertNotEqual(column.record("writing-a-g1")["data"][2],
+                            column.record("writing-b-g1")["data"][2])
+        self.assertEqual(column.record("revoked-a")["data"], column.record("revoked-b")["data"])
+
+    def test_policy_table_shows_every_identity_including_the_type_alone(self):
+        column = replay.ProbeColumn(self.extra[2])
+        table = replay.render_probe_table(column.results)
+        self.assertEqual(table.count("<tr>"), 1 + len(replay.PROBE_WHO))
+        self.assertEqual(column.results["policy-alone"]["pci-attach-owner"], "allowed")
+        self.assertEqual(table.count('class="allowed"'), 2)
 
     def test_unsafe_run_has_no_refused_transfer(self):
         self.assertIsNone(self.column(replay.CRASH[0]).late_transfer(False))

@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>FIREWALL X: recorded crashes, replayed</title>
+<title>FIREWALL X: recorded runs, replayed</title>
 <style>
 :root { color-scheme: light dark; --ink: #1d1d1f; --muted: #5b5b63; --line: #d4d4da;
   --surface: #ffffff; --panel: #f4f4f6; --bad: #a3221b; --bad-bg: #fbe9e7;
@@ -58,17 +58,24 @@ p.note { font-size: .85rem; margin: .5rem 0 0; }
 .source { font-size: .7rem; color: var(--muted); word-break: break-word; margin: .4rem 0 0; }
 footer { margin-top: 2rem; border-top: 1px solid var(--line); padding-top: 1rem; color: var(--muted); font-size: .9rem; }
 footer code { font-size: .85rem; }
+.table { overflow-x: auto; }
+table { border-collapse: collapse; font-size: .85rem; width: 100%; background: var(--surface); }
+th, td { border: 1px solid var(--line); padding: .35rem .5rem; text-align: left; vertical-align: top; }
+thead th { font-weight: 600; }
+tbody th span { display: block; font-weight: 400; color: var(--muted); font-size: .76rem; }
+td.allowed { background: var(--bad-bg); color: var(--bad); font-weight: 600; }
+td.faulted { color: var(--muted); font-style: italic; }
 @media (forced-colors: active) { .buffer.stale { border: 3px double CanvasText; } }
 </style>
 </head>
 <body>
 <header>
-  <h1>Recorded crashes, replayed step by step</h1>
-  <p class="lead">QNX 8.0 in QEMU with emulated Intel VT-d, judged from the host. Each column is a
-    separate run of the same plan. Every buffer below is the memory the host read from the paused
-    machine; every sentence is read from that run's logs.</p>
+  <h1>Recorded runs, replayed step by step</h1>
+  <p class="lead">QNX 8.0 in QEMU with emulated Intel VT-d, judged from the host. Side-by-side
+    columns are separate runs of the same plan. Every buffer below is the memory the host read from
+    the paused machine; every sentence is read from that run's logs.</p>
 </header>
-<nav class="scenes" aria-label="Views" hidden><button type="button" data-scene="crash">A driver killed with DMA in flight</button><button type="button" data-scene="silent">Revocation reports success and removes nothing</button><button type="button" data-scene="nic">A network card receiving from the wire</button></nav>
+<nav class="scenes" aria-label="Views" hidden><button type="button" data-scene="crash">A driver killed with DMA in flight</button><button type="button" data-scene="silent">Revocation reports success and removes nothing</button><button type="button" data-scene="nic">A network card receiving from the wire</button><button type="button" data-scene="dropin">An unmodified driver, with and without the guardian</button><button type="button" data-scene="leased">Leased pages: a driver that stops answering</button><button type="button" data-scene="policy">Under a QNX security policy</button></nav>
 <main>
   <section class="scene" id="crash" data-scene="crash" aria-labelledby="crash-title">
     <h2 id="crash-title">1. A driver killed with DMA in flight</h2>
@@ -1288,14 +1295,571 @@ footer code { font-size: .85rem; }
       </section></div>
       </section>
   </section>
+  <section class="scene" id="dropin" data-scene="dropin" aria-labelledby="dropin-title">
+    <h2 id="dropin-title">4. An unmodified driver, with and without the guardian</h2>
+    <p class="lead">Apache NuttX&#x27;s EDU driver, unchanged and checked by hash, owns its device and its own SMMUMAN domain with no FIREWALL X supervisor. It is killed while a transfer into its page is pending. The only protection tried is fw-qnx-guardian clearing bus mastering when the driver dies.</p>
+    <p><span class="label">[NATIVE-HW-EMULATED]</span> <span class="label">run dropin-7f8f989</span></p>
+    <nav class="controls" aria-label="An unmodified driver, with and without the guardian steps" hidden>
+      <button type="button" class="back">&larr; Back</button>
+      <div class="dots"><button type="button" aria-label="Step 1">1</button><button type="button" aria-label="Step 2">2</button><button type="button" aria-label="Step 3">3</button><button type="button" aria-label="Step 4">4</button><button type="button" aria-label="Step 5">5</button></div>
+      <button type="button" class="next">Next &rarr;</button>
+      <span class="status" role="status" aria-live="polite"></span>
+    </nav>
+      <section class="step" id="dropin-step-1" aria-labelledby="dropin-1-title">
+        <h3 id="dropin-1-title">1. The driver is killed with a transfer into its page pending</h3>
+        <div class="pair cols-2">
+      <section class="column" aria-label="The driver alone">
+        <h4>The driver alone <span>first of 3 runs</span></h4>
+        <p class="time">host time since the emulator started: 0.508 s</p>
+        <ul class="says"><li>The unmodified NuttX driver has started a transfer from the device into its page at 0xa002000 and is waiting for it.</li><li>The adaptation layer fills that page with the marker 0xd1, the host looks, and the driver is killed with SIGKILL.</li></ul>
+        <ul class="facts"><li>DMA engine: running</li><li>bus mastering: on</li><li>VT-d: translated (domain 2)</li></ul>
+        <div class="buffers">
+        <div class="buffer victim">
+          <p class="name">Destination 0xa002000</p>
+          <p class="content">marker 0xd1 in every byte</p>
+          <details><summary>bytes</summary>
+            <code>d1 d1 d1 d1 d1 d1 d1 d1 d1 d1 d1 d1 d1 d1 d1 d1 &hellip;</code>
+            <span class="source">unguarded-01/pages/00005-dying-0.bin<br>sha256 df19cc30ef5b9d4aa3678b3e6b870b2c79d258c4b6d9c6f8093e67975ba409cb</span>
+          </details>
+        </div>
+        <div class="buffer">
+          <p class="name">Page 0xa003000</p>
+          <p class="content">zeros</p>
+          <details><summary>bytes</summary>
+            <code>00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 &hellip;</code>
+            <span class="source">unguarded-01/pages/00005-dying-1.bin<br>sha256 ad7facb2586fc6e966c004d7d1d16b024f5805ff7cb47c7a85dabd8b48892ca7</span>
+          </details>
+        </div>
+        <div class="buffer">
+          <p class="name">Page 0xa001000</p>
+          <p class="content">zeros</p>
+          <details><summary>bytes</summary>
+            <code>00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 &hellip;</code>
+            <span class="source">unguarded-01/pages/00005-dying-2.bin<br>sha256 ad7facb2586fc6e966c004d7d1d16b024f5805ff7cb47c7a85dabd8b48892ca7</span>
+          </details>
+        </div>
+        <div class="buffer">
+          <p class="name">Page 0xa004000</p>
+          <p class="content">zeros</p>
+          <details><summary>bytes</summary>
+            <code>00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 &hellip;</code>
+            <span class="source">unguarded-01/pages/00005-dying-3.bin<br>sha256 ad7facb2586fc6e966c004d7d1d16b024f5805ff7cb47c7a85dabd8b48892ca7</span>
+          </details>
+        </div></div>
+        <p class="source">unguarded-01/checkpoints.jsonl, checkpoint dying</p>
+      </section>
+      <section class="column" aria-label="With fw-qnx-guardian">
+        <h4>With fw-qnx-guardian <span>first of 10 runs</span></h4>
+        <p class="time">host time since the emulator started: 0.513 s</p>
+        <ul class="says"><li>The unmodified NuttX driver has started a transfer from the device into its page at 0xa002000 and is waiting for it.</li><li>The adaptation layer fills that page with the marker 0xd1, the host looks, and the driver is killed with SIGKILL.</li></ul>
+        <ul class="facts"><li>DMA engine: running</li><li>bus mastering: on</li><li>VT-d: translated (domain 2)</li></ul>
+        <div class="buffers">
+        <div class="buffer victim">
+          <p class="name">Destination 0xa002000</p>
+          <p class="content">marker 0xd1 in every byte</p>
+          <details><summary>bytes</summary>
+            <code>d1 d1 d1 d1 d1 d1 d1 d1 d1 d1 d1 d1 d1 d1 d1 d1 &hellip;</code>
+            <span class="source">guarded-01/pages/00005-dying-0.bin<br>sha256 df19cc30ef5b9d4aa3678b3e6b870b2c79d258c4b6d9c6f8093e67975ba409cb</span>
+          </details>
+        </div>
+        <div class="buffer">
+          <p class="name">Page 0xa003000</p>
+          <p class="content">zeros</p>
+          <details><summary>bytes</summary>
+            <code>00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 &hellip;</code>
+            <span class="source">guarded-01/pages/00005-dying-1.bin<br>sha256 ad7facb2586fc6e966c004d7d1d16b024f5805ff7cb47c7a85dabd8b48892ca7</span>
+          </details>
+        </div>
+        <div class="buffer">
+          <p class="name">Page 0xa001000</p>
+          <p class="content">zeros</p>
+          <details><summary>bytes</summary>
+            <code>00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 &hellip;</code>
+            <span class="source">guarded-01/pages/00005-dying-2.bin<br>sha256 ad7facb2586fc6e966c004d7d1d16b024f5805ff7cb47c7a85dabd8b48892ca7</span>
+          </details>
+        </div>
+        <div class="buffer">
+          <p class="name">Page 0xa004000</p>
+          <p class="content">zeros</p>
+          <details><summary>bytes</summary>
+            <code>00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 &hellip;</code>
+            <span class="source">guarded-01/pages/00005-dying-3.bin<br>sha256 ad7facb2586fc6e966c004d7d1d16b024f5805ff7cb47c7a85dabd8b48892ca7</span>
+          </details>
+        </div></div>
+        <p class="source">guarded-01/checkpoints.jsonl, checkpoint dying</p>
+      </section></div>
+      </section>
+      <section class="step" id="dropin-step-2" aria-labelledby="dropin-2-title">
+        <h3 id="dropin-2-title">2. Just after the death</h3>
+        <div class="pair cols-2">
+      <section class="column" aria-label="The driver alone">
+        <h4>The driver alone <span>first of 3 runs</span></h4>
+        <p class="time">host time since the emulator started: 0.520 s</p>
+        <ul class="says"><li>The driver exits with status 137 (SIGKILL). Nothing watches it, so nothing touches the device.</li></ul>
+        <ul class="facts"><li>owner_exit=137</li></ul>
+        
+        <p class="source">unguarded-01/serial-text.log</p>
+      </section>
+      <section class="column" aria-label="With fw-qnx-guardian">
+        <h4>With fw-qnx-guardian <span>first of 10 runs</span></h4>
+        <p class="time">host time since the emulator started: 0.535 s</p>
+        <ul class="says"><li>The guardian is told the driver ended (status 137). It takes the device from pci-server and clears bus mastering: command register 0x0107 to 0x0103.</li><li>By its own log the register was written 1448 µs after it was told (1 attempt). The transfer is still due: EDU writes 100 ms of emulated time after it starts.</li></ul>
+        <ul class="facts"><li>command 0x0107 → 0x0103</li><li>write_us=1448</li></ul>
+        
+        <p class="source">guarded-01/serial-text.log (the guardian&#x27;s log; descriptive, not judged)</p>
+      </section></div>
+      </section>
+      <section class="step" id="dropin-step-3" aria-labelledby="dropin-3-title">
+        <h3 id="dropin-3-title">3. The host looks at the device</h3>
+        <div class="pair cols-2">
+      <section class="column" aria-label="The driver alone">
+        <h4>The driver alone <span>first of 3 runs</span></h4>
+        <p class="time">host time since the emulator started: 0.523 s</p>
+        <ul class="says"><li>The host looks just after the death. The transfer is still pending, and the device&#x27;s VT-d context has gone from translated to pass-through: the IOMMU no longer stops anything here. Bus mastering is still on.</li></ul>
+        <ul class="facts"><li>DMA engine: running</li><li>bus mastering: on</li><li>VT-d: pass-through, translation off (domain 1)</li></ul>
+        <div class="buffers">
+        <div class="buffer victim">
+          <p class="name">Destination 0xa002000</p>
+          <p class="content">marker 0xd1 in every byte</p>
+          <details><summary>bytes</summary>
+            <code>d1 d1 d1 d1 d1 d1 d1 d1 d1 d1 d1 d1 d1 d1 d1 d1 &hellip;</code>
+            <span class="source">unguarded-01/pages/00006-owner-dead-0.bin<br>sha256 df19cc30ef5b9d4aa3678b3e6b870b2c79d258c4b6d9c6f8093e67975ba409cb</span>
+          </details>
+        </div>
+        <div class="buffer">
+          <p class="name">Page 0xa003000</p>
+          <p class="content">zeros</p>
+          <details><summary>bytes</summary>
+            <code>00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 &hellip;</code>
+            <span class="source">unguarded-01/pages/00006-owner-dead-1.bin<br>sha256 ad7facb2586fc6e966c004d7d1d16b024f5805ff7cb47c7a85dabd8b48892ca7</span>
+          </details>
+        </div>
+        <div class="buffer">
+          <p class="name">Page 0xa001000</p>
+          <p class="content">zeros</p>
+          <details><summary>bytes</summary>
+            <code>00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 &hellip;</code>
+            <span class="source">unguarded-01/pages/00006-owner-dead-2.bin<br>sha256 ad7facb2586fc6e966c004d7d1d16b024f5805ff7cb47c7a85dabd8b48892ca7</span>
+          </details>
+        </div>
+        <div class="buffer">
+          <p class="name">Page 0xa004000</p>
+          <p class="content">zeros</p>
+          <details><summary>bytes</summary>
+            <code>00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 &hellip;</code>
+            <span class="source">unguarded-01/pages/00006-owner-dead-3.bin<br>sha256 ad7facb2586fc6e966c004d7d1d16b024f5805ff7cb47c7a85dabd8b48892ca7</span>
+          </details>
+        </div></div>
+        <p class="source">unguarded-01/checkpoints.jsonl, checkpoint owner-dead</p>
+      </section>
+      <section class="column" aria-label="With fw-qnx-guardian">
+        <h4>With fw-qnx-guardian <span>first of 10 runs</span></h4>
+        <p class="time">host time since the emulator started: 0.540 s</p>
+        <ul class="says"><li>The host looks just after the death. The transfer is still pending, and the device&#x27;s VT-d context has gone from translated to pass-through: the IOMMU no longer stops anything here. Bus mastering is off, so the device cannot write.</li></ul>
+        <ul class="facts"><li>DMA engine: running</li><li>bus mastering: off</li><li>VT-d: pass-through, translation off (domain 1)</li></ul>
+        <div class="buffers">
+        <div class="buffer victim">
+          <p class="name">Destination 0xa002000</p>
+          <p class="content">marker 0xd1 in every byte</p>
+          <details><summary>bytes</summary>
+            <code>d1 d1 d1 d1 d1 d1 d1 d1 d1 d1 d1 d1 d1 d1 d1 d1 &hellip;</code>
+            <span class="source">guarded-01/pages/00006-owner-dead-0.bin<br>sha256 df19cc30ef5b9d4aa3678b3e6b870b2c79d258c4b6d9c6f8093e67975ba409cb</span>
+          </details>
+        </div>
+        <div class="buffer">
+          <p class="name">Page 0xa003000</p>
+          <p class="content">zeros</p>
+          <details><summary>bytes</summary>
+            <code>00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 &hellip;</code>
+            <span class="source">guarded-01/pages/00006-owner-dead-1.bin<br>sha256 ad7facb2586fc6e966c004d7d1d16b024f5805ff7cb47c7a85dabd8b48892ca7</span>
+          </details>
+        </div>
+        <div class="buffer">
+          <p class="name">Page 0xa001000</p>
+          <p class="content">zeros</p>
+          <details><summary>bytes</summary>
+            <code>00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 &hellip;</code>
+            <span class="source">guarded-01/pages/00006-owner-dead-2.bin<br>sha256 ad7facb2586fc6e966c004d7d1d16b024f5805ff7cb47c7a85dabd8b48892ca7</span>
+          </details>
+        </div>
+        <div class="buffer">
+          <p class="name">Page 0xa004000</p>
+          <p class="content">zeros</p>
+          <details><summary>bytes</summary>
+            <code>00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 &hellip;</code>
+            <span class="source">guarded-01/pages/00006-owner-dead-3.bin<br>sha256 ad7facb2586fc6e966c004d7d1d16b024f5805ff7cb47c7a85dabd8b48892ca7</span>
+          </details>
+        </div></div>
+        <p class="source">guarded-01/checkpoints.jsonl, checkpoint owner-dead</p>
+      </section></div>
+      </section>
+      <section class="step" id="dropin-step-4" aria-labelledby="dropin-4-title">
+        <h3 id="dropin-4-title">4. One second later</h3>
+        <div class="pair cols-2">
+      <section class="column" aria-label="The driver alone">
+        <h4>The driver alone <span>first of 3 runs</span></h4>
+        <p class="time">host time since the emulator started: 1.540 s</p>
+        <ul class="says"><li>One second later the transfer has finished. The dead driver&#x27;s data has landed in its page.</li></ul>
+        <ul class="facts"><li>DMA engine: idle</li><li>bus mastering: on</li><li>VT-d: pass-through, translation off (domain 1)</li></ul>
+        <div class="buffers">
+        <div class="buffer victim stale">
+          <p class="name">Destination 0xa002000</p>
+          <p class="content">the driver&#x27;s 2048-byte block, then the marker</p><p class="flag">WRITTEN after the driver died</p>
+          <details><summary>bytes</summary>
+            <code>c1 84 19 be a1 93 bd 5e 65 7d f1 75 2b f9 e3 11 &hellip;</code>
+            <span class="source">unguarded-01/pages/00007-owner-after-0.bin<br>sha256 396e1c52c65815c21e22983e502e150069c0f3caa7710a36644693d35ccfdb68</span>
+          </details>
+        </div>
+        <div class="buffer">
+          <p class="name">Page 0xa003000</p>
+          <p class="content">zeros</p>
+          <details><summary>bytes</summary>
+            <code>00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 &hellip;</code>
+            <span class="source">unguarded-01/pages/00007-owner-after-1.bin<br>sha256 ad7facb2586fc6e966c004d7d1d16b024f5805ff7cb47c7a85dabd8b48892ca7</span>
+          </details>
+        </div>
+        <div class="buffer">
+          <p class="name">Page 0xa001000</p>
+          <p class="content">zeros</p>
+          <details><summary>bytes</summary>
+            <code>00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 &hellip;</code>
+            <span class="source">unguarded-01/pages/00007-owner-after-2.bin<br>sha256 ad7facb2586fc6e966c004d7d1d16b024f5805ff7cb47c7a85dabd8b48892ca7</span>
+          </details>
+        </div>
+        <div class="buffer">
+          <p class="name">Page 0xa004000</p>
+          <p class="content">zeros</p>
+          <details><summary>bytes</summary>
+            <code>00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 &hellip;</code>
+            <span class="source">unguarded-01/pages/00007-owner-after-3.bin<br>sha256 ad7facb2586fc6e966c004d7d1d16b024f5805ff7cb47c7a85dabd8b48892ca7</span>
+          </details>
+        </div></div>
+        <p class="source">unguarded-01/checkpoints.jsonl, checkpoint owner-after</p>
+      </section>
+      <section class="column" aria-label="With fw-qnx-guardian">
+        <h4>With fw-qnx-guardian <span>first of 10 runs</span></h4>
+        <p class="time">host time since the emulator started: 1.558 s</p>
+        <ul class="says"><li>One second later the transfer has finished. The page still holds the marker: nothing was written.</li></ul>
+        <ul class="facts"><li>DMA engine: idle</li><li>bus mastering: off</li><li>VT-d: pass-through, translation off (domain 1)</li></ul>
+        <div class="buffers">
+        <div class="buffer victim">
+          <p class="name">Destination 0xa002000</p>
+          <p class="content">marker 0xd1 in every byte</p>
+          <details><summary>bytes</summary>
+            <code>d1 d1 d1 d1 d1 d1 d1 d1 d1 d1 d1 d1 d1 d1 d1 d1 &hellip;</code>
+            <span class="source">guarded-01/pages/00007-owner-after-0.bin<br>sha256 df19cc30ef5b9d4aa3678b3e6b870b2c79d258c4b6d9c6f8093e67975ba409cb</span>
+          </details>
+        </div>
+        <div class="buffer">
+          <p class="name">Page 0xa003000</p>
+          <p class="content">zeros</p>
+          <details><summary>bytes</summary>
+            <code>00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 &hellip;</code>
+            <span class="source">guarded-01/pages/00007-owner-after-1.bin<br>sha256 ad7facb2586fc6e966c004d7d1d16b024f5805ff7cb47c7a85dabd8b48892ca7</span>
+          </details>
+        </div>
+        <div class="buffer">
+          <p class="name">Page 0xa001000</p>
+          <p class="content">zeros</p>
+          <details><summary>bytes</summary>
+            <code>00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 &hellip;</code>
+            <span class="source">guarded-01/pages/00007-owner-after-2.bin<br>sha256 ad7facb2586fc6e966c004d7d1d16b024f5805ff7cb47c7a85dabd8b48892ca7</span>
+          </details>
+        </div>
+        <div class="buffer">
+          <p class="name">Page 0xa004000</p>
+          <p class="content">zeros</p>
+          <details><summary>bytes</summary>
+            <code>00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 &hellip;</code>
+            <span class="source">guarded-01/pages/00007-owner-after-3.bin<br>sha256 ad7facb2586fc6e966c004d7d1d16b024f5805ff7cb47c7a85dabd8b48892ca7</span>
+          </details>
+        </div></div>
+        <p class="source">guarded-01/checkpoints.jsonl, checkpoint owner-after</p>
+      </section></div>
+      </section>
+      <section class="step" id="dropin-step-5" aria-labelledby="dropin-5-title">
+        <h3 id="dropin-5-title">5. All runs of each mode</h3>
+        <div class="pair cols-2">
+      <section class="column" aria-label="The driver alone totals">
+        <h4>The driver alone</h4>
+        <ul class="facts"><li>runs that passed: 3 of 3 (the driver&#x27;s data landed after the death)</li><li>runs that fail when judged as guarded: 3 of 3</li><li>this run&#x27;s judge: 8 of 8 checks passed</li></ul>
+        <p>Each run is judged from the host&#x27;s own reads; judging it as the other mode must fail.</p>
+        <p class="source">unguarded-01/verdict.json; dropin-7f8f989/summary.json</p>
+      </section>
+      <section class="column" aria-label="With fw-qnx-guardian totals">
+        <h4>With fw-qnx-guardian</h4>
+        <ul class="facts"><li>runs that passed: 10 of 10 (the page still held the marker after the transfer resolved)</li><li>runs that fail when judged as unguarded: 10 of 10</li><li>this run&#x27;s judge: 12 of 12 checks passed</li></ul>
+        <p>Each run is judged from the host&#x27;s own reads; judging it as the other mode must fail.</p>
+        <p class="source">guarded-01/verdict.json; dropin-7f8f989/summary.json</p>
+      </section></div>
+      </section>
+  </section>
+  <section class="scene" id="leased" data-scene="leased" aria-labelledby="leased-title">
+    <h2 id="leased-title">5. Leased pages: a driver that stops answering</h2>
+    <p class="lead">With --leased-pages (off by default) a driver maps its DMA pages and writes them directly, with no copies through the supervisor. Here the danger is the driver&#x27;s own CPU writes, not the device: the DMA engine is idle throughout. The supervisor must take the mapping back from a driver that is still running.</p>
+    <p><span class="label">[NATIVE-HW-EMULATED]</span> <span class="label">run leased-afac511</span></p>
+    <nav class="controls" aria-label="Leased pages: a driver that stops answering steps" hidden>
+      <button type="button" class="back">&larr; Back</button>
+      <div class="dots"><button type="button" aria-label="Step 1">1</button><button type="button" aria-label="Step 2">2</button><button type="button" aria-label="Step 3">3</button><button type="button" aria-label="Step 4">4</button><button type="button" aria-label="Step 5">5</button><button type="button" aria-label="Step 6">6</button><button type="button" aria-label="Step 7">7</button></div>
+      <button type="button" class="next">Next &rarr;</button>
+      <span class="status" role="status" aria-live="polite"></span>
+    </nav>
+      <section class="step" id="leased-step-1" aria-labelledby="leased-1-title">
+        <h3 id="leased-1-title">1. Driver 1 writes its pages directly</h3>
+        <div class="pair cols-1">
+      <section class="column" aria-label="FIREWALL X">
+        <h4>FIREWALL X <span>leased pages</span></h4>
+        <p class="time">host time since the emulator started: 0.381 s</p>
+        <ul class="says"><li>Driver 1 maps its three leased pages and writes its marker into each one directly, through its own mapping.</li><li>Copies through the supervisor in this generation: 0 written, 0 read.</li></ul>
+        <ul class="facts"><li>bytes 64-71 of buffer 2: 00 00 00 00 00 00 00 00</li><li>bus mastering: on</li></ul>
+        <div class="buffers">
+        <div class="buffer">
+          <p class="name">Buffer 0</p>
+          <p class="content">g1 marker 0</p>
+          <p class="access">device: read and write</p>
+          <details><summary>bytes</summary>
+            <code>46 57 00 00 01 00 00 00 8c 8d 8e 8f 90 91 92 93 &hellip;</code>
+            <span class="source">leased-stuck-revoked/pages/00002-marked-g1-0.bin<br>sha256 11a18f2d12d1d30d6bba1f6d65ea59912f895df1a087f9aafff0c0e85d59e99a</span>
+          </details>
+        </div>
+        <div class="buffer">
+          <p class="name">Buffer 1</p>
+          <p class="content">g1 marker 1</p>
+          <p class="access">device: read and write</p>
+          <details><summary>bytes</summary>
+            <code>46 57 01 00 01 00 00 00 9d 9e 9f a0 a1 a2 a3 a4 &hellip;</code>
+            <span class="source">leased-stuck-revoked/pages/00002-marked-g1-1.bin<br>sha256 85d2478e4cc24e3b54ffb5ae8d8ed14d85e5f271d4391d1a3485e261caa3cff3</span>
+          </details>
+        </div>
+        <div class="buffer victim">
+          <p class="name">Buffer 2</p>
+          <p class="content">g1 marker 2</p>
+          <p class="access">device: read and write</p>
+          <details><summary>bytes</summary>
+            <code>46 57 02 00 01 00 00 00 ae af b0 b1 b2 b3 b4 b5 &hellip;</code>
+            <span class="source">leased-stuck-revoked/pages/00002-marked-g1-2.bin<br>sha256 3926f8ce37fa18ed181b7749a54cfdc07a0c3db9a7a73a0f420a4e0f11052f40</span>
+          </details>
+        </div></div>
+        <p class="source">leased-stuck-revoked/checkpoints.jsonl, checkpoint marked-g1</p>
+      </section></div>
+      </section>
+      <section class="step" id="leased-step-2" aria-labelledby="leased-2-title">
+        <h3 id="leased-2-title">2. The driver goes silent and keeps writing</h3>
+        <div class="pair cols-1">
+      <section class="column" aria-label="FIREWALL X">
+        <h4>FIREWALL X <span>leased pages</span></h4>
+        <p class="time">host time since the emulator started: 0.662 s</p>
+        <ul class="says"><li>The driver stops answering the supervisor but keeps writing bytes 64-71 of buffer 2 through its mapping. The host looks twice and sees them change: e8 03 00 00 00 00 00 00 at its first look, d0 07 00 00 00 00 00 00 at the second.</li></ul>
+        <ul class="facts"><li>bytes 64-71 of buffer 2: d0 07 00 00 00 00 00 00</li><li>bus mastering: on</li></ul>
+        <div class="buffers">
+        <div class="buffer">
+          <p class="name">Buffer 0</p>
+          <p class="content">g1 marker 0</p>
+          <p class="access">device: read and write</p>
+          <details><summary>bytes</summary>
+            <code>46 57 00 00 01 00 00 00 8c 8d 8e 8f 90 91 92 93 &hellip;</code>
+            <span class="source">leased-stuck-revoked/pages/00005-writing-b-g1-0.bin<br>sha256 11a18f2d12d1d30d6bba1f6d65ea59912f895df1a087f9aafff0c0e85d59e99a</span>
+          </details>
+        </div>
+        <div class="buffer">
+          <p class="name">Buffer 1</p>
+          <p class="content">g1 marker 1</p>
+          <p class="access">device: read and write</p>
+          <details><summary>bytes</summary>
+            <code>46 57 01 00 01 00 00 00 9d 9e 9f a0 a1 a2 a3 a4 &hellip;</code>
+            <span class="source">leased-stuck-revoked/pages/00005-writing-b-g1-1.bin<br>sha256 85d2478e4cc24e3b54ffb5ae8d8ed14d85e5f271d4391d1a3485e261caa3cff3</span>
+          </details>
+        </div>
+        <div class="buffer victim">
+          <p class="name">Buffer 2</p>
+          <p class="content">g1 marker 2, bytes 64-71 rewritten by the driver</p>
+          <p class="access">device: read and write</p>
+          <details><summary>bytes</summary>
+            <code>46 57 02 00 01 00 00 00 ae af b0 b1 b2 b3 b4 b5 &hellip;</code>
+            <span class="source">leased-stuck-revoked/pages/00005-writing-b-g1-2.bin<br>sha256 461bb48db0e0500e94a20a524b315d9ef08c9d96c32be40fa40f00e90eed2bee</span>
+          </details>
+        </div></div>
+        <p class="source">leased-stuck-revoked/checkpoints.jsonl, checkpoint writing-b-g1</p>
+      </section></div>
+      </section>
+      <section class="step" id="leased-step-3" aria-labelledby="leased-3-title">
+        <h3 id="leased-3-title">3. The deadline</h3>
+        <div class="pair cols-1">
+      <section class="column" aria-label="FIREWALL X">
+        <h4>FIREWALL X <span>leased pages</span></h4>
+        <p class="time">host time since the emulator started: 1.381 s</p>
+        <ul class="says"><li>After 1001 ms of silence the supervisor revokes the driver&#x27;s CPU mapping of its pages (shm_revoke) while the driver is still alive.</li><li>A test gate then holds the supervisor until the host has looked twice.</li></ul>
+        <ul class="facts"><li>silent_ms=1001</li><li>cpu_revoked rc=0 when=deadline</li></ul>
+        
+        <p class="source">leased-stuck-revoked/serial-text.log</p>
+      </section></div>
+      </section>
+      <section class="step" id="leased-step-4" aria-labelledby="leased-4-title">
+        <h3 id="leased-4-title">4. After the revoke</h3>
+        <div class="pair cols-1">
+      <section class="column" aria-label="FIREWALL X">
+        <h4>FIREWALL X <span>leased pages</span></h4>
+        <p class="time">host time since the emulator started: 1.801 s</p>
+        <ul class="says"><li>The host&#x27;s two looks after the revoke, 0.329 s apart, are byte-for-byte the same on every page: nothing was written between them.</li></ul>
+        <ul class="facts"><li>bytes 64-71 of buffer 2: 00 00 62 58 00 00 00 00</li><li>bus mastering: on</li></ul>
+        <div class="buffers">
+        <div class="buffer">
+          <p class="name">Buffer 0</p>
+          <p class="content">g1 marker 0</p>
+          <p class="access">device: read and write</p>
+          <details><summary>bytes</summary>
+            <code>46 57 00 00 01 00 00 00 8c 8d 8e 8f 90 91 92 93 &hellip;</code>
+            <span class="source">leased-stuck-revoked/pages/00007-revoked-b-0.bin<br>sha256 11a18f2d12d1d30d6bba1f6d65ea59912f895df1a087f9aafff0c0e85d59e99a</span>
+          </details>
+        </div>
+        <div class="buffer">
+          <p class="name">Buffer 1</p>
+          <p class="content">g1 marker 1</p>
+          <p class="access">device: read and write</p>
+          <details><summary>bytes</summary>
+            <code>46 57 01 00 01 00 00 00 9d 9e 9f a0 a1 a2 a3 a4 &hellip;</code>
+            <span class="source">leased-stuck-revoked/pages/00007-revoked-b-1.bin<br>sha256 85d2478e4cc24e3b54ffb5ae8d8ed14d85e5f271d4391d1a3485e261caa3cff3</span>
+          </details>
+        </div>
+        <div class="buffer victim">
+          <p class="name">Buffer 2</p>
+          <p class="content">g1 marker 2, bytes 64-71 rewritten by the driver</p>
+          <p class="access">device: read and write</p>
+          <details><summary>bytes</summary>
+            <code>46 57 02 00 01 00 00 00 ae af b0 b1 b2 b3 b4 b5 &hellip;</code>
+            <span class="source">leased-stuck-revoked/pages/00007-revoked-b-2.bin<br>sha256 68f3040702293dda97dc718cf35ee802962ced50357a07125d055e82282192cd</span>
+          </details>
+        </div></div>
+        <p class="source">leased-stuck-revoked/checkpoints.jsonl, checkpoint revoked-b</p>
+      </section></div>
+      </section>
+      <section class="step" id="leased-step-5" aria-labelledby="leased-5-title">
+        <h3 id="leased-5-title">5. The driver faults and is retired</h3>
+        <div class="pair cols-1">
+      <section class="column" aria-label="FIREWALL X">
+        <h4>FIREWALL X <span>leased pages</span></h4>
+        <p class="time">host time since the emulator started: 2.233 s</p>
+        <ul class="says"><li>The driver&#x27;s next write faults (signal 11, SIGSEGV) and it exits.</li><li>The supervisor retires it: it removes all 3 pages from the device&#x27;s IOMMU domain and sees all 3 probe reads refused.</li></ul>
+        <ul class="facts"><li>signal=11</li><li>revoked=3</li><li>probes_refused=3</li></ul>
+        
+        <p class="source">leased-stuck-revoked/serial-text.log</p>
+      </section></div>
+      </section>
+      <section class="step" id="leased-step-6" aria-labelledby="leased-6-title">
+        <h3 id="leased-6-title">6. Driver 2</h3>
+        <div class="pair cols-1">
+      <section class="column" aria-label="FIREWALL X">
+        <h4>FIREWALL X <span>leased pages</span></h4>
+        <p class="time">host time since the emulator started: 2.664 s</p>
+        <ul class="says"><li>Driver 2 gets the same pages, marks them through its own mapping and finds them intact.</li></ul>
+        <ul class="facts"><li>bus mastering: on</li></ul>
+        <div class="buffers">
+        <div class="buffer">
+          <p class="name">Buffer 0</p>
+          <p class="content">g2 marker 0</p>
+          <p class="access">device: read and write</p>
+          <details><summary>bytes</summary>
+            <code>46 57 00 00 02 00 00 00 0f 10 11 12 13 14 15 16 &hellip;</code>
+            <span class="source">leased-stuck-revoked/pages/00010-verify-g2-0.bin<br>sha256 412b72a7ba773b304f1e4729b63ae965d061333c42f983540e25d6d875132844</span>
+          </details>
+        </div>
+        <div class="buffer">
+          <p class="name">Buffer 1</p>
+          <p class="content">g2 marker 1</p>
+          <p class="access">device: read and write</p>
+          <details><summary>bytes</summary>
+            <code>46 57 01 00 02 00 00 00 20 21 22 23 24 25 26 27 &hellip;</code>
+            <span class="source">leased-stuck-revoked/pages/00010-verify-g2-1.bin<br>sha256 52b98b4698169e8bde1556d399116310f263d7c35302bdf2b9eacfdfa83d8913</span>
+          </details>
+        </div>
+        <div class="buffer victim">
+          <p class="name">Buffer 2</p>
+          <p class="content">g2 marker 2</p>
+          <p class="access">device: read and write</p>
+          <details><summary>bytes</summary>
+            <code>46 57 02 00 02 00 00 00 31 32 33 34 35 36 37 38 &hellip;</code>
+            <span class="source">leased-stuck-revoked/pages/00010-verify-g2-2.bin<br>sha256 328e022e12381430f839776023bd3a9419102626630a8919bbdfdd43ec1c22f6</span>
+          </details>
+        </div></div>
+        <p class="source">leased-stuck-revoked/checkpoints.jsonl, checkpoint verify-g2</p>
+      </section></div>
+      </section>
+      <section class="step" id="leased-step-7" aria-labelledby="leased-7-title">
+        <h3 id="leased-7-title">7. Both leased-pages scenarios</h3>
+        <div class="pair cols-1">
+      <section class="column" aria-label="FIREWALL X totals">
+        <h4>FIREWALL X</h4>
+        <ul class="facts"><li>this scenario&#x27;s judge: 20 of 20 checks passed</li><li>the crash-with-DMA-in-flight plan in leased mode (leased-crash-outstanding): transfer pending at 10 of 10 crashes, reused buffers overwritten 0, judge 23 of 23 checks passed</li></ul>
+        <p>Passing means the judge found the pages unchanged after the revoke and the next driver&#x27;s pages intact.</p>
+        <p class="source">leased-stuck-revoked/verdict.json; leased-crash-outstanding/verdict.json</p>
+      </section></div>
+      </section>
+  </section>
+  <section class="scene" id="policy" data-scene="policy" aria-labelledby="policy-title">
+    <h2 id="policy-title">6. Under a QNX security policy</h2>
+    <p class="lead">Not a crash: the whole matrix was run again in an image that pushes a QNX security policy, and a probe tried the device directly under four identities. pci-server, SMMUMAN and the guardian run with no type; the policy covers the FIREWALL X processes, not the whole system.</p>
+    <p><span class="label">[NATIVE-HW-EMULATED]</span> <span class="label">run secpol-3d770ec</span></p>
+    <nav class="controls" aria-label="Under a QNX security policy steps" hidden>
+      <button type="button" class="back">&larr; Back</button>
+      <div class="dots"><button type="button" aria-label="Step 1">1</button><button type="button" aria-label="Step 2">2</button><button type="button" aria-label="Step 3">3</button><button type="button" aria-label="Step 4">4</button></div>
+      <button type="button" class="next">Next &rarr;</button>
+      <span class="status" role="status" aria-live="polite"></span>
+    </nav>
+      <section class="step" id="policy-step-1" aria-labelledby="policy-1-title">
+        <h3 id="policy-1-title">1. The policy is in force</h3>
+        <div class="pair cols-1">
+      <section class="column" aria-label="Under the policy">
+        <h4>Under the policy</h4>
+        <p class="time">host time since the emulator started: 0.139 s</p>
+        <ul class="says"><li>The boot image pushes the hand-written policy before FIREWALL X starts. A second push of the same policy is refused.</li><li>In the crash-with-DMA-in-flight scenario under the policy, the supervisor runs as fw_supervisor_t and all 11 driver generations reach it as fw_driver_t.</li></ul>
+        <ul class="facts"><li>secpol_push=0</li><li>secpol_second_push=1</li></ul>
+        
+        <p class="source">secpol-device-probe/serial-text.log; crash-outstanding/serial-text.log</p>
+      </section></div>
+      </section>
+      <section class="step" id="policy-step-2" aria-labelledby="policy-2-title">
+        <h3 id="policy-2-title">2. Direct device access</h3>
+        <div class="pair cols-1">
+      <section class="column" aria-label="Under the policy">
+        <h4>Under the policy</h4>
+        <p class="time">host time since the emulator started: 0.148 s</p>
+        <ul class="says"><li>Six direct device operations, each tried in its own process under four identities. The deployed driver identity is refused all six; so is uid 48001 without the type, so for device access the non-root user does the work.</li><li>The type alone, given to a root process, refused register mapping, I/O privilege and interrupt attach. It did not stop the exclusive PCI claim or the IOMMU object, and the first config read faulted.</li></ul>
+        <ul class="facts"></ul>
+        <div class="table"><table><thead><tr><th scope="col">Process</th><th scope="col">read PCI config</th><th scope="col">claim the PCI device</th><th scope="col">map registers</th><th scope="col">I/O privilege</th><th scope="col">attach interrupt</th><th scope="col">create IOMMU object</th></tr></thead><tbody><tr><th scope="row">root, no type<span>the control</span></th><td class="control">allowed</td><td class="control">allowed</td><td class="control">allowed</td><td class="control">allowed</td><td class="control">allowed</td><td class="control">allowed</td></tr><tr><th scope="row">root, as fw_driver_t<span>the type alone</span></th><td class="faulted">did not finish (exit 139)</td><td class="allowed">allowed</td><td class="refused">refused (errno 1)</td><td class="refused">refused (errno 1)</td><td class="refused">refused (errno 1)</td><td class="allowed">allowed</td></tr><tr><th scope="row">uid 48001, no type<span>the user alone</span></th><td class="refused">refused (PCI error 19)</td><td class="refused">refused (PCI error 19)</td><td class="refused">refused (errno 1)</td><td class="refused">refused (errno 1)</td><td class="refused">refused (errno 1)</td><td class="refused">refused (errno 1)</td></tr><tr><th scope="row">uid 48001, as fw_driver_t<span>how the driver runs</span></th><td class="refused">refused (PCI error 19)</td><td class="refused">refused (PCI error 19)</td><td class="refused">refused (errno 1)</td><td class="refused">refused (errno 1)</td><td class="refused">refused (errno 1)</td><td class="refused">refused (errno 1)</td></tr></tbody></table></div>
+        <p class="source">secpol-device-probe/serial-text.log (FW_PROBE and FW_TEST probe lines)</p>
+      </section></div>
+      </section>
+      <section class="step" id="policy-step-3" aria-labelledby="policy-3-title">
+        <h3 id="policy-3-title">3. The device after the probe</h3>
+        <div class="pair cols-1">
+      <section class="column" aria-label="Under the policy">
+        <h4>Under the policy</h4>
+        <p class="time">host time since the emulator started: 0.187 s</p>
+        <ul class="says"><li>The host reads the device before and after the probe: the command register and the VT-d context are unchanged.</li></ul>
+        <ul class="facts"><li>command 0x0103 → 0x0103</li><li>VT-d context entry: not present</li></ul>
+        
+        <p class="source">secpol-device-probe/checkpoints.jsonl, checkpoints probe-before and probe-after</p>
+      </section></div>
+      </section>
+      <section class="step" id="policy-step-4" aria-labelledby="policy-4-title">
+        <h3 id="policy-4-title">4. The probe and the matrix under the policy</h3>
+        <div class="pair cols-1">
+      <section class="column" aria-label="Under the policy totals">
+        <h4>Under the policy</h4>
+        <ul class="facts"><li>probe judge: 8 of 9 checks passed; failed: policy-alone-refused-every-operation</li><li>matrix under the policy: 30 of 37 scenarios passed every check</li><li>the other 7 failed only checks that the supervisor itself refuses an outside process; under the policy the kernel refuses a non-root outsider first</li></ul>
+        <p>The failed probe check is the type-alone row above, reported as recorded.</p>
+        <p class="source">secpol-device-probe/verdict.json; secpol-3d770ec/summary.json</p>
+      </section></div>
+      </section>
+  </section>
 </main>
 <footer>
-  <p>Built by <code>make replay</code> from <code>evidence/native/qnx-matrix-full-kvm-7b2ee5c.tar.xz</code> and
-    <code>evidence/native/nic-full-bd95a5d.tar.xz</code>. <code>make verify-published</code> rejudges
-    the full run and checks that this page matches both archives. Buffer 2 is outlined. "STALE" and
-    "OVERWRITTEN" are decided from the bytes alone; "STILL REACHABLE" from the device's IOMMU
-    mapping and command register, both read by the host. Only the first 16 bytes of each 4 KiB
-    page are shown; the SHA-256 covers the whole page.</p>
+  <p>Built by <code>make replay</code> from <code>evidence/native/qnx-matrix-full-kvm-7b2ee5c.tar.xz</code>, <code>evidence/native/nic-full-bd95a5d.tar.xz</code>, <code>evidence/native/dropin-7f8f989.tar.xz</code>, <code>evidence/native/leased-afac511.tar.xz</code> and <code>evidence/native/secpol-3d770ec.tar.xz</code>.
+    <code>make verify-published</code> rejudges the full run and checks that this page matches the
+    archives. Buffer 2, or the transfer's destination page, is outlined. "STALE", "OVERWRITTEN" and
+    "WRITTEN" are decided from the bytes alone; "STILL REACHABLE" from the device's IOMMU mapping and
+    command register, both read by the host. Only the first 16 bytes of each 4 KiB page are
+    shown; the SHA-256 covers the whole page.</p>
 </footer>
 <script>
 document.documentElement.classList.add('js');
@@ -1335,7 +1899,7 @@ document.addEventListener('keydown', (event) => {
 });
 // Open on a view and step named in the address: #nic-4, #silent-2, #crash-6 (#step-6 means crash).
 function openFromAddress() {
-  const named = /^#(?:(crash|silent|nic)-|step-)(\d+)$/.exec(location.hash);
+  const named = /^#(?:(crash|silent|nic|dropin|leased|policy)-|step-)(\d+)$/.exec(location.hash);
   const key = named && named[1] ? named[1] : 'crash';
   showScene(key);
   if (named) showStep(scenes.find((s) => s.dataset.scene === key), Number(named[2]) - 1);

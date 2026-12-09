@@ -3,10 +3,13 @@
     make replay           # write docs/replay.html from the published runs
     make verify-published # also checks that the committed page matches the archives
 
-Three views, each built from published runs only:
+Six views, each built from published runs only:
   crash   a driver killed with DMA in flight: unsafe reuse, baseline C, FIREWALL X
   silent  revocation reports success and removes nothing: baseline C, FIREWALL X
   nic     the e1000 receiving numbered frames from the wire: unsafe reuse, FIREWALL X
+  dropin  the unmodified NuttX EDU driver killed in DMA: alone, and with the guardian
+  leased  a driver with leased pages that stops answering and keeps writing
+  policy  direct device operations tried under the QNX security policy
 
 Every value is read from the archives: page contents and device permissions
 from the paused-machine snapshots, refused accesses from the VT-d trace, process
@@ -24,13 +27,19 @@ from html import escape
 from pathlib import Path
 
 from dashboard.timeline import describe as describe_edu
+from proof import qnx_dropin_oracle as dropin_oracle
+from proof import qnx_leased_oracle as leased_oracle
 from proof import qnx_matrix_oracle as oracle
 from proof import qnx_nic_oracle as nic_oracle
+from proof import qnx_secpol_oracle as secpol_oracle
 from proof.qnx_wire import numbers
 
 ROOT = Path(__file__).resolve().parent.parent
 RUN = "qnx-matrix-full-kvm-7b2ee5c"
 NIC_RUN = "nic-full-bd95a5d"
+DROPIN_RUN = "dropin-7f8f989"
+LEASED_RUN = "leased-afac511"
+SECPOL_RUN = "secpol-3d770ec"
 OUTPUT = ROOT / "docs" / "replay.html"
 FAULT = re.compile(r"vtd_dmar_fault sid 0x([0-9a-f]+) fault (\d+) addr 0x([0-9a-f]+) write ([01])")
 TIMED = re.compile(r"\s*(\d+\.\d+) (.*)")
@@ -46,20 +55,54 @@ SILENT = (("c-dynamic-revoke-ineffective", "Unmap and drain", "baseline C"),
           ("revoke-ineffective", "FIREWALL X", ""))
 NIC = (("nic-a-unsafe-posted", "Unsafe immediate reuse", "baseline A"),
        ("nic-crash-posted", "FIREWALL X", ""))
+DROPIN = (("unguarded-01", "The driver alone", "first of 3 runs"),
+          ("guarded-01", "With fw-qnx-guardian", "first of 10 runs"))
+LEASED = ("leased-stuck-revoked", "FIREWALL X", "leased pages")
+LEASED_CRASH = "leased-crash-outstanding"
+PROBE = "secpol-device-probe"
+# The scenarios each page view reads, by run; used by the tests and the make targets.
+SHOWN = {
+    DROPIN_RUN: [scenario for scenario, *_ in DROPIN],
+    LEASED_RUN: [LEASED[0], LEASED_CRASH],
+    SECPOL_RUN: [PROBE, "crash-outstanding"],
+}
 
 
-class Column:
+def timeline(directory):
+    """The first host time of each console line, from the run's timeline.log."""
+    times = {}
+    for line in (Path(directory) / "timeline.log").read_text("ascii", "replace").splitlines():
+        match = TIMED.fullmatch(line)
+        if match:
+            times.setdefault(match.group(2), match.group(1))
+    return times
+
+
+class Timed:
+    """Console times of one scenario directory."""
+
+    def checkpoint_time(self, name):
+        found = [time for line, time in self.times.items()
+                 if line.startswith("FW_CHECKPOINT ") and f" name={name} " in line + " "]
+        if len(found) != 1:
+            raise ValueError(f"{self.scenario}: checkpoint {name} not found once on the console")
+        return found[0]
+
+    def time(self, prefix):
+        found = [time for line, time in self.times.items() if line.startswith(prefix)]
+        if not found:
+            raise ValueError(f"{self.scenario}: no console line starting {prefix!r}")
+        return found[0]
+
+
+class Column(Timed):
     """One scenario of a published run, read with the judges' own parsers."""
 
     def __init__(self, run_root, scenario, title, subtitle, source=oracle.EDU_SOURCE_ID):
         self.scenario, self.title, self.subtitle, self.source = scenario, title, subtitle, source
         self.dir = Path(run_root) / scenario
         self.run = oracle.Run(self.dir)
-        self.times = {}
-        for line in (self.dir / "timeline.log").read_text("ascii", "replace").splitlines():
-            match = TIMED.fullmatch(line)
-            if match:
-                self.times.setdefault(match.group(2), match.group(1))
+        self.times = timeline(self.dir)
         self.faults = []
         for number, line in enumerate((self.dir / "vtd.log").read_text("ascii", "replace")
                                       .splitlines(), start=1):
@@ -75,19 +118,6 @@ class Column:
                           json.loads(matrix.read_text())["scenarios"] if item["id"] == scenario),
                          None) if matrix.exists() else None)
         self.measured = recorded if recorded is not None else self.verdict.get("measurements", {})
-
-    def checkpoint_time(self, name):
-        found = [time for line, time in self.times.items()
-                 if line.startswith("FW_CHECKPOINT ") and f" name={name} " in line + " "]
-        if len(found) != 1:
-            raise ValueError(f"{self.scenario}: checkpoint {name} not found once on the console")
-        return found[0]
-
-    def time(self, prefix):
-        found = [time for line, time in self.times.items() if line.startswith(prefix)]
-        if not found:
-            raise ValueError(f"{self.scenario}: no console line starting {prefix!r}")
-        return found[0]
 
     def line(self, pattern):
         found = self.run.find(pattern)
@@ -178,20 +208,21 @@ def never(index, data):
     return None
 
 
-def render_buffers(cells, note=""):
+def render_buffers(cells, note="", outlined=oracle.VICTIM):
     out = []
     for cell in cells:
         classes = ["buffer"]
-        if cell["index"] == oracle.VICTIM:
+        if cell["index"] == outlined:
             classes.append("victim")
         if cell["flag"]:
             classes.append("stale")
         flag = f'<p class="flag">{escape(cell["flag"])}</p>' if cell["flag"] else ""
+        access = (f'\n          <p class="access">device: {escape(access_text(cell["access"]))}</p>'
+                  if "access" in cell else "")
         out.append(f"""
         <div class="{' '.join(classes)}">
-          <p class="name">Buffer {cell['index']}</p>
-          <p class="content">{escape(cell['content'])}</p>{flag}
-          <p class="access">device: {escape(access_text(cell['access']))}</p>
+          <p class="name">{escape(cell.get('name', f"Buffer {cell['index']}"))}</p>
+          <p class="content">{escape(cell['content'])}</p>{flag}{access}
           <details><summary>bytes</summary>
             <code>{escape(cell['bytes'])} &hellip;</code>
             <span class="source">{escape(cell['file'])}<br>sha256 {cell['sha256']}</span>
@@ -486,6 +517,403 @@ def summary_nic(column):
             "Passing means the judge found every reused buffer intact.")
 
 
+def context_text(context):
+    """The device's VT-d context entry as the host read it."""
+    if not context.get("present"):
+        return "VT-d context entry: not present"
+    if context.get("translation_type") == oracle.PASS_THROUGH or not context.get("translation_enabled"):
+        return f"VT-d: pass-through, translation off (domain {context.get('domain_id')})"
+    return f"VT-d: translated (domain {context.get('domain_id')})"
+
+
+class DropinColumn(Timed):
+    """One drop-in run, read with the drop-in judge's parser."""
+
+    def __init__(self, run_root, scenario, title, subtitle):
+        self.scenario, self.title, self.subtitle = scenario, title, subtitle
+        self.dir = Path(run_root) / scenario
+        self.run = dropin_oracle.Run(self.dir)
+        self.times = timeline(self.dir)
+        self.verdict = json.loads((self.dir / "verdict.json").read_text())
+        if self.verdict["mode"] != self.run.mode or not self.verdict["passed"]:
+            raise ValueError(f"{scenario}: the recorded verdict is not a passing {self.run.mode} run")
+        summary = json.loads((Path(run_root) / "summary.json").read_text())
+        self.summary = summary[self.run.mode]
+        self.expect = self.run.mode
+
+    def line(self, pattern):
+        found = self.run.find(pattern)
+        if not found:
+            raise ValueError(f"{self.scenario}: no console line matching {pattern!r}")
+        return found[0]
+
+
+def dropin_content(data):
+    marker = bytes([dropin_oracle.MARKER]) * dropin_oracle.PAGE
+    if data == marker:
+        return "marker 0xd1 in every byte"
+    if data == dropin_oracle.driver_block() + marker[dropin_oracle.BLOCK:]:
+        return "the driver's 2048-byte block, then the marker"
+    if not any(data):
+        return "zeros"
+    return "other data"
+
+
+def dropin_checkpoint(column, name, says, landed_flag=False):
+    record = column.run.checkpoints[name]
+    pci = dropin_oracle.function(record)
+    if not pci:
+        raise ValueError(f"{column.scenario}: {name} is not the EDU function")
+    cells = []
+    for index, (page, data) in enumerate(zip(record["pages"], record["data"])):
+        content = dropin_content(data)
+        flag = ("WRITTEN after the driver died" if landed_flag and index == 0
+                and content.startswith("the driver's") else None)
+        cells.append({"index": index, "content": content, "flag": flag,
+                      "name": f"{'Destination ' if index == 0 else 'Page '}0x{page['address']:x}",
+                      "bytes": data[:SHOWN_BYTES].hex(" "),
+                      "file": f"{column.scenario}/{page['file']}",
+                      "sha256": hashlib.sha256(data).hexdigest()})
+    facts = [f"DMA engine: {'running' if record['engine_running'] else 'idle'}",
+             f"bus mastering: {'on' if pci['bus_master'] else 'off'}",
+             context_text(record["context"])]
+    return {"time": column.checkpoint_time(name), "says": says, "facts": facts,
+            "buffers": render_buffers(cells, outlined=0), "cells": cells,
+            "source": f"{column.scenario}/checkpoints.jsonl, checkpoint {name}"}
+
+
+def scene_dropin(root):
+    columns = [DropinColumn(root, *spec) for spec in DROPIN]
+
+    def steps(column):
+        slot, destination = column.line(r"FW_NX dying point=dma-to-memory slot=(\d) dest=0x([0-9a-f]+)")
+        status = column.line(r"FW_TEST owner_exit=(\d+)")[0]
+        if column.run.mode == "guarded":
+            attempts, write_us, before, after = column.line(
+                r"FW_GUARD cleared attempts=(\d+) attach_us=\d+ write_us=(\d+) "
+                r"command_before=(0x[0-9a-f]+) command_after=(0x[0-9a-f]+) .*")
+            ended = column.line(r"FW_GUARD owner_ended pid=\d+ status=(\d+) .*")[0]
+            reaction = text_step(
+                column, column.time("FW_GUARD cleared "),
+                [f"The guardian is told the driver ended (status {ended}). It takes the device "
+                 f"from pci-server and clears bus mastering: command register {before} to {after}.",
+                 f"By its own log the register was written {write_us} µs after it was told "
+                 f"({attempts} attempt). The transfer is still due: EDU writes 100 ms of emulated "
+                 "time after it starts."],
+                [f"command {before} → {after}", f"write_us={write_us}"],
+                f"{column.scenario}/serial-text.log (the guardian's log; descriptive, not judged)")
+        else:
+            if column.run.find(r"FW_GUARD .*"):
+                raise ValueError(f"{column.scenario}: a guardian ran in the unguarded run")
+            reaction = text_step(
+                column, column.time("FW_TEST owner_exit="),
+                [f"The driver exits with status {status} (SIGKILL). Nothing watches it, so "
+                 "nothing touches the device."],
+                [f"owner_exit={status}"], f"{column.scenario}/serial-text.log")
+        dead = column.run.checkpoints["owner-dead"]
+        if (context_text(column.run.checkpoints["dying"]["context"]).startswith("VT-d: translated")
+                is not True or "pass-through" not in context_text(dead["context"])):
+            raise ValueError(f"{column.scenario}: the context did not go from translated to pass-through")
+        bus = dropin_oracle.function(dead)["bus_master"]
+        landed = column.verdict["measurements"]["page_after"] == "driver-data"
+        return [
+            dropin_checkpoint(column, "dying",
+                              [f"The unmodified NuttX driver has started a transfer from the device "
+                               f"into its page at 0x{destination} and is waiting for it.",
+                               "The adaptation layer fills that page with the marker 0xd1, the host "
+                               "looks, and the driver is killed with SIGKILL."]),
+            reaction,
+            dropin_checkpoint(column, "owner-dead",
+                              ["The host looks just after the death. The transfer is still pending, "
+                               "and the device's VT-d context has gone from translated to pass-through: "
+                               "the IOMMU no longer stops anything here. " +
+                               ("Bus mastering is off, so the device cannot write."
+                                if not bus else "Bus mastering is still on.")]),
+            dropin_checkpoint(column, "owner-after",
+                              ["One second later the transfer has finished. " +
+                               ("The dead driver's data has landed in its page."
+                                if landed else "The page still holds the marker: nothing was written.")],
+                              landed_flag=True),
+        ]
+    return {
+        "key": "dropin", "run": DROPIN_RUN, "columns": columns, "steps": [steps(c) for c in columns],
+        "title": "An unmodified driver, with and without the guardian",
+        "lead": "Apache NuttX's EDU driver, unchanged and checked by hash, owns its device and its "
+                "own SMMUMAN domain with no FIREWALL X supervisor. It is killed while a transfer "
+                "into its page is pending. The only protection tried is fw-qnx-guardian clearing "
+                "bus mastering when the driver dies.",
+        "titles": ("The driver is killed with a transfer into its page pending",
+                   "Just after the death",
+                   "The host looks at the device",
+                   "One second later"),
+        "summary": summary_dropin, "totals_extra": f"; {DROPIN_RUN}/summary.json",
+        "summary_title": "All runs of each mode",
+    }
+
+
+def summary_dropin(column):
+    s, checks = column.summary, column.verdict["checks"]
+    other = "unguarded" if column.run.mode == "guarded" else "guarded"
+    outcome = ("the page still held the marker after the transfer resolved"
+               if column.run.mode == "guarded" else "the driver's data landed after the death")
+    return ([f"runs that passed: {s['passed']} of {s['runs']} ({outcome})",
+             f"runs that fail when judged as {other}: {s[f'rejected_when_judged_as_{other}']} of "
+             f"{s['runs']}",
+             f"this run's judge: {sum(c['passed'] for c in checks)} of {len(checks)} checks passed"],
+            "Each run is judged from the host's own reads; judging it as the other mode must fail.")
+
+
+def leased_counter_bytes(record):
+    return record["data"][oracle.VICTIM][leased_oracle.COUNTER].hex(" ")
+
+
+def leased_content(column, name):
+    """describe_edu, plus the stuck driver's 8 bytes after the 64-byte marker."""
+    record = column.record(name)
+    generation = int(name.rsplit("-g", 1)[1]) if "-g" in name else 1
+
+    def content(index, data):
+        expected = oracle.page(generation, index)
+        if data == expected:
+            return None
+        if (data[:leased_oracle.COUNTER.start] == expected[:leased_oracle.COUNTER.start] and
+                data[leased_oracle.COUNTER.stop:] == expected[leased_oracle.COUNTER.stop:]):
+            return f"g{generation} marker {index}, bytes 64-71 rewritten by the driver"
+        return None
+    record_, cells = column.buffers(name, never)
+    for cell in cells:
+        replaced = content(cell["index"], record["data"][cell["index"]])
+        if replaced:
+            cell["content"] = replaced
+    return record_, cells
+
+
+def leased_checkpoint(column, name, says, note=""):
+    record, cells = leased_content(column, name)
+    facts = [f"bytes 64-71 of buffer 2: {leased_counter_bytes(record)}",
+             f"bus mastering: {'on' if record['pci']['bus_master'] else 'off'}"]
+    return {"time": column.checkpoint_time(name), "says": says, "facts": facts,
+            "buffers": render_buffers(cells, note), "cells": cells,
+            "source": f"{column.scenario}/checkpoints.jsonl, checkpoint {name}"}
+
+
+def scene_leased(root):
+    column = Column(root, *LEASED)
+    crash = Column(root, LEASED_CRASH, "FIREWALL X", "leased pages, crash with DMA in flight")
+    copies = column.verdict["measurements"]["mapping_used"]["1"]
+    silent = column.line(r"FW deadline generation=1 silent_ms=(\d+)")[0]
+    revoked = column.line(r"FW cpu_revoked generation=1 pid=\d+ rc=(\d+) handles_deleted=\d+ "
+                          r"when=deadline")[0]
+    signal = column.line(r"FW exit generation=1 pid=\d+ kind=unexpected signal=(\d+) notice=[a-z]+")[0]
+    retired = column.retirement()
+    a, b = column.record("writing-a-g1"), column.record("writing-b-g1")
+    ra, rb = column.record("revoked-a"), column.record("revoked-b")
+    if a["data"][oracle.VICTIM] == b["data"][oracle.VICTIM]:
+        raise ValueError("leased: the driver was not seen writing")
+    if ra["data"] != rb["data"]:
+        raise ValueError("leased: the pages changed after the revoke")
+    if any(column.record(name).get("engine_running") is not False for name in column.run.order):
+        raise ValueError("leased: the DMA engine was not idle at every checkpoint")
+    if not column.verdict["passed"] or not crash.verdict["passed"]:
+        raise ValueError("leased: a published leased verdict failed")
+    steps = [
+        leased_checkpoint(column, "marked-g1",
+                          ["Driver 1 maps its three leased pages and writes its marker into each "
+                           "one directly, through its own mapping.",
+                           f"Copies through the supervisor in this generation: "
+                           f"{copies['copies_written']} written, {copies['copies_read']} read."]),
+        leased_checkpoint(column, "writing-b-g1",
+                          ["The driver stops answering the supervisor but keeps writing bytes 64-71 "
+                           "of buffer 2 through its mapping. The host looks twice and sees them change: "
+                           f"{leased_counter_bytes(a)} at its first look, "
+                           f"{leased_counter_bytes(b)} at the second."]),
+        text_step(column, column.time("FW deadline generation=1 "),
+                  [f"After {silent} ms of silence the supervisor revokes the driver's CPU mapping "
+                   "of its pages (shm_revoke) while the driver is still alive.",
+                   "A test gate then holds the supervisor until the host has looked twice."],
+                  [f"silent_ms={silent}", f"cpu_revoked rc={revoked} when=deadline"],
+                  f"{column.scenario}/serial-text.log"),
+        leased_checkpoint(column, "revoked-b",
+                          ["The host's two looks after the revoke, "
+                           f"{float(column.checkpoint_time('revoked-b')) - float(column.checkpoint_time('revoked-a')):.3f} s "
+                           "apart, are byte-for-byte the same on every page: nothing was written between them."]),
+        text_step(column, column.time("FW retirement generation=1 "),
+                  [f"The driver's next write faults (signal {signal}, SIGSEGV) and it exits.",
+                   f"The supervisor retires it: it removes all {retired['revoked']} pages from the "
+                   f"device's IOMMU domain and sees all {retired['probes']} probe reads refused."],
+                  [f"signal={signal}", f"revoked={retired['revoked']}",
+                   f"probes_refused={retired['probes']}"],
+                  f"{column.scenario}/serial-text.log"),
+        checkpoint(column, "verify-g2",
+                   ["Driver 2 gets the same pages, marks them through its own mapping and finds "
+                    "them intact."], engine=False),
+    ]
+    column.crash = crash
+    return {
+        "key": "leased", "run": LEASED_RUN, "columns": [column], "steps": [steps],
+        "title": "Leased pages: a driver that stops answering",
+        "lead": "With --leased-pages (off by default) a driver maps its DMA pages and writes them "
+                "directly, with no copies through the supervisor. Here the danger is the driver's "
+                "own CPU writes, not the device: the DMA engine is idle throughout. The supervisor "
+                "must take the mapping back from a driver that is still running.",
+        "titles": ("Driver 1 writes its pages directly",
+                   "The driver goes silent and keeps writing",
+                   "The deadline",
+                   "After the revoke",
+                   "The driver faults and is retired",
+                   "Driver 2"),
+        "summary": summary_leased,
+        "totals_extra": f"; {LEASED_CRASH}/verdict.json",
+        "summary_title": "Both leased-pages scenarios",
+    }
+
+
+def summary_leased(column):
+    checks = column.verdict["checks"]
+    m = column.crash.verdict["measurements"]
+    crash_checks = column.crash.verdict["checks"]
+    return ([f"this scenario's judge: {sum(c['passed'] for c in checks)} of {len(checks)} checks "
+             "passed",
+             f"the crash-with-DMA-in-flight plan in leased mode ({LEASED_CRASH}): transfer pending at "
+             f"{m['outstanding_at_death']} of {m['recovery_trials']} crashes, reused buffers "
+             f"overwritten {m['corrupted_reuse']}, judge {sum(c['passed'] for c in crash_checks)} of "
+             f"{len(crash_checks)} checks passed"],
+            "Passing means the judge found the pages unchanged after the revoke and the next "
+            "driver's pages intact.")
+
+
+PROBE_WHO = (("control", "root, no type", "the control"),
+             ("policy-alone", "root, as fw_driver_t", "the type alone"),
+             ("identity-alone", "uid 48001, no type", "the user alone"),
+             ("deployed", "uid 48001, as fw_driver_t", "how the driver runs"))
+PROBE_OPS = (("pci-config-read", "read PCI config"), ("pci-attach-owner", "claim the PCI device"),
+             ("map-device-registers", "map registers"), ("io-privilege", "I/O privilege"),
+             ("interrupt-attach", "attach interrupt"), ("iommu-object", "create IOMMU object"))
+
+
+class ProbeColumn(Timed):
+    def __init__(self, run_root):
+        self.scenario, self.title, self.subtitle = PROBE, "Under the policy", ""
+        self.dir = Path(run_root) / PROBE
+        self.times = timeline(self.dir)
+        self.lines = secpol_oracle.lines_of(self.dir)
+        self.verdict = json.loads((self.dir / "verdict.json").read_text())
+        self.results = secpol_oracle.probe_results(self.lines)
+        if self.results != self.verdict["measurements"]["results"]:
+            raise ValueError("policy: the probe parse disagrees with the recorded verdict")
+        if [op for op, _ in PROBE_OPS] != list(secpol_oracle.OPERATIONS) or \
+                [who for who, *_ in PROBE_WHO] != list(secpol_oracle.IDENTITIES):
+            raise ValueError("policy: the page's operations or identities differ from the judge's")
+        self.summary = json.loads((Path(run_root) / "summary.json").read_text())
+        self.records = {}
+        for line in (self.dir / "checkpoints.jsonl").read_text("ascii").splitlines():
+            record = json.loads(line)
+            self.records[record["name"]] = record
+
+    def value(self, pattern):
+        for line in self.lines:
+            match = re.fullmatch(pattern, line)
+            if match:
+                return match.group(1)
+        raise ValueError(f"policy: no console line matching {pattern!r}")
+
+
+def probe_cell(result):
+    if result == "allowed":
+        return "allowed", "allowed"
+    if result.startswith("refused:"):
+        kind, code = result.split(":", 1)[1].split("=")
+        return "refused", f"refused ({'errno' if kind == 'errno' else 'PCI error'} {code})"
+    return "faulted", f"did not finish (exit {result.rsplit('=', 1)[1]})"
+
+
+def render_probe_table(results):
+    head = "".join(f"<th scope=\"col\">{escape(label)}</th>" for _, label in PROBE_OPS)
+    rows = []
+    for who, identity, meaning in PROBE_WHO:
+        cells = []
+        for op, _ in PROBE_OPS:
+            kind, text = probe_cell(results[who][op])
+            if who == "control":
+                kind = "control"
+            cells.append(f'<td class="{kind}">{escape(text)}</td>')
+        rows.append(f'<tr><th scope="row">{escape(identity)}<span>{escape(meaning)}</span></th>'
+                    f'{"".join(cells)}</tr>')
+    return (f'<div class="table"><table><thead><tr><th scope="col">Process</th>{head}</tr></thead>'
+            f'<tbody>{"".join(rows)}</tbody></table></div>')
+
+
+def scene_policy(root):
+    column = ProbeColumn(root)
+    typed = secpol_oracle.lines_of(Path(root) / "crash-outstanding")
+    supervisor = secpol_oracle.find(typed, r"FW secpol self=(\S+) self_id=\d+ driver_type=(\S+) .*")
+    spawned = secpol_oracle.find(typed, r"FW spawn generation=(\d+) pid=\d+")
+    driver_types = secpol_oracle.find(typed, r"FW driver_type generation=(\d+) type_id=(\d+)")
+    if (supervisor != [(secpol_oracle.SUPERVISOR_TYPE, secpol_oracle.DRIVER_TYPE)] or not spawned
+            or [g for g, _ in driver_types] != [g for g, in spawned]):
+        raise ValueError("policy: the supervisor's type or a driver generation's type is missing")
+    pushed = column.value(r"FW_TEST secpol_push=(\d+)")
+    again = column.value(r"FW_TEST secpol_second_push=(\d+)")
+    before, after = column.records["probe-before"], column.records["probe-after"]
+    same = before["pci"]["command"] == after["pci"]["command"] and before["context"] == after["context"]
+    if pushed != "0" or again == "0" or not same:
+        raise ValueError("policy: the push, the refused second push or the unchanged device is missing")
+    probe_steps = [
+        text_step(column, column.time("FW_TEST secpol_push="),
+                  ["The boot image pushes the hand-written policy before FIREWALL X starts. A "
+                   "second push of the same policy is refused.",
+                   f"In the crash-with-DMA-in-flight scenario under the policy, the supervisor "
+                   f"runs as {supervisor[0][0]} and all {len(spawned)} driver generations reach it "
+                   f"as {supervisor[0][1]}."],
+                  [f"secpol_push={pushed}", f"secpol_second_push={again}"],
+                  f"{PROBE}/serial-text.log; crash-outstanding/serial-text.log"),
+        {"time": column.time("FW_TEST probe who=control "),
+         "says": ["Six direct device operations, each tried in its own process under four "
+                  "identities. The deployed driver identity is refused all six; so is uid 48001 "
+                  "without the type, so for device access the non-root user does the work.",
+                  "The type alone, given to a root process, refused register mapping, I/O "
+                  "privilege and interrupt attach. It did not stop the exclusive PCI claim or the "
+                  "IOMMU object, and the first config read faulted."],
+         "facts": [], "buffers": render_probe_table(column.results), "cells": [],
+         "source": f"{PROBE}/serial-text.log (FW_PROBE and FW_TEST probe lines)"},
+        {"time": column.checkpoint_time("probe-after"),
+         "says": ["The host reads the device before and after the probe: the command register and "
+                  "the VT-d context are unchanged."],
+         "facts": [f"command 0x{before['pci']['command']:04x} → 0x{after['pci']['command']:04x}",
+                   context_text(after["context"])],
+         "buffers": "", "cells": [],
+         "source": f"{PROBE}/checkpoints.jsonl, checkpoints probe-before and probe-after"},
+    ]
+    return {
+        "key": "policy", "run": SECPOL_RUN, "columns": [column], "steps": [probe_steps],
+        "title": "Under a QNX security policy",
+        "lead": "Not a crash: the whole matrix was run again in an image that pushes a QNX security "
+                "policy, and a probe tried the device directly under four identities. pci-server, "
+                "SMMUMAN and the guardian run with no type; the policy covers the FIREWALL X "
+                "processes, not the whole system.",
+        "titles": ("The policy is in force", "Direct device access", "The device after the probe"),
+        "summary": summary_policy, "totals_extra": f"; {SECPOL_RUN}/summary.json",
+        "summary_title": "The probe and the matrix under the policy",
+    }
+
+
+def summary_policy(column):
+    matrix = column.summary["matrix"]
+    checks = column.verdict["checks"]
+    failed = [c["name"] for c in checks if not c["passed"]]
+    outsider = sorted({name for names in matrix["failed_checks"].values() for name in names})
+    if any("outsider" not in name for name in outsider):
+        raise ValueError("policy: a matrix scenario failed a check other than an outsider check")
+    return ([f"probe judge: {sum(c['passed'] for c in checks)} of {len(checks)} checks passed; "
+             f"failed: {', '.join(failed) or 'none'}",
+             f"matrix under the policy: {matrix['passed']} of {matrix['scenarios']} scenarios passed "
+             "every check",
+             f"the other {len(matrix['failed'])} failed only checks that the supervisor itself "
+             "refuses an outside process; under the policy the kernel refuses a non-root outsider "
+             "first"],
+            "The failed probe check is the type-alone row above, reported as recorded.")
+
+
 def render_column(column, step):
     says = "".join(f"<li>{escape(text)}</li>" for text in step["says"])
     facts = "".join(f"<li>{escape(text)}</li>" for text in step["facts"])
@@ -601,6 +1029,13 @@ p.note { font-size: .85rem; margin: .5rem 0 0; }
 .source { font-size: .7rem; color: var(--muted); word-break: break-word; margin: .4rem 0 0; }
 footer { margin-top: 2rem; border-top: 1px solid var(--line); padding-top: 1rem; color: var(--muted); font-size: .9rem; }
 footer code { font-size: .85rem; }
+.table { overflow-x: auto; }
+table { border-collapse: collapse; font-size: .85rem; width: 100%; background: var(--surface); }
+th, td { border: 1px solid var(--line); padding: .35rem .5rem; text-align: left; vertical-align: top; }
+thead th { font-weight: 600; }
+tbody th span { display: block; font-weight: 400; color: var(--muted); font-size: .76rem; }
+td.allowed { background: var(--bad-bg); color: var(--bad); font-weight: 600; }
+td.faulted { color: var(--muted); font-style: italic; }
 @media (forced-colors: active) { .buffer.stale { border: 3px double CanvasText; } }
 """
 
@@ -642,7 +1077,7 @@ document.addEventListener('keydown', (event) => {
 });
 // Open on a view and step named in the address: #nic-4, #silent-2, #crash-6 (#step-6 means crash).
 function openFromAddress() {
-  const named = /^#(?:(crash|silent|nic)-|step-)(\\d+)$/.exec(location.hash);
+  const named = /^#(?:(crash|silent|nic|dropin|leased|policy)-|step-)(\\d+)$/.exec(location.hash);
   const key = named && named[1] ? named[1] : 'crash';
   showScene(key);
   if (named) showStep(scenes.find((s) => s.dataset.scene === key), Number(named[2]) - 1);
@@ -652,36 +1087,40 @@ openFromAddress();
 """
 
 
-def render(run_root, nic_root):
-    scenes = [scene_crash(run_root), scene_silent(run_root), scene_nic(nic_root)]
+def render(run_root, nic_root, dropin_root, leased_root, secpol_root):
+    scenes = [scene_crash(run_root), scene_silent(run_root), scene_nic(nic_root),
+              scene_dropin(dropin_root), scene_leased(leased_root), scene_policy(secpol_root)]
     tabs = "".join(f'<button type="button" data-scene="{s["key"]}">{escape(s["title"])}</button>'
                    for s in scenes)
     body = "".join(render_scene(scene, n) for n, scene in enumerate(scenes, start=1))
+    names = (RUN, NIC_RUN, DROPIN_RUN, LEASED_RUN, SECPOL_RUN)
+    archives = ", ".join(f"<code>evidence/native/{escape(name)}.tar.xz</code>" for name in names[:-1])
+    archives += f" and <code>evidence/native/{escape(names[-1])}.tar.xz</code>"
     return f"""<!DOCTYPE html>
 <html lang="en">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>FIREWALL X: recorded crashes, replayed</title>
+<title>FIREWALL X: recorded runs, replayed</title>
 <style>{STYLE}</style>
 </head>
 <body>
 <header>
-  <h1>Recorded crashes, replayed step by step</h1>
-  <p class="lead">QNX 8.0 in QEMU with emulated Intel VT-d, judged from the host. Each column is a
-    separate run of the same plan. Every buffer below is the memory the host read from the paused
-    machine; every sentence is read from that run's logs.</p>
+  <h1>Recorded runs, replayed step by step</h1>
+  <p class="lead">QNX 8.0 in QEMU with emulated Intel VT-d, judged from the host. Side-by-side
+    columns are separate runs of the same plan. Every buffer below is the memory the host read from
+    the paused machine; every sentence is read from that run's logs.</p>
 </header>
 <nav class="scenes" aria-label="Views" hidden>{tabs}</nav>
 <main>{body}
 </main>
 <footer>
-  <p>Built by <code>make replay</code> from <code>evidence/native/{escape(RUN)}.tar.xz</code> and
-    <code>evidence/native/{escape(NIC_RUN)}.tar.xz</code>. <code>make verify-published</code> rejudges
-    the full run and checks that this page matches both archives. Buffer 2 is outlined. "STALE" and
-    "OVERWRITTEN" are decided from the bytes alone; "STILL REACHABLE" from the device's IOMMU
-    mapping and command register, both read by the host. Only the first {SHOWN_BYTES} bytes of each 4 KiB
-    page are shown; the SHA-256 covers the whole page.</p>
+  <p>Built by <code>make replay</code> from {archives}.
+    <code>make verify-published</code> rejudges the full run and checks that this page matches the
+    archives. Buffer 2, or the transfer's destination page, is outlined. "STALE", "OVERWRITTEN" and
+    "WRITTEN" are decided from the bytes alone; "STILL REACHABLE" from the device's IOMMU mapping and
+    command register, both read by the host. Only the first {SHOWN_BYTES} bytes of each 4 KiB page are
+    shown; the SHA-256 covers the whole page.</p>
 </footer>
 <script>{SCRIPT}</script>
 </body>
@@ -693,11 +1132,14 @@ def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("run_root", type=Path, help=f"the unpacked {RUN} directory")
     parser.add_argument("nic_root", type=Path, help=f"the unpacked {NIC_RUN} directory")
+    parser.add_argument("dropin_root", type=Path, help=f"the unpacked {DROPIN_RUN} directory")
+    parser.add_argument("leased_root", type=Path, help=f"the unpacked {LEASED_RUN} directory")
+    parser.add_argument("secpol_root", type=Path, help=f"the unpacked {SECPOL_RUN} directory")
     parser.add_argument("--output", type=Path, default=OUTPUT)
     parser.add_argument("--check", action="store_true",
                         help="compare with the existing output instead of writing it")
     args = parser.parse_args(argv)
-    page = render(args.run_root, args.nic_root)
+    page = render(args.run_root, args.nic_root, args.dropin_root, args.leased_root, args.secpol_root)
     if args.check:
         if not args.output.exists() or args.output.read_text() != page:
             print(f"replay page out of date: run make replay ({args.output})", file=sys.stderr)

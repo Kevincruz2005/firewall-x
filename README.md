@@ -66,7 +66,7 @@ From `make demo`, scene 2 `[NATIVE-HW-EMULATED]`. The same sequence is judged in
 
 Under baseline A, scene 1 of the same demo shows the other ending: page 2 first holds generation 2's marker, then the dead driver's payload.
 
-To step through this crash in a browser, clone the repository and open [`docs/replay.html`](docs/replay.html); it needs no QNX and no network. It has three views: this crash under unsafe reuse, baseline C and FIREWALL X; a revoke that reports success and removes nothing, under baseline C and FIREWALL X; and the e1000 receiving numbered frames from the wire, under unsafe reuse and FIREWALL X. Every buffer on it is the memory read from the paused machine, with its file and SHA-256. `make replay` rebuilds it from the two archives, and `make verify-published` checks that the committed page still matches.
+To step through this crash in a browser, clone the repository and open [`docs/replay.html`](docs/replay.html); it needs no QNX and no network. It has six views: this crash under unsafe reuse, baseline C and FIREWALL X; a revoke that reports success and removes nothing, under baseline C and FIREWALL X; the e1000 receiving numbered frames from the wire, under unsafe reuse and FIREWALL X; the unmodified NuttX driver killed in DMA, alone and with the guardian; a leased-pages driver that stops answering and is cut off; and the device probe under the security policy, with all four identities. Every buffer on it is the memory read from the paused machine, with its file and SHA-256. `make replay` rebuilds it from the five archives, and `make verify-published` checks that the committed page still matches.
 
 ## What FIREWALL X refuses
 

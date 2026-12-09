@@ -218,14 +218,14 @@ verify-published:
 > tar -xJf evidence/native/$(PUBLISHED_RUN).tar.xz -C "$(PUBLISHED_DIR)"
 > $(PYTHON) scripts/verify-evidence.py "$(PUBLISHED_DIR)/$(PUBLISHED_RUN)"
 > tar -xJf evidence/native/$(PUBLISHED_NIC_RUN).tar.xz -C "$(PUBLISHED_DIR)"
-> $(PYTHON) -m dashboard.replay "$(PUBLISHED_DIR)/$(PUBLISHED_RUN)" "$(PUBLISHED_DIR)/$(PUBLISHED_NIC_RUN)" --check
+> for run in $(PUBLISHED_DROPIN_RUN) $(PUBLISHED_LEASED_RUN) $(PUBLISHED_SECPOL_RUN); do tar -xJf evidence/native/$$run.tar.xz -C "$(PUBLISHED_DIR)" || exit 1; done
+> $(PYTHON) -m dashboard.replay "$(PUBLISHED_DIR)/$(PUBLISHED_RUN)" "$(PUBLISHED_DIR)/$(PUBLISHED_NIC_RUN)" "$(PUBLISHED_DIR)/$(PUBLISHED_DROPIN_RUN)" "$(PUBLISHED_DIR)/$(PUBLISHED_LEASED_RUN)" "$(PUBLISHED_DIR)/$(PUBLISHED_SECPOL_RUN)" --check
 
 # Rebuild docs/replay.html, recorded crashes step by step, from the published runs.
 replay:
-> rm -rf "$(PUBLISHED_DIR)/$(PUBLISHED_RUN)" "$(PUBLISHED_DIR)/$(PUBLISHED_NIC_RUN)" && mkdir -p "$(PUBLISHED_DIR)"
-> tar -xJf evidence/native/$(PUBLISHED_RUN).tar.xz -C "$(PUBLISHED_DIR)"
-> tar -xJf evidence/native/$(PUBLISHED_NIC_RUN).tar.xz -C "$(PUBLISHED_DIR)"
-> $(PYTHON) -m dashboard.replay "$(PUBLISHED_DIR)/$(PUBLISHED_RUN)" "$(PUBLISHED_DIR)/$(PUBLISHED_NIC_RUN)"
+> mkdir -p "$(PUBLISHED_DIR)"
+> for run in $(PUBLISHED_RUN) $(PUBLISHED_NIC_RUN) $(PUBLISHED_DROPIN_RUN) $(PUBLISHED_LEASED_RUN) $(PUBLISHED_SECPOL_RUN); do rm -rf "$(PUBLISHED_DIR)/$$run" && tar -xJf evidence/native/$$run.tar.xz -C "$(PUBLISHED_DIR)" || exit 1; done
+> $(PYTHON) -m dashboard.replay "$(PUBLISHED_DIR)/$(PUBLISHED_RUN)" "$(PUBLISHED_DIR)/$(PUBLISHED_NIC_RUN)" "$(PUBLISHED_DIR)/$(PUBLISHED_DROPIN_RUN)" "$(PUBLISHED_DIR)/$(PUBLISHED_LEASED_RUN)" "$(PUBLISHED_DIR)/$(PUBLISHED_SECPOL_RUN)"
 
 PUBLISHED_NIC_RUN ?= nic-full-bd95a5d
 PUBLISHED_ROLLBACK_RUN ?= rollback-f569886
