@@ -41,7 +41,7 @@ The recorded full run is in the repository ([`evidence/native`](evidence/native)
 make verify-published
 ```
 
-This unpacks the run and judges all 37 scenarios again from the page dumps and VT-d traces read from the paused machine. It prints `VERIFIED` when every verdict and all 19 mandatory rows match. It shows the recorded evidence supports the verdicts; it cannot prove the evidence came from a real run.
+This unpacks the run and judges all 37 scenarios again from the page dumps and VT-d traces read from the paused machine. It prints `VERIFIED` when every verdict and all 19 mandatory rows match. It shows the recorded evidence supports the verdicts; it cannot prove the evidence came from a real run. It also checks that the [step-by-step replay page](docs/replay.html) matches the archive.
 
 ## One crash, step by step
 
@@ -55,6 +55,8 @@ From `make demo`, scene 2 `[NATIVE-HW-EMULATED]`. The same sequence is judged in
 6. Generation 2 writes its own data into page 2 and does a round trip through the device. Read from the paused machine afterwards, page 2 holds generation 2's data, not the stale payload.
 
 Under baseline A, scene 1 of the same demo shows the other ending: page 2 first holds generation 2's marker, then the dead driver's payload.
+
+To step through this crash in a browser, clone the repository and open [`docs/replay.html`](docs/replay.html); it needs no QNX and no network. It shows the first crash of the published run beside the same crash plan under unsafe reuse, and every buffer on it is the memory read from the paused machine, with its file and SHA-256. `make replay` rebuilds it from the archive, and `make verify-published` checks that the committed page still matches.
 
 ## What FIREWALL X refuses
 
