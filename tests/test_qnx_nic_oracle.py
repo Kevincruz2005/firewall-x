@@ -80,6 +80,9 @@ class Fixture:
         (root / "vtd.log").write_text("".join(
             f"vtd_dmar_fault sid 0x10 fault 6 addr {address:#x} write 0\n"
             for address in self.faults))
+        if getattr(self, "card", None) is not None:
+            (root / "card.log").write_text("# card\n" + "".join(
+                f"{n} 0.0 {data.hex()}\n" for n, data in enumerate(self.card, 1)))
         (root / "wire.log").write_text("# interval_s=0.4 frame_bytes=60\n" + "".join(
             f"{n} {0.4 * (n - 1):.3f}\n" for n in range(1, self.sent + 1)))
 
@@ -259,6 +262,14 @@ class NicOracleTest(unittest.TestCase):
         fixture = Fixture("dynamic")
         verdict = self.judge(fixture, "baseline")
         self.assertTrue(verdict["passed"], self.failed(verdict))
+
+    def test_card_frames_count_page_data_without_judging_it(self):
+        fixture = HoldFixture()
+        fixture.card = [b"\0", b"F"]
+        verdict = self.judge_hold(fixture, "revocation-not-effective")
+        self.assertTrue(verdict["passed"], self.failed(verdict))
+        self.assertEqual(verdict["measurements"]["card_frames"],
+                         {"transmitted": 2, "carrying_page_data": 1, "largest_bytes": 1})
 
 
 if __name__ == "__main__":

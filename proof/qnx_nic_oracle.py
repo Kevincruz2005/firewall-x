@@ -49,6 +49,23 @@ def read_faults(run):
     return counts
 
 
+def card_frames(run):
+    """Frames the card transmitted, and how many carried any page data.
+
+    The supervisor's probe asks the card to transmit one byte from a page. When
+    the IOMMU refuses the read the card transmits zeros; when a revoke silently
+    failed, the probe sends that byte of a leased page. Measured, not judged.
+    """
+    path = run.root / "card.log"
+    if not path.exists():
+        return None
+    frames = [bytes.fromhex(line.split()[2]) for line in run._read("card.log").splitlines()
+              if line and not line.startswith("#") and len(line.split()) == 3]
+    carrying = [data for data in frames if any(data)]
+    return {"transmitted": len(frames), "carrying_page_data": len(carrying),
+            "largest_bytes": max((len(data) for data in frames), default=0)}
+
+
 def translated(record):
     context = record["context"]
     return bool(context.get("present")) and context.get("translation_type") != PASS_THROUGH
@@ -56,7 +73,7 @@ def translated(record):
 
 def judge_hold(run, scenario, verdict):
     """Generation 1 died with a receive posted; recovery must stop in FAILED_SAFE."""
-    measurements = {"frames_sent": wire_log(run)}
+    measurements = {"frames_sent": wire_log(run), "card_frames": card_frames(run)}
     held, dying = run.checkpoints.get("held"), run.checkpoints.get("dying-g1")
     if not verdict.check("held-state-observed", held is not None and dying is not None):
         return measurements
@@ -106,6 +123,7 @@ def judge(scenario, run_dir):
         generations = list(range(1, final + 1))
         sent = wire_log(run)
         measurements["frames_sent"] = sent
+        measurements["card_frames"] = card_frames(run)
 
         spawned = [int(g) for g, in run.find(r"FW spawn generation=(\d+) pid=\d+")]
         verdict.check("every-generation-ran", spawned == generations, spawned)

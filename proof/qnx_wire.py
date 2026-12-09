@@ -3,9 +3,13 @@
 QEMU's dgram netdev binds the guest port and exchanges raw frames with the host
 port, one frame per UDP datagram. Every send is logged with its number and host
 time in wire.log, so the judge can name each frame it later finds in memory.
+Every frame the card transmits back (the supervisor's probes) is logged in
+card.log with the first 64 bytes in hex, so the judge can see what a probe
+put on the wire.
 """
 
 import re
+import select
 import socket
 import threading
 import time
@@ -51,8 +55,11 @@ class WireSender:
         self.started = threading.Event()
         self.stopped = threading.Event()
         self.sent = 0
+        self.card_log = log_path.with_name("card.log")
         self.thread = threading.Thread(target=self._loop, daemon=True)
+        self.listener = threading.Thread(target=self._listen, daemon=True)
         self.thread.start()
+        self.listener.start()
 
     @property
     def ports(self):
@@ -75,7 +82,22 @@ class WireSender:
                 log.flush()
                 self.stopped.wait(self.interval)
 
+    def _listen(self):
+        origin = time.monotonic()
+        with open(self.card_log, "x", encoding="ascii") as log:
+            log.write("# frames transmitted by the card: number seconds first-64-bytes-hex\n")
+            received = 0
+            while not self.stopped.is_set():
+                ready, _, _ = select.select([self.socket], [], [], 0.05)
+                if not ready:
+                    continue
+                data, _ = self.socket.recvfrom(65536)
+                received += 1
+                log.write(f"{received} {time.monotonic() - origin:.3f} {data[:64].hex()}\n")
+                log.flush()
+
     def stop(self):
         self.stopped.set()
         self.thread.join(timeout=5)
+        self.listener.join(timeout=5)
         self.socket.close()
