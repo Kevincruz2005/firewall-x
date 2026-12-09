@@ -28,10 +28,20 @@ struct fw_qnx_deployment {
     bool done;
 };
 
+/* Leased mode: the silence deadline is checked on every message, not only when
+ * the service is idle, so no client can hold it off by keeping the service busy.
+ */
+static void check_deadline(struct fw_qnx_deployment *service)
+{
+    if (fw_qnx_deadline(service->server))
+        service->done = true;
+}
+
 static int service_open(resmgr_context_t *ctp, io_open_t *message, iofunc_attr_t *device,
                         void *extra)
 {
     struct fw_qnx_deployment *service = (struct fw_qnx_deployment *)device;
+    check_deadline(service);
     if (!fw_qnx_managed_sender(service->server, &ctp->info))
         return EACCES;
     if ((message->connect.ioflag & (_IO_FLAG_RD | _IO_FLAG_WR)) != (_IO_FLAG_RD | _IO_FLAG_WR))
@@ -72,6 +82,7 @@ static int service_dma(resmgr_context_t *ctp, io_devctl_t *message,
 static int service_control(resmgr_context_t *ctp, io_devctl_t *message, iofunc_ocb_t *ocb)
 {
     struct fw_qnx_deployment *service = (struct fw_qnx_deployment *)ocb->attr;
+    check_deadline(service);
     if (!fw_qnx_managed_sender(service->server, &ctp->info))
         return EACCES;
     if (ctp->rcvid <= 0 || ctp->offset != 0 || ctp->info.msglen < (ssize_t)sizeof(message->i))
@@ -128,6 +139,7 @@ static struct fw_qnx_deployment *status_owner(iofunc_attr_t *attr)
 static int status_open(resmgr_context_t *ctp, io_open_t *message, iofunc_attr_t *attr,
                        void *extra)
 {
+    check_deadline(status_owner(attr));
     /* Read-only: any request to write, create or truncate is refused. */
     if ((message->connect.ioflag & _IO_FLAG_WR) != 0 ||
         (message->connect.ioflag & (O_CREAT | O_TRUNC)) != 0)
@@ -137,6 +149,7 @@ static int status_open(resmgr_context_t *ctp, io_open_t *message, iofunc_attr_t 
 
 static int status_read(resmgr_context_t *ctp, io_read_t *message, iofunc_ocb_t *ocb)
 {
+    check_deadline(status_owner(ocb->attr));
     const int verified = iofunc_read_verify(ctp, message, ocb, NULL);
     if (verified != EOK)
         return verified;

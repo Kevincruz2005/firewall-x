@@ -294,6 +294,9 @@ int fw_qnx_driver_request(struct qnx_supervisor *server, const struct _msg_info 
     if (server->scoid != info->scoid || server->coid != info->coid || server->finished ||
         server->policy.recovery.phase != FW_RECOVERY_ACTIVE)
         return EACCES;
+    /* A generation whose mappings were revoked at its deadline gets nothing more. */
+    if (server->deadline_ns != 0)
+        return EACCES;
     server->last_message_ns = now_ns();
 
     switch (request->operation) {
@@ -389,6 +392,8 @@ int fw_qnx_dma_request(struct qnx_supervisor *server, const struct _msg_info *in
         return EACCES;
     if (request->reserved != 0 || request->length > FW_QNX_DMA_BYTES)
         return EINVAL;
+    if (server->deadline_ns != 0)
+        return EACCES;
     server->last_message_ns = now_ns();
 
     *reply = (struct fw_qnx_dma_reply) { .generation = generation, .token = request->token };
