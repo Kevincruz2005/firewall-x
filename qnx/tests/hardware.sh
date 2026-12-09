@@ -19,13 +19,23 @@ case "$restart" in
 esac
 echo "FW_TEST pacing=${pacing:-none}"
 
+# The network scenarios run the same service with the e1000 backend and driver.
+device=
+driver=/proc/boot/fw-qnx-edu-driver
+case "$kind" in
+    nic)
+        device=--nic
+        driver=/proc/boot/fw-qnx-nic-driver
+        ;;
+esac
+
 service() {
-    $guard fw-qnx-supervisor --service --hardware --policy "$policy" --inject "$inject" \
-        --pages 3 --cycles "$cycles" $pacing --diagnostics /proc/boot/fw-qnx-edu-driver "$plan"
+    $guard fw-qnx-supervisor --service --hardware $device --policy "$policy" --inject "$inject" \
+        --pages 3 --cycles "$cycles" $pacing --diagnostics "$driver" "$plan"
 }
 
 case "$kind" in
-    run)
+    run|nic)
         service
         echo "FW_TEST supervisor_exit=$?"
         ;;

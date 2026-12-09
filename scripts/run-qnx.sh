@@ -42,8 +42,17 @@ edu_count=${QNX_EDU_COUNT:-1}
 command -v qemu-system-x86_64 >/dev/null || fail 'qemu-system-x86_64 is required'
 command -v timeout >/dev/null || fail 'GNU timeout is required'
 
+# QNX_NIC_PORTS=GUEST:HOST adds an e1000 on a UDP socket: QEMU binds GUEST on
+# 127.0.0.1 and exchanges frames with HOST.
+nic_ports=${QNX_NIC_PORTS:-}
+if [[ -n "$nic_ports" ]]; then
+    [[ "$nic_ports" =~ ^([1-9][0-9]{3,4}):([1-9][0-9]{3,4})$ ]] &&
+        (( BASH_REMATCH[1] <= 65535 && BASH_REMATCH[2] <= 65535 )) ||
+        fail 'QNX_NIC_PORTS must be GUEST:HOST UDP ports'
+fi
+
 machine=pc-q35-8.2
-if [[ "$edu_count" == 2 ]]; then
+if [[ "$edu_count" == 2 || -n "$nic_ports" ]]; then
     # SMMUMAN rejects the emulator's ACPI DMAR table when the second function is
     # added to the default q35 machine and accepts it with the unused SATA
     # controller removed. The cause is not established.
@@ -61,6 +70,12 @@ args=(
 )
 if [[ "$edu_count" == 2 ]]; then
     args+=(-device edu)
+fi
+if [[ -n "$nic_ports" ]]; then
+    args+=(
+        -netdev "dgram,id=wire,local.type=inet,local.host=127.0.0.1,local.port=${nic_ports%%:*},remote.type=inet,remote.host=127.0.0.1,remote.port=${nic_ports#*:}"
+        -device e1000,netdev=wire
+    )
 fi
 if [[ -n ${QNX_VTD_TRACE:-} ]]; then
     [[ "$QNX_VTD_TRACE" == /* && "$QNX_VTD_TRACE" != *[,$'\n']* && ! -e "$QNX_VTD_TRACE" && ! -L "$QNX_VTD_TRACE" ]] ||
