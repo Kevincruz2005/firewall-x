@@ -1,5 +1,5 @@
 .RECIPEPREFIX = >
-.PHONY: doctor build build-host qnx-toolchain-check qnx-supervisor-binary qnx-hardware-artifacts qnx-nuttx-edu qnx-phase0-image qnx-phase0-boot qnx-supervisor-image test-qnx-supervisor qnx-deployment-images test-qnx-deployment test-qnx-replacement-startup qemu test check-recovery test-native fault-matrix ai-eval ai-ground-truth verify-evidence check-tla report demo verify-published test-native-nic verify-published-nic test-native-rollback test-native-leased verify-published-leased verify-published-rollback test-native-dropin verify-published-dropin replay
+.PHONY: doctor build build-host qnx-toolchain-check qnx-supervisor-binary qnx-hardware-artifacts qnx-nuttx-edu qnx-nuttx-dropin qnx-phase0-image qnx-phase0-boot qnx-supervisor-image test-qnx-supervisor qnx-deployment-images test-qnx-deployment test-qnx-replacement-startup qemu test check-recovery test-native fault-matrix ai-eval ai-ground-truth verify-evidence check-tla report demo verify-published test-native-nic verify-published-nic test-native-rollback test-native-leased verify-published-leased verify-published-rollback test-native-dropin verify-published-dropin replay
 
 PYTHON ?= python3
 HOST_BUILD ?= build/host
@@ -171,7 +171,7 @@ test-native: qnx-hardware-artifacts $(HOST_BUILD)/host_trials
 qemu:
 > bash scripts/run-qnx.sh
 
-build: build-host qnx-hardware-artifacts qnx-nuttx-edu qnx-phase0-image
+build: build-host qnx-hardware-artifacts qnx-nuttx-edu qnx-nuttx-dropin qnx-phase0-image
 
 demo: qnx-hardware-artifacts
 > $(PYTHON) -m proof.demo --accel "$(NATIVE_ACCEL)"
