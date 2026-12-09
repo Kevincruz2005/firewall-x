@@ -44,6 +44,7 @@ enum {
 static struct {
     unsigned spurious_wait;
     bool late;
+    bool kill_in_dma;
 } scenario;
 
 static struct pci_device_s device = { EDU_VENDOR, EDU_DEVICE };
@@ -292,6 +293,10 @@ int nxsem_wait(FAR sem_t *sem)
         printf("FW_NX inject spurious_interrupt wait=%u value=0x%x\n", ordinal, SPURIOUS_VALUE);
         nx_platform_raise_interrupt(SPURIOUS_VALUE);
     }
+#ifdef FW_NX_DROPIN
+    if (scenario.kill_in_dma)
+        (void)nx_platform_die_if_writing();
+#endif
     while (sem_wait(sem) == -1)
         if (errno != EINTR)
             return -errno;
@@ -324,6 +329,12 @@ static bool parse(const char *text)
         scenario.late = true;
         return true;
     }
+#ifdef FW_NX_DROPIN
+    if (strcmp(text, "killed-in-dma") == 0) {
+        scenario.kill_in_dma = true;
+        return true;
+    }
+#endif
     char *end;
     if (strncmp(text, "spurious-", 9) == 0) {
         errno = 0;

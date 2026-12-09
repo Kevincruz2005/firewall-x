@@ -88,6 +88,13 @@ qnx-nuttx-edu:
 > qcc -Vgcc_ntox86_64 -D_QNX_SOURCE -std=gnu11 -Wall -Wextra -Iai/nuttx/include -c "$(NUTTX_DRIVER)" -o "$(NUTTX_OUT).o"
 > qcc -Vgcc_ntox86_64 -D_QNX_SOURCE $(HOST_WARNINGS) -Iai/nuttx/include -Iai/nuttx $(NATIVE_INCLUDES) $(NUTTX_SHIM_SOURCES) "$(NUTTX_OUT).o" -lsmmu -lpci -o "$(NUTTX_OUT)"
 
+# The same unmodified driver with the adaptation layer's kill-in-DMA hook, for the
+# drop-in guardian scenario only; the AI-evaluation binary above is built without it.
+qnx-nuttx-dropin:
+> mkdir -p "$(QNX_BUILD)"
+> qcc -Vgcc_ntox86_64 -D_QNX_SOURCE -std=gnu11 -Wall -Wextra -Iai/nuttx/include -c "$(NUTTX_DRIVER)" -o "$(QNX_BUILD)/fw-nuttx-edu-dropin.o"
+> qcc -Vgcc_ntox86_64 -D_QNX_SOURCE -DFW_NX_DROPIN $(HOST_WARNINGS) -Iai/nuttx/include -Iai/nuttx $(NATIVE_INCLUDES) $(NUTTX_SHIM_SOURCES) "$(QNX_BUILD)/fw-nuttx-edu-dropin.o" -lsmmu -lpci -o "$(QNX_BUILD)/fw-nuttx-edu-dropin"
+
 qnx-supervisor-image: qnx-supervisor-binary
 > qcc -Vgcc_ntox86_64 -static -D_QNX_SOURCE $(HOST_WARNINGS) -I$(SUPERVISOR_DIR) proof/qnx_supervisor_driver.c -o "$(QNX_BUILD)/fw-qnx-driver-fixture"
 > printf '%s\n' local > "$(QNX_BUILD)/supervisor-local"

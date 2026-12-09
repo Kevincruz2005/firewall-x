@@ -29,6 +29,13 @@ int nx_platform_irq_number(void);
 bool nx_platform_irq_start(void (*deliver)(void));
 void nx_platform_irq_stop(void);
 void nx_platform_raise_interrupt(uint32_t value);
+/* Fault injection (scenario killed-in-dma, built only into fw-nuttx-edu-dropin): if the engine is writing into a live
+ * allocation, mark it, checkpoint it, record the target for the guest script in
+ * /dev/shmem/nx-dying and SIGKILL this process. Returns false otherwise.
+ */
+#ifdef FW_NX_DROPIN
+bool nx_platform_die_if_writing(void);
+#endif
 
 /* Serialized host checkpoint of the arena pages that matter at this moment. */
 bool nx_platform_checkpoint(const char *name);

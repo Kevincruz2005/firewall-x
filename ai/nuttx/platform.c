@@ -344,6 +344,46 @@ void nx_platform_irq_stop(void)
     pthread_join(irq_thread, NULL);
 }
 
+#ifdef FW_NX_DROPIN
+#include <signal.h>
+
+enum { REG_DMA_DEST = 0x88, REG_DMA_CMD = 0x98, DMA_RUN = 1u << 0, DMA_TO_MEMORY = 1u << 1,
+       FILL_DYING = 0xd1 };
+
+bool nx_platform_die_if_writing(void)
+{
+    const uint32_t command = bar[REG_DMA_CMD / 4];
+    if ((command & (DMA_RUN | DMA_TO_MEMORY)) != (DMA_RUN | DMA_TO_MEMORY))
+        return false;
+    /* EDU answers 64-bit reads at 0x80 and above; a 32-bit read of 0x8c returns all ones. */
+    const uint64_t destination = *(volatile const uint64_t *)((uintptr_t)bar + REG_DMA_DEST);
+    for (unsigned slot = 0; slot < SLOT_COUNT; ++slot) {
+        const unsigned first = slot_page(slot);
+        if (!slots[slot].live || destination < page_address(first) ||
+            destination >= page_address(first) + slots[slot].pages * PAGE)
+            continue;
+        /* The driver reads back what it sent, so its own data would hide a late
+         * write. Mark the destination first; the marker is the adaptation layer's.
+         */
+        memset(window + (size_t)first * PAGE, FILL_DYING, slots[slot].pages * PAGE);
+        printf("FW_NX dying point=dma-to-memory slot=%u dest=0x%" PRIx64 "\n", slot, destination);
+        const unsigned pages[] = { first, first + 1, first - 1, first + 2 };
+        checkpoint_pages("dying", pages, 4);
+        FILE *target = fopen("/dev/shmem/nx-dying", "w");
+        if (target != NULL) {
+            fprintf(target, "devfn=0x%02x bar=0x%" PRIx64 " pages=0x%" PRIx64 ",0x%" PRIx64
+                    ",0x%" PRIx64 ",0x%" PRIx64 "\n", devfn(), edu.bar, page_address(first),
+                    page_address(first + 1), page_address(first - 1), page_address(first + 2));
+            fclose(target);
+        }
+        fflush(stdout);
+        kill(getpid(), SIGKILL);
+    }
+    printf("FW_NX dying_target_unknown dest=0x%" PRIx64 "\n", destination);
+    return false;
+}
+#endif
+
 void nx_platform_raise_interrupt(uint32_t value)
 {
     bar[REG_INT_RAISE / 4] = value;
