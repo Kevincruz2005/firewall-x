@@ -28,7 +28,7 @@ Trusted: the supervisor, the QNX kernel and SMMUMAN, the IOMMU. Out of scope: co
 4. **Attest.** Point the device at an unmapped page, once reading and once writing. Both must be refused and recorded by SMMUMAN before any grant. This is repeated before every generation.
 5. **Serve.** Spawn the driver as UID/GID 48001. A lease page is zeroed and then mapped read/write when granted. A completion for a transfer still in the engine is refused with `EBUSY`.
 6. **Retire on death.** The QNX death pulse and `waitpid` identify the exact child. The generation is quarantined. Every held page is revoked first, because EDU cannot cancel a started transfer. The supervisor waits up to 2 s for the engine's RUN bit to clear, then reads each revoked page with the device and requires SMMUMAN to record the refusal. It waits for the engine again, overwrites the device's internal buffer from the zero sentinel because EDU has no reset, and only then marks the generation reclaimable.
-7. **Restart.** Attest again, spawn the replacement, admit it at its first attach.
+7. **Restart.** Attest again, spawn the replacement, admit it at its first attach. With `--fallback-driver` and `--fallback-arg`, a driver whose restart breaker opens is replaced once by the fallback, after the verified retirement, instead of holding; the fallback has its own breaker with the same limits, and when it opens the supervisor holds.
 
 On the e1000 the same steps apply with the card's own mechanism. A transfer is one posted receive buffer (`FW_QNX_DMA_FROM_DEVICE`) or a transmit (`FW_QNX_DMA_TO_DEVICE`), and the status reports a posted receive not yet consumed. The descriptor rings live in a supervisor page that is mapped for the card and never leased. Retirement revokes every held page, clears the receiver's enable bit and requires it to read back clear within 2 s, has the card transmit one byte from each revoked page and requires SMMUMAN to record the refused read, then resets the rings. Attestation is the read probe only, because QEMU's e1000 loopback did not work. [Backend](../runtime/supervisor/qnx_nic.c)
 
@@ -76,7 +76,8 @@ Inside a hardware image the service starts like this, with the driver's plan as 
 
 ```sh
 /proc/boot/fw-qnx-supervisor --service --hardware [--policy firewall|dynamic|static|unsafe] \
-    [--nic] [--inject NAME[,NAME]] [--pages N] [--cycles N] [--diagnostics] \
+    [--nic] [--inject NAME[,NAME]] [--pages N] [--cycles N] [--restart-limit N] \
+    [--restart-backoff BASE_MS:CAP_MS] [--fallback-driver /driver --fallback-arg ARG] [--diagnostics] \
     /proc/boot/fw-qnx-edu-driver PLAN      # or /proc/boot/fw-qnx-nic-driver with --nic
 ```
 
