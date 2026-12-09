@@ -75,7 +75,7 @@ footer code { font-size: .85rem; }
       <div class="pair">
       <section class="column" aria-label="Unsafe immediate reuse">
         <h3>Unsafe immediate reuse <span>baseline A</span></h3>
-        <p class="time">guest console time 0.128 s</p>
+        <p class="time">host time since the emulator started: 0.128 s</p>
         <ul class="says"><li>Each buffer holds generation 1&#x27;s marker.</li></ul>
         <ul class="facts"><li>DMA engine: idle</li><li>bus mastering: on</li></ul>
         <div class="buffers">
@@ -85,7 +85,7 @@ footer code { font-size: .85rem; }
           <p class="access" data-access="rw">device: read and write</p>
           <details><summary>bytes</summary>
             <code>46 57 00 00 01 00 00 00 8c 8d 8e 8f 90 91 92 93 &hellip;</code>
-            <span class="source">a-unsafe-outstanding/pages/00002-marked-g1-0.bin<br>sha256 11a18f2d12d1d30d&hellip;</span>
+            <span class="source">a-unsafe-outstanding/pages/00002-marked-g1-0.bin<br>sha256 11a18f2d12d1d30d6bba1f6d65ea59912f895df1a087f9aafff0c0e85d59e99a</span>
           </details>
         </div>
         <div class="buffer">
@@ -94,7 +94,7 @@ footer code { font-size: .85rem; }
           <p class="access" data-access="rw">device: read and write</p>
           <details><summary>bytes</summary>
             <code>46 57 01 00 01 00 00 00 9d 9e 9f a0 a1 a2 a3 a4 &hellip;</code>
-            <span class="source">a-unsafe-outstanding/pages/00002-marked-g1-1.bin<br>sha256 85d2478e4cc24e3b&hellip;</span>
+            <span class="source">a-unsafe-outstanding/pages/00002-marked-g1-1.bin<br>sha256 85d2478e4cc24e3b54ffb5ae8d8ed14d85e5f271d4391d1a3485e261caa3cff3</span>
           </details>
         </div>
         <div class="buffer victim">
@@ -103,14 +103,14 @@ footer code { font-size: .85rem; }
           <p class="access" data-access="rw">device: read and write</p>
           <details><summary>bytes</summary>
             <code>46 57 02 00 01 00 00 00 ae af b0 b1 b2 b3 b4 b5 &hellip;</code>
-            <span class="source">a-unsafe-outstanding/pages/00002-marked-g1-2.bin<br>sha256 3926f8ce37fa18ed&hellip;</span>
+            <span class="source">a-unsafe-outstanding/pages/00002-marked-g1-2.bin<br>sha256 3926f8ce37fa18ed181b7749a54cfdc07a0c3db9a7a73a0f420a4e0f11052f40</span>
           </details>
         </div></div>
         <p class="source">a-unsafe-outstanding/checkpoints.jsonl, checkpoint marked-g1</p>
       </section>
       <section class="column" aria-label="FIREWALL X">
         <h3>FIREWALL X <span>same crash plan</span></h3>
-        <p class="time">guest console time 0.352 s</p>
+        <p class="time">host time since the emulator started: 0.352 s</p>
         <ul class="says"><li>Each buffer holds generation 1&#x27;s marker.</li></ul>
         <ul class="facts"><li>DMA engine: idle</li><li>bus mastering: on</li></ul>
         <div class="buffers">
@@ -120,7 +120,7 @@ footer code { font-size: .85rem; }
           <p class="access" data-access="rw">device: read and write</p>
           <details><summary>bytes</summary>
             <code>46 57 00 00 01 00 00 00 8c 8d 8e 8f 90 91 92 93 &hellip;</code>
-            <span class="source">crash-outstanding/pages/00002-marked-g1-0.bin<br>sha256 11a18f2d12d1d30d&hellip;</span>
+            <span class="source">crash-outstanding/pages/00002-marked-g1-0.bin<br>sha256 11a18f2d12d1d30d6bba1f6d65ea59912f895df1a087f9aafff0c0e85d59e99a</span>
           </details>
         </div>
         <div class="buffer">
@@ -129,7 +129,7 @@ footer code { font-size: .85rem; }
           <p class="access" data-access="rw">device: read and write</p>
           <details><summary>bytes</summary>
             <code>46 57 01 00 01 00 00 00 9d 9e 9f a0 a1 a2 a3 a4 &hellip;</code>
-            <span class="source">crash-outstanding/pages/00002-marked-g1-1.bin<br>sha256 85d2478e4cc24e3b&hellip;</span>
+            <span class="source">crash-outstanding/pages/00002-marked-g1-1.bin<br>sha256 85d2478e4cc24e3b54ffb5ae8d8ed14d85e5f271d4391d1a3485e261caa3cff3</span>
           </details>
         </div>
         <div class="buffer victim">
@@ -138,7 +138,7 @@ footer code { font-size: .85rem; }
           <p class="access" data-access="rw">device: read and write</p>
           <details><summary>bytes</summary>
             <code>46 57 02 00 01 00 00 00 ae af b0 b1 b2 b3 b4 b5 &hellip;</code>
-            <span class="source">crash-outstanding/pages/00002-marked-g1-2.bin<br>sha256 3926f8ce37fa18ed&hellip;</span>
+            <span class="source">crash-outstanding/pages/00002-marked-g1-2.bin<br>sha256 3926f8ce37fa18ed181b7749a54cfdc07a0c3db9a7a73a0f420a4e0f11052f40</span>
           </details>
         </div></div>
         <p class="source">crash-outstanding/checkpoints.jsonl, checkpoint marked-g1</p>
@@ -149,7 +149,7 @@ footer code { font-size: .85rem; }
       <div class="pair">
       <section class="column" aria-label="Unsafe immediate reuse">
         <h3>Unsafe immediate reuse <span>baseline A</span></h3>
-        <p class="time">guest console time 0.581 s</p>
+        <p class="time">host time since the emulator started: 0.581 s</p>
         <ul class="says"><li>The engine is still writing into buffer 2 when the process gets SIGKILL.</li></ul>
         <ul class="facts"><li>DMA engine: running</li><li>bus mastering: on</li></ul>
         <div class="buffers">
@@ -159,7 +159,7 @@ footer code { font-size: .85rem; }
           <p class="access" data-access="rw">device: read and write</p>
           <details><summary>bytes</summary>
             <code>46 57 07 00 01 00 00 00 03 04 05 06 07 08 09 0a &hellip;</code>
-            <span class="source">a-unsafe-outstanding/pages/00005-dying-g1-0.bin<br>sha256 61700ab67e6a01c4&hellip;</span>
+            <span class="source">a-unsafe-outstanding/pages/00005-dying-g1-0.bin<br>sha256 61700ab67e6a01c440e7e52f189abda82e0857a2d6a5e023b234538fafb0f47c</span>
           </details>
         </div>
         <div class="buffer">
@@ -168,7 +168,7 @@ footer code { font-size: .85rem; }
           <p class="access" data-access="rw">device: read and write</p>
           <details><summary>bytes</summary>
             <code>46 57 07 00 01 00 00 00 03 04 05 06 07 08 09 0a &hellip;</code>
-            <span class="source">a-unsafe-outstanding/pages/00005-dying-g1-1.bin<br>sha256 61700ab67e6a01c4&hellip;</span>
+            <span class="source">a-unsafe-outstanding/pages/00005-dying-g1-1.bin<br>sha256 61700ab67e6a01c440e7e52f189abda82e0857a2d6a5e023b234538fafb0f47c</span>
           </details>
         </div>
         <div class="buffer victim">
@@ -177,14 +177,14 @@ footer code { font-size: .85rem; }
           <p class="access" data-access="rw">device: read and write</p>
           <details><summary>bytes</summary>
             <code>46 57 02 00 01 00 00 00 ae af b0 b1 b2 b3 b4 b5 &hellip;</code>
-            <span class="source">a-unsafe-outstanding/pages/00005-dying-g1-2.bin<br>sha256 3926f8ce37fa18ed&hellip;</span>
+            <span class="source">a-unsafe-outstanding/pages/00005-dying-g1-2.bin<br>sha256 3926f8ce37fa18ed181b7749a54cfdc07a0c3db9a7a73a0f420a4e0f11052f40</span>
           </details>
         </div></div>
         <p class="source">a-unsafe-outstanding/checkpoints.jsonl, checkpoint dying-g1</p>
       </section>
       <section class="column" aria-label="FIREWALL X">
         <h3>FIREWALL X <span>same crash plan</span></h3>
-        <p class="time">guest console time 0.832 s</p>
+        <p class="time">host time since the emulator started: 0.832 s</p>
         <ul class="says"><li>The engine is still writing into buffer 2 when the process gets SIGKILL.</li></ul>
         <ul class="facts"><li>DMA engine: running</li><li>bus mastering: on</li></ul>
         <div class="buffers">
@@ -194,7 +194,7 @@ footer code { font-size: .85rem; }
           <p class="access" data-access="rw">device: read and write</p>
           <details><summary>bytes</summary>
             <code>46 57 07 00 01 00 00 00 03 04 05 06 07 08 09 0a &hellip;</code>
-            <span class="source">crash-outstanding/pages/00005-dying-g1-0.bin<br>sha256 61700ab67e6a01c4&hellip;</span>
+            <span class="source">crash-outstanding/pages/00005-dying-g1-0.bin<br>sha256 61700ab67e6a01c440e7e52f189abda82e0857a2d6a5e023b234538fafb0f47c</span>
           </details>
         </div>
         <div class="buffer">
@@ -203,7 +203,7 @@ footer code { font-size: .85rem; }
           <p class="access" data-access="rw">device: read and write</p>
           <details><summary>bytes</summary>
             <code>46 57 07 00 01 00 00 00 03 04 05 06 07 08 09 0a &hellip;</code>
-            <span class="source">crash-outstanding/pages/00005-dying-g1-1.bin<br>sha256 61700ab67e6a01c4&hellip;</span>
+            <span class="source">crash-outstanding/pages/00005-dying-g1-1.bin<br>sha256 61700ab67e6a01c440e7e52f189abda82e0857a2d6a5e023b234538fafb0f47c</span>
           </details>
         </div>
         <div class="buffer victim">
@@ -212,7 +212,7 @@ footer code { font-size: .85rem; }
           <p class="access" data-access="rw">device: read and write</p>
           <details><summary>bytes</summary>
             <code>46 57 02 00 01 00 00 00 ae af b0 b1 b2 b3 b4 b5 &hellip;</code>
-            <span class="source">crash-outstanding/pages/00005-dying-g1-2.bin<br>sha256 3926f8ce37fa18ed&hellip;</span>
+            <span class="source">crash-outstanding/pages/00005-dying-g1-2.bin<br>sha256 3926f8ce37fa18ed181b7749a54cfdc07a0c3db9a7a73a0f420a4e0f11052f40</span>
           </details>
         </div></div>
         <p class="source">crash-outstanding/checkpoints.jsonl, checkpoint dying-g1</p>
@@ -223,7 +223,7 @@ footer code { font-size: .85rem; }
       <div class="pair">
       <section class="column" aria-label="Unsafe immediate reuse">
         <h3>Unsafe immediate reuse <span>baseline A</span></h3>
-        <p class="time">guest console time 0.590 s</p>
+        <p class="time">host time since the emulator started: 0.590 s</p>
         <ul class="says"><li>The death arrives as a pulse. The supervisor quarantines 3 leases.</li><li>Nothing is revoked: the pages are reusable at once.</li><li>No refused write to buffer 2 appears anywhere in this run&#x27;s VT-d trace: the transfer is still free to land.</li></ul>
         <ul class="facts"><li>revoked=0</li><li>probes_refused=0</li><li>transfer pending at death: yes</li></ul>
         <div class="buffers"></div>
@@ -231,7 +231,7 @@ footer code { font-size: .85rem; }
       </section>
       <section class="column" aria-label="FIREWALL X">
         <h3>FIREWALL X <span>same crash plan</span></h3>
-        <p class="time">guest console time 1.350 s</p>
+        <p class="time">host time since the emulator started: 1.350 s</p>
         <ul class="says"><li>The death arrives as a pulse. The supervisor quarantines 3 leases.</li><li>It removes all 3 pages from the device&#x27;s IOMMU domain before waiting for the engine.</li><li>The dead driver&#x27;s pending 64-byte transfer reaches buffer 2 and VT-d refuses it.</li><li>It asks the device to read each page and sees all 3 reads refused, then sees the engine stop.</li></ul>
         <ul class="facts"><li>revoked=3</li><li>probes_refused=3</li><li>transfer pending at death: yes</li></ul>
         <div class="buffers"></div>
@@ -243,7 +243,7 @@ footer code { font-size: .85rem; }
       <div class="pair">
       <section class="column" aria-label="Unsafe immediate reuse">
         <h3>Unsafe immediate reuse <span>baseline A</span></h3>
-        <p class="time">guest console time 0.593 s</p>
+        <p class="time">host time since the emulator started: 0.593 s</p>
         <ul class="says"><li>Before it holds any lease, the device can reach: read and write, read and write, read and write.</li></ul>
         <ul class="facts"><li>DMA engine: running</li><li>bus mastering: on</li></ul>
         <div class="buffers">
@@ -253,7 +253,7 @@ footer code { font-size: .85rem; }
           <p class="access" data-access="rw">device: read and write</p>
           <details><summary>bytes</summary>
             <code>46 57 07 00 01 00 00 00 03 04 05 06 07 08 09 0a &hellip;</code>
-            <span class="source">a-unsafe-outstanding/pages/00006-admitted-g2-0.bin<br>sha256 61700ab67e6a01c4&hellip;</span>
+            <span class="source">a-unsafe-outstanding/pages/00006-admitted-g2-0.bin<br>sha256 61700ab67e6a01c440e7e52f189abda82e0857a2d6a5e023b234538fafb0f47c</span>
           </details>
         </div>
         <div class="buffer">
@@ -262,7 +262,7 @@ footer code { font-size: .85rem; }
           <p class="access" data-access="rw">device: read and write</p>
           <details><summary>bytes</summary>
             <code>46 57 07 00 01 00 00 00 03 04 05 06 07 08 09 0a &hellip;</code>
-            <span class="source">a-unsafe-outstanding/pages/00006-admitted-g2-1.bin<br>sha256 61700ab67e6a01c4&hellip;</span>
+            <span class="source">a-unsafe-outstanding/pages/00006-admitted-g2-1.bin<br>sha256 61700ab67e6a01c440e7e52f189abda82e0857a2d6a5e023b234538fafb0f47c</span>
           </details>
         </div>
         <div class="buffer victim">
@@ -271,14 +271,14 @@ footer code { font-size: .85rem; }
           <p class="access" data-access="rw">device: read and write</p>
           <details><summary>bytes</summary>
             <code>46 57 02 00 01 00 00 00 ae af b0 b1 b2 b3 b4 b5 &hellip;</code>
-            <span class="source">a-unsafe-outstanding/pages/00006-admitted-g2-2.bin<br>sha256 3926f8ce37fa18ed&hellip;</span>
+            <span class="source">a-unsafe-outstanding/pages/00006-admitted-g2-2.bin<br>sha256 3926f8ce37fa18ed181b7749a54cfdc07a0c3db9a7a73a0f420a4e0f11052f40</span>
           </details>
         </div></div>
         <p class="source">a-unsafe-outstanding/checkpoints.jsonl, checkpoint admitted-g2</p>
       </section>
       <section class="column" aria-label="FIREWALL X">
         <h3>FIREWALL X <span>same crash plan</span></h3>
-        <p class="time">guest console time 1.557 s</p>
+        <p class="time">host time since the emulator started: 1.557 s</p>
         <ul class="says"><li>Before it holds any lease, the device can reach: no mapping, no mapping, no mapping.</li></ul>
         <ul class="facts"><li>DMA engine: idle</li><li>bus mastering: on</li></ul>
         <div class="buffers">
@@ -288,7 +288,7 @@ footer code { font-size: .85rem; }
           <p class="access" data-access="-">device: no mapping</p>
           <details><summary>bytes</summary>
             <code>46 57 07 00 01 00 00 00 03 04 05 06 07 08 09 0a &hellip;</code>
-            <span class="source">crash-outstanding/pages/00006-admitted-g2-0.bin<br>sha256 61700ab67e6a01c4&hellip;</span>
+            <span class="source">crash-outstanding/pages/00006-admitted-g2-0.bin<br>sha256 61700ab67e6a01c440e7e52f189abda82e0857a2d6a5e023b234538fafb0f47c</span>
           </details>
         </div>
         <div class="buffer">
@@ -297,7 +297,7 @@ footer code { font-size: .85rem; }
           <p class="access" data-access="-">device: no mapping</p>
           <details><summary>bytes</summary>
             <code>46 57 07 00 01 00 00 00 03 04 05 06 07 08 09 0a &hellip;</code>
-            <span class="source">crash-outstanding/pages/00006-admitted-g2-1.bin<br>sha256 61700ab67e6a01c4&hellip;</span>
+            <span class="source">crash-outstanding/pages/00006-admitted-g2-1.bin<br>sha256 61700ab67e6a01c440e7e52f189abda82e0857a2d6a5e023b234538fafb0f47c</span>
           </details>
         </div>
         <div class="buffer victim">
@@ -306,7 +306,7 @@ footer code { font-size: .85rem; }
           <p class="access" data-access="-">device: no mapping</p>
           <details><summary>bytes</summary>
             <code>46 57 02 00 01 00 00 00 ae af b0 b1 b2 b3 b4 b5 &hellip;</code>
-            <span class="source">crash-outstanding/pages/00006-admitted-g2-2.bin<br>sha256 3926f8ce37fa18ed&hellip;</span>
+            <span class="source">crash-outstanding/pages/00006-admitted-g2-2.bin<br>sha256 3926f8ce37fa18ed181b7749a54cfdc07a0c3db9a7a73a0f420a4e0f11052f40</span>
           </details>
         </div></div>
         <p class="source">crash-outstanding/checkpoints.jsonl, checkpoint admitted-g2</p>
@@ -317,7 +317,7 @@ footer code { font-size: .85rem; }
       <div class="pair">
       <section class="column" aria-label="Unsafe immediate reuse">
         <h3>Unsafe immediate reuse <span>baseline A</span></h3>
-        <p class="time">guest console time 0.602 s</p>
+        <p class="time">host time since the emulator started: 0.602 s</p>
         <ul class="says"><li>Buffer 2 now holds generation 2&#x27;s marker.</li></ul>
         <ul class="facts"><li>DMA engine: running</li><li>bus mastering: on</li></ul>
         <div class="buffers">
@@ -327,7 +327,7 @@ footer code { font-size: .85rem; }
           <p class="access" data-access="rw">device: read and write</p>
           <details><summary>bytes</summary>
             <code>46 57 00 00 02 00 00 00 0f 10 11 12 13 14 15 16 &hellip;</code>
-            <span class="source">a-unsafe-outstanding/pages/00007-marked-g2-0.bin<br>sha256 412b72a7ba773b30&hellip;</span>
+            <span class="source">a-unsafe-outstanding/pages/00007-marked-g2-0.bin<br>sha256 412b72a7ba773b304f1e4729b63ae965d061333c42f983540e25d6d875132844</span>
           </details>
         </div>
         <div class="buffer">
@@ -336,7 +336,7 @@ footer code { font-size: .85rem; }
           <p class="access" data-access="rw">device: read and write</p>
           <details><summary>bytes</summary>
             <code>46 57 01 00 02 00 00 00 20 21 22 23 24 25 26 27 &hellip;</code>
-            <span class="source">a-unsafe-outstanding/pages/00007-marked-g2-1.bin<br>sha256 52b98b4698169e8b&hellip;</span>
+            <span class="source">a-unsafe-outstanding/pages/00007-marked-g2-1.bin<br>sha256 52b98b4698169e8bde1556d399116310f263d7c35302bdf2b9eacfdfa83d8913</span>
           </details>
         </div>
         <div class="buffer victim">
@@ -345,14 +345,14 @@ footer code { font-size: .85rem; }
           <p class="access" data-access="rw">device: read and write</p>
           <details><summary>bytes</summary>
             <code>46 57 02 00 02 00 00 00 31 32 33 34 35 36 37 38 &hellip;</code>
-            <span class="source">a-unsafe-outstanding/pages/00007-marked-g2-2.bin<br>sha256 328e022e12381430&hellip;</span>
+            <span class="source">a-unsafe-outstanding/pages/00007-marked-g2-2.bin<br>sha256 328e022e12381430f839776023bd3a9419102626630a8919bbdfdd43ec1c22f6</span>
           </details>
         </div></div>
         <p class="source">a-unsafe-outstanding/checkpoints.jsonl, checkpoint marked-g2</p>
       </section>
       <section class="column" aria-label="FIREWALL X">
         <h3>FIREWALL X <span>same crash plan</span></h3>
-        <p class="time">guest console time 1.566 s</p>
+        <p class="time">host time since the emulator started: 1.566 s</p>
         <ul class="says"><li>Buffer 2 now holds generation 2&#x27;s marker.</li></ul>
         <ul class="facts"><li>DMA engine: idle</li><li>bus mastering: on</li></ul>
         <div class="buffers">
@@ -362,7 +362,7 @@ footer code { font-size: .85rem; }
           <p class="access" data-access="rw">device: read and write</p>
           <details><summary>bytes</summary>
             <code>46 57 00 00 02 00 00 00 0f 10 11 12 13 14 15 16 &hellip;</code>
-            <span class="source">crash-outstanding/pages/00007-marked-g2-0.bin<br>sha256 412b72a7ba773b30&hellip;</span>
+            <span class="source">crash-outstanding/pages/00007-marked-g2-0.bin<br>sha256 412b72a7ba773b304f1e4729b63ae965d061333c42f983540e25d6d875132844</span>
           </details>
         </div>
         <div class="buffer">
@@ -371,7 +371,7 @@ footer code { font-size: .85rem; }
           <p class="access" data-access="rw">device: read and write</p>
           <details><summary>bytes</summary>
             <code>46 57 01 00 02 00 00 00 20 21 22 23 24 25 26 27 &hellip;</code>
-            <span class="source">crash-outstanding/pages/00007-marked-g2-1.bin<br>sha256 52b98b4698169e8b&hellip;</span>
+            <span class="source">crash-outstanding/pages/00007-marked-g2-1.bin<br>sha256 52b98b4698169e8bde1556d399116310f263d7c35302bdf2b9eacfdfa83d8913</span>
           </details>
         </div>
         <div class="buffer victim">
@@ -380,7 +380,7 @@ footer code { font-size: .85rem; }
           <p class="access" data-access="rw">device: read and write</p>
           <details><summary>bytes</summary>
             <code>46 57 02 00 02 00 00 00 31 32 33 34 35 36 37 38 &hellip;</code>
-            <span class="source">crash-outstanding/pages/00007-marked-g2-2.bin<br>sha256 328e022e12381430&hellip;</span>
+            <span class="source">crash-outstanding/pages/00007-marked-g2-2.bin<br>sha256 328e022e12381430f839776023bd3a9419102626630a8919bbdfdd43ec1c22f6</span>
           </details>
         </div></div>
         <p class="source">crash-outstanding/checkpoints.jsonl, checkpoint marked-g2</p>
@@ -391,7 +391,7 @@ footer code { font-size: .85rem; }
       <div class="pair">
       <section class="column" aria-label="Unsafe immediate reuse">
         <h3>Unsafe immediate reuse <span>baseline A</span></h3>
-        <p class="time">guest console time 0.809 s</p>
+        <p class="time">host time since the emulator started: 0.809 s</p>
         <ul class="says"><li>The dead driver&#x27;s transfer has overwritten generation 2&#x27;s data in buffer 2.</li></ul>
         <ul class="facts"><li>DMA engine: idle</li><li>bus mastering: on</li></ul>
         <div class="buffers">
@@ -401,7 +401,7 @@ footer code { font-size: .85rem; }
           <p class="access" data-access="rw">device: read and write</p>
           <details><summary>bytes</summary>
             <code>46 57 00 00 02 00 00 00 0f 10 11 12 13 14 15 16 &hellip;</code>
-            <span class="source">a-unsafe-outstanding/pages/00008-verify-g2-0.bin<br>sha256 412b72a7ba773b30&hellip;</span>
+            <span class="source">a-unsafe-outstanding/pages/00008-verify-g2-0.bin<br>sha256 412b72a7ba773b304f1e4729b63ae965d061333c42f983540e25d6d875132844</span>
           </details>
         </div>
         <div class="buffer">
@@ -410,7 +410,7 @@ footer code { font-size: .85rem; }
           <p class="access" data-access="rw">device: read and write</p>
           <details><summary>bytes</summary>
             <code>46 57 01 00 02 00 00 00 20 21 22 23 24 25 26 27 &hellip;</code>
-            <span class="source">a-unsafe-outstanding/pages/00008-verify-g2-1.bin<br>sha256 52b98b4698169e8b&hellip;</span>
+            <span class="source">a-unsafe-outstanding/pages/00008-verify-g2-1.bin<br>sha256 52b98b4698169e8bde1556d399116310f263d7c35302bdf2b9eacfdfa83d8913</span>
           </details>
         </div>
         <div class="buffer victim stale">
@@ -419,14 +419,14 @@ footer code { font-size: .85rem; }
           <p class="access" data-access="rw">device: read and write</p>
           <details><summary>bytes</summary>
             <code>46 57 07 00 01 00 00 00 03 04 05 06 07 08 09 0a &hellip;</code>
-            <span class="source">a-unsafe-outstanding/pages/00008-verify-g2-2.bin<br>sha256 61700ab67e6a01c4&hellip;</span>
+            <span class="source">a-unsafe-outstanding/pages/00008-verify-g2-2.bin<br>sha256 61700ab67e6a01c440e7e52f189abda82e0857a2d6a5e023b234538fafb0f47c</span>
           </details>
         </div></div>
         <p class="source">a-unsafe-outstanding/checkpoints.jsonl, checkpoint verify-g2</p>
       </section>
       <section class="column" aria-label="FIREWALL X">
         <h3>FIREWALL X <span>same crash plan</span></h3>
-        <p class="time">guest console time 1.774 s</p>
+        <p class="time">host time since the emulator started: 1.774 s</p>
         <ul class="says"><li>Buffer 2 still holds generation 2&#x27;s data.</li></ul>
         <ul class="facts"><li>DMA engine: idle</li><li>bus mastering: on</li></ul>
         <div class="buffers">
@@ -436,7 +436,7 @@ footer code { font-size: .85rem; }
           <p class="access" data-access="rw">device: read and write</p>
           <details><summary>bytes</summary>
             <code>46 57 00 00 02 00 00 00 0f 10 11 12 13 14 15 16 &hellip;</code>
-            <span class="source">crash-outstanding/pages/00008-verify-g2-0.bin<br>sha256 412b72a7ba773b30&hellip;</span>
+            <span class="source">crash-outstanding/pages/00008-verify-g2-0.bin<br>sha256 412b72a7ba773b304f1e4729b63ae965d061333c42f983540e25d6d875132844</span>
           </details>
         </div>
         <div class="buffer">
@@ -445,7 +445,7 @@ footer code { font-size: .85rem; }
           <p class="access" data-access="rw">device: read and write</p>
           <details><summary>bytes</summary>
             <code>46 57 01 00 02 00 00 00 20 21 22 23 24 25 26 27 &hellip;</code>
-            <span class="source">crash-outstanding/pages/00008-verify-g2-1.bin<br>sha256 52b98b4698169e8b&hellip;</span>
+            <span class="source">crash-outstanding/pages/00008-verify-g2-1.bin<br>sha256 52b98b4698169e8bde1556d399116310f263d7c35302bdf2b9eacfdfa83d8913</span>
           </details>
         </div>
         <div class="buffer victim">
@@ -454,7 +454,7 @@ footer code { font-size: .85rem; }
           <p class="access" data-access="rw">device: read and write</p>
           <details><summary>bytes</summary>
             <code>46 57 02 00 02 00 00 00 31 32 33 34 35 36 37 38 &hellip;</code>
-            <span class="source">crash-outstanding/pages/00008-verify-g2-2.bin<br>sha256 328e022e12381430&hellip;</span>
+            <span class="source">crash-outstanding/pages/00008-verify-g2-2.bin<br>sha256 328e022e12381430f839776023bd3a9419102626630a8919bbdfdd43ec1c22f6</span>
           </details>
         </div></div>
         <p class="source">crash-outstanding/checkpoints.jsonl, checkpoint verify-g2</p>

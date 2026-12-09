@@ -145,7 +145,7 @@ def render_buffers(cells, highlight=True):
           <p class="access" data-access="{escape(cell['access'])}">device: {escape(access_text(cell['access']))}</p>
           <details><summary>bytes</summary>
             <code>{escape(cell['bytes'])} &hellip;</code>
-            <span class="source">{escape(cell['file'])}<br>sha256 {cell['sha256'][:16]}&hellip;</span>
+            <span class="source">{escape(cell['file'])}<br>sha256 {cell['sha256']}</span>
           </details>
         </div>""")
     return "".join(out)
@@ -170,7 +170,8 @@ def retirement_step(column):
         r"FW retirement generation=1 policy=[a-z]+ outstanding=(\d) held=\d+ revoked=(\d+) "
         r"probes_refused=(\d+) reason=([a-z-]+)")
     late = column.late_transfer()
-    says = [f"The death arrives as a pulse. The supervisor quarantines {held} leases."]
+    notice = column.line(r"FW exit generation=1 pid=\d+ kind=unexpected signal=9 notice=([a-z]+)")[0]
+    says = [f"The death arrives as a {notice}. The supervisor quarantines {held} leases."]
     if int(revoked):
         says.append(f"It removes all {revoked} pages from the device's IOMMU domain before "
                     "waiting for the engine.")
@@ -179,6 +180,7 @@ def retirement_step(column):
     if late:
         says.append(f"The dead driver's pending {late['bytes']}-byte transfer reaches buffer 2 "
                     "and VT-d refuses it.")
+        column.line(r"FW verified generation=1 check=(quiescence) backend=edu")
         says.append(f"It asks the device to read each page and sees all {probes} reads refused, "
                     "then sees the engine stop.")
         source = (f"{column.scenario}/vtd.log lines {late['lines'][0]}-{late['lines'][1]} "
@@ -236,7 +238,7 @@ def render_column(column, step):
     return f"""
       <section class="column" aria-label="{escape(column.title)}">
         <h3>{escape(column.title)} <span>{escape(column.subtitle)}</span></h3>
-        <p class="time">guest console time {escape(step['time'])} s</p>
+        <p class="time">host time since the emulator started: {escape(step['time'])} s</p>
         <ul class="says">{says}</ul>
         <ul class="facts">{facts}</ul>
         <div class="buffers">{step['buffers']}</div>

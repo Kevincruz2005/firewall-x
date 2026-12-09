@@ -23,7 +23,9 @@ class Replay(unittest.TestCase):
             members = [member for member in archive.getmembers()
                        if member.name == f"{replay.RUN}/matrix.json"
                        or member.name.startswith(tuple(prefix + "/" for prefix in WANTED))]
-            archive.extractall(cls.directory.name, members=members, filter="data")
+            # The members are already limited to known paths; the filter is extra where available.
+            options = {"filter": "data"} if hasattr(tarfile, "data_filter") else {}
+            archive.extractall(cls.directory.name, members=members, **options)
         cls.run_root = Path(cls.directory.name) / replay.RUN
 
     @classmethod
