@@ -142,8 +142,9 @@ On this card FIREWALL X removes each held page from the card's IOMMU domain, sto
 When a mechanism fails without reporting it:
 - **Revocation reports success and removes nothing (synthetic).** The probe read was not refused, so FIREWALL X held all 3 leases in `FAILED_SAFE` and started no replacement; the page table read from the host shows the pages still mapped. Dynamic unmap-and-drain (baseline C) with the same fault reclaimed the pages after each of its 10 crashes without noticing. No page was overwritten under it either, because stopping the receiver was enough on this card.
 - **A receiver that does not stop (injected).** `FAILED_SAFE` with the leases retained and bus mastering off; the posted page stayed unchanged.
+- **The card attached before its first mapping**, the same SMMUMAN defect as on the EDU device. FIREWALL X's admission probe was not refused, so it admitted no driver and held in `FAILED_SAFE`; the context entry read from the host shows the card in pass-through.
 
-Limits: QEMU's model only; a real controller has its own receive-disable and reset procedure. The probe is a transmit, so when a revoke silently fails, the probe that succeeds puts one byte of the page on the wire before the hold (recorded in the run's `card.log`); a refused probe transmits zeros. QEMU's e1000 loopback did not work, so there is no write probe. These five scenarios are separate from the 37-scenario matrix and its 19 rows. The run is in [`evidence/native`](evidence/native); `make verify-published-nic` judges it again with Python 3 only.
+Limits: QEMU's model only; a real controller has its own receive-disable and reset procedure. The probe is a transmit, so when a revoke silently fails, the probe that succeeds puts one byte of the page on the wire before the hold (recorded in the run's `card.log`); a refused probe transmits zeros. QEMU's e1000 loopback did not work, so there is no write probe. These six scenarios are separate from the 37-scenario matrix and its 19 rows. The run is in [`evidence/native`](evidence/native); `make verify-published-nic` judges it again with Python 3 only.
 
 ## Using it with your own driver
 
@@ -188,7 +189,7 @@ make demo                         # six short native scenes, narrated from judge
 make test-native                  # every native scenario and baseline (about 40 min with KVM)
 make verify-evidence RUN=<dir>    # recompute every verdict of a native run from its recorded dumps, no QNX needed
 make verify-published             # the same for the run published in evidence/native
-make test-native-nic              # the five network-card scenarios (about a minute with KVM)
+make test-native-nic              # the six network-card scenarios (about a minute with KVM)
 make verify-published-nic         # recompute the published network-card run, no QNX needed
 python3 -m proof.qnx_matrix --only crash-outstanding   # rerun one scenario from its fixed seed and judge it
 NATIVE_PROFILE=quick make test-native

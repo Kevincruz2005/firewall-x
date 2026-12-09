@@ -192,7 +192,7 @@ verify-published:
 > tar -xJf evidence/native/$(PUBLISHED_RUN).tar.xz -C "$(PUBLISHED_DIR)"
 > $(PYTHON) scripts/verify-evidence.py "$(PUBLISHED_DIR)/$(PUBLISHED_RUN)"
 
-PUBLISHED_NIC_RUN ?= nic-full-1bc38aa
+PUBLISHED_NIC_RUN ?= nic-full-bd95a5d
 verify-published-nic:
 > rm -rf "$(PUBLISHED_DIR)/$(PUBLISHED_NIC_RUN)" && mkdir -p "$(PUBLISHED_DIR)"
 > tar -xJf evidence/native/$(PUBLISHED_NIC_RUN).tar.xz -C "$(PUBLISHED_DIR)"
