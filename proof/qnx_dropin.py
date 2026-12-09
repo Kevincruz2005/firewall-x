@@ -112,14 +112,19 @@ def verify(out):
         recomputed = json.loads(json.dumps(judge_directory(directory, write=False)))
         recorded = json.loads((directory / "verdict.json").read_text(encoding="ascii"))
         verdicts.append(recomputed)
-        ok = recomputed == recorded
+        ok = recomputed["passed"] and recomputed == recorded
         if not ok:
-            problems.append(f"{directory.name}: differs from the record")
-        print(f"{'same' if ok else 'DIFF'} {directory.name} passed={recomputed['passed']}")
+            problems.append(f"{directory.name}: failed or differs from the record")
+        print(f"{'ok  ' if ok else 'FAIL'} {directory.name}")
     recorded_summary = json.loads((out / "summary.json").read_text(encoding="ascii"))
-    if summary(verdicts, out) != recorded_summary:
+    totals = summary(verdicts, out)
+    if totals != recorded_summary:
         problems.append("summary differs from the record")
-    print(json.dumps(summary(verdicts, out)))
+    for mode, counts in totals.items():
+        rejected = [value for key, value in counts.items() if key.startswith("rejected_")]
+        if rejected != [counts["runs"]]:
+            problems.append(f"{mode}: a run passed when judged as the other mode")
+    print(json.dumps(totals))
     for problem in problems:
         print(problem)
     print("VERIFIED" if not problems else "NOT VERIFIED")
