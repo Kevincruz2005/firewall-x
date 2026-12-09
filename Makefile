@@ -1,5 +1,5 @@
 .RECIPEPREFIX = >
-.PHONY: doctor build build-host qnx-toolchain-check qnx-supervisor-binary qnx-hardware-artifacts qnx-nuttx-edu qnx-phase0-image qnx-phase0-boot qnx-supervisor-image test-qnx-supervisor qnx-deployment-images test-qnx-deployment test-qnx-replacement-startup qemu test check-recovery test-native fault-matrix ai-eval ai-ground-truth verify-evidence check-tla report demo verify-published test-native-nic verify-published-nic
+.PHONY: doctor build build-host qnx-toolchain-check qnx-supervisor-binary qnx-hardware-artifacts qnx-nuttx-edu qnx-phase0-image qnx-phase0-boot qnx-supervisor-image test-qnx-supervisor qnx-deployment-images test-qnx-deployment test-qnx-replacement-startup qemu test check-recovery test-native fault-matrix ai-eval ai-ground-truth verify-evidence check-tla report demo verify-published test-native-nic verify-published-nic test-native-rollback
 
 PYTHON ?= python3
 HOST_BUILD ?= build/host
@@ -182,6 +182,10 @@ verify-evidence:
 > $(PYTHON) scripts/verify-evidence.py "$(RUN)"
 
 # Unpack the published native run and recompute its verdicts. Needs only Python 3, not QNX.
+# Driver rollback: a faulty update, the restart breaker, and the known-good fallback.
+test-native-rollback: qnx-hardware-artifacts
+> $(PYTHON) -m proof.qnx_rollback --accel "$(NATIVE_ACCEL)"
+
 # Network-card receive custody on QEMU's e1000: FIREWALL X and baseline A.
 test-native-nic: qnx-hardware-artifacts
 > $(PYTHON) -m proof.qnx_nic --accel "$(NATIVE_ACCEL)"
