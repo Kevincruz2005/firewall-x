@@ -660,19 +660,19 @@ footer code { font-size: .85rem; }
         <h4>Unsafe immediate reuse</h4>
         <ul class="facts"><li>crashes with a transfer pending: 10 of 10</li><li>reused buffer overwritten by the dead driver: 10</li><li>judge: 15 of 15 checks passed</li></ul>
         <p>A negative control: passing means the judge confirmed the corruption it expects.</p>
-        <p class="source">a-unsafe-outstanding/verdict.json</p>
+        <p class="source">a-unsafe-outstanding/verdict.json; matrix.json</p>
       </section>
       <section class="column" aria-label="Unmap and drain totals">
         <h4>Unmap and drain</h4>
         <ul class="facts"><li>crashes with a transfer pending: 10 of 10</li><li>reused buffer overwritten by the dead driver: 0</li><li>judge: 13 of 13 checks passed</li></ul>
         <p>Passing means the judge found the baseline behaved as recorded.</p>
-        <p class="source">c-dynamic-outstanding/verdict.json</p>
+        <p class="source">c-dynamic-outstanding/verdict.json; matrix.json</p>
       </section>
       <section class="column" aria-label="FIREWALL X totals">
         <h4>FIREWALL X</h4>
         <ul class="facts"><li>crashes with a transfer pending: 10 of 10</li><li>reused buffer overwritten by the dead driver: 0</li><li>judge: 21 of 21 checks passed</li></ul>
         <p>Passing means the judge found every reused buffer intact.</p>
-        <p class="source">crash-outstanding/verdict.json</p>
+        <p class="source">crash-outstanding/verdict.json; matrix.json</p>
       </section></div>
       </section>
   </section>
@@ -766,7 +766,7 @@ footer code { font-size: .85rem; }
       <section class="column" aria-label="Unmap and drain">
         <h4>Unmap and drain <span>baseline C</span></h4>
         <p class="time">host time since the emulator started: 0.801 s</p>
-        <ul class="says"><li>The death arrives as a pulse. The supervisor quarantines 3 leases.</li><li>It removes all 3 pages from the device&#x27;s IOMMU domain and waits for the engine.</li><li>No refused write to buffer 2 appears in this run&#x27;s VT-d trace, although the revoke reported success.</li><li>It does not check the device&#x27;s access itself (probes_refused=0) and reuses the pages once the engine stops.</li></ul>
+        <ul class="says"><li>The death arrives as a pulse. The supervisor quarantines 3 leases.</li><li>It asks for all 3 pages to be removed from the device&#x27;s IOMMU domain; the call reports success, but the host still sees them mapped at admitted-g2. It waits for the engine.</li><li>No refused write to buffer 2 appears in this run&#x27;s VT-d trace, although the revoke reported success.</li><li>It does not check the device&#x27;s access itself (probes_refused=0) and reuses the pages once the engine stops.</li></ul>
         <ul class="facts"><li>revoked=3</li><li>probes_refused=0</li><li>transfer pending at death: yes</li></ul>
         
         <p class="source">c-dynamic-revoke-ineffective/serial-text.log; vtd.log (no fault for buffer 2)</p>
@@ -774,7 +774,7 @@ footer code { font-size: .85rem; }
       <section class="column" aria-label="FIREWALL X">
         <h4>FIREWALL X</h4>
         <p class="time">host time since the emulator started: 3.051 s</p>
-        <ul class="says"><li>The death arrives as a pulse. The supervisor quarantines 3 leases.</li><li>It removes all 3 pages from the device&#x27;s IOMMU domain and waits for the engine.</li><li>No refused write to buffer 2 appears in this run&#x27;s VT-d trace, although the revoke reported success.</li><li>Its probe reads were not refused, so the revoke did not take effect. It switches bus mastering off, starts no replacement and holds all 3 leases in FAILED_SAFE.</li></ul>
+        <ul class="says"><li>The death arrives as a pulse. The supervisor quarantines 3 leases.</li><li>It asks for all 3 pages to be removed from the device&#x27;s IOMMU domain; the call reports success, but the host still sees them mapped at held. It waits for the engine.</li><li>No refused write to buffer 2 appears in this run&#x27;s VT-d trace, although the revoke reported success.</li><li>Its probe reads were not refused, so the revoke did not take effect. It switches bus mastering off, starts no replacement and holds all 3 leases in FAILED_SAFE.</li></ul>
         <ul class="facts"><li>revoked=3</li><li>probes_refused=0</li><li>transfer pending at death: yes</li></ul>
         
         <p class="source">revoke-ineffective/serial-text.log; vtd.log (no fault for buffer 2)</p>
@@ -895,7 +895,7 @@ footer code { font-size: .85rem; }
       <section class="column" aria-label="FIREWALL X">
         <h4>FIREWALL X</h4>
         <p class="time">host time since the emulator started: 4.171 s</p>
-        <ul class="says"><li>No replacement is started. Every lease stays held.</li><li>/dev/firewall-status: phase=failed-safe generation=1 driver=none leased=3 pool=3 bus_master=off hold_reason=revocation restarts_left=1 breaker=closed failures=0</li></ul>
+        <ul class="says"><li>There is no driver 2: the supervisor never started one, so the held state below is unchanged.</li><li>/dev/firewall-status: phase=failed-safe generation=1 driver=none leased=3 pool=3 bus_master=off hold_reason=revocation restarts_left=1 breaker=closed failures=0</li></ul>
         <ul class="facts"><li>DMA engine: idle</li><li>bus mastering: off</li></ul>
         <div class="buffers">
         <div class="buffer">
@@ -935,13 +935,13 @@ footer code { font-size: .85rem; }
         <h4>Unmap and drain</h4>
         <ul class="facts"><li>recoveries that handed out buffers the device could still reach: 10 of 10</li><li>judge: 13 of 13 checks passed</li></ul>
         <p>Passing means the judge found the baseline behaved as recorded.</p>
-        <p class="source">c-dynamic-revoke-ineffective/verdict.json</p>
+        <p class="source">c-dynamic-revoke-ineffective/verdict.json; matrix.json</p>
       </section>
       <section class="column" aria-label="FIREWALL X totals">
         <h4>FIREWALL X</h4>
         <ul class="facts"><li>hold reason: revocation</li><li>judge: 16 of 16 checks passed</li></ul>
         <p>Passing means the judge confirmed the hold, with bus mastering off.</p>
-        <p class="source">revoke-ineffective/verdict.json</p>
+        <p class="source">revoke-ineffective/verdict.json; matrix.json</p>
       </section></div>
       </section>
   </section>
@@ -1035,7 +1035,7 @@ footer code { font-size: .85rem; }
       <section class="column" aria-label="Unsafe immediate reuse">
         <h4>Unsafe immediate reuse <span>baseline A</span></h4>
         <p class="time">host time since the emulator started: 1.206 s</p>
-        <ul class="says"><li>The death arrives as a pulse. The supervisor quarantines the leases.</li><li>Nothing is revoked and the receiver keeps running: the pages are reusable at once.</li></ul>
+        <ul class="says"><li>The death arrives as a pulse. The supervisor quarantines 3 leases.</li><li>Nothing is revoked and the receiver keeps running: the pages are reusable at once.</li></ul>
         <ul class="facts"><li>revoked=0</li><li>probes_refused=0</li></ul>
         
         <p class="source">nic-a-unsafe-posted/serial-text.log; vtd.log</p>
@@ -1043,7 +1043,7 @@ footer code { font-size: .85rem; }
       <section class="column" aria-label="FIREWALL X">
         <h4>FIREWALL X</h4>
         <p class="time">host time since the emulator started: 1.184 s</p>
-        <ul class="says"><li>The death arrives as a pulse. The supervisor quarantines the leases.</li><li>It removes all 3 pages from the card&#x27;s IOMMU domain and stops the receiver.</li><li>It asks the card to read each page and sees the reads refused (VT-d refused reads per page over the run: [22, 11, 11]).</li><li>No frame from the wire reaches the IOMMU: stopping the receiver already protects the pages.</li></ul>
+        <ul class="says"><li>The death arrives as a pulse. The supervisor quarantines 3 leases.</li><li>It removes all 3 pages from the card&#x27;s IOMMU domain and stops the receiver.</li><li>It asks the card to read each page and sees all 3 reads refused (refused reads over the whole run, buffer 0: 22, buffer 1: 11, buffer 2: 11).</li><li>No frame from the wire reaches the IOMMU: stopping the receiver already protects the pages.</li></ul>
         <ul class="facts"><li>revoked=3</li><li>probes_refused=3</li></ul>
         
         <p class="source">nic-crash-posted/serial-text.log; vtd.log</p>

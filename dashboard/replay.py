@@ -224,9 +224,16 @@ def edu_retirement(column):
     late = column.late_transfer(retired["probes"] > 0)
     says = [f"The death arrives as a {notice}. The supervisor quarantines {held} leases."]
     sources = [f"{column.scenario}/serial-text.log"]
-    if retired["revoked"]:
+    after = "admitted-g2" if "admitted-g2" in column.run.checkpoints else "held"
+    effective = all(access == "-" for access in
+                    column.record(after)["access"][:oracle.POOL_PAGES])
+    if retired["revoked"] and effective:
         says.append(f"It removes all {retired['revoked']} pages from the device's IOMMU domain "
                     "and waits for the engine.")
+    elif retired["revoked"]:
+        says.append(f"It asks for all {retired['revoked']} pages to be removed from the device's "
+                    "IOMMU domain; the call reports success, but the host still sees them mapped "
+                    f"at {after}. It waits for the engine.")
     else:
         says.append("Nothing is revoked: the pages are reusable at once.")
     if late:
@@ -308,7 +315,7 @@ def scene_crash(root):
                    "Driver 2 starts",
                    "Driver 2 writes its own data into the reused buffers",
                    "Moments later, the host reads the buffers again"),
-        "summary": summary_crash,
+        "summary": summary_crash, "totals_extra": "; matrix.json",
         "summary_title": "All crashes in these runs",
     }
 
@@ -334,14 +341,20 @@ def scene_silent(root):
             return checkpoint(column, name, [says_baseline.format(access=access)], reachable)
         held, cells = column.buffers("held", never)
         bus = "off" if not held["pci"]["bus_master"] else "on"
+        if any(recorded.endswith("-g2") for recorded in column.run.order):
+            raise ValueError(f"{column.scenario}: a second driver generation was recorded")
+        first = ["No replacement is started. Every lease stays held."] if name == "admitted-g2" else \
+            ["There is no driver 2: the supervisor never started one, so the held state below "
+             "is unchanged."]
         return checkpoint(column, "held",
-                          ["No replacement is started. Every lease stays held.",
-                           f"/dev/firewall-status: {status}"],
+                          first + [f"/dev/firewall-status: {status}"],
                           note=f"The device's mapping is still there, because the revoke did not "
                                f"take effect; bus mastering is {bus}, read by the host from the "
                                "device's command register, so the device cannot use it.")
 
     def steps(column):
+        if not column.record("dying-g1")["engine_running"]:
+            raise ValueError(f"{column.scenario}: the engine was idle when driver 1 died")
         return [
             checkpoint(column, "dying-g1", ["The engine is still writing into buffer 2 when the "
                                             "process gets SIGKILL."]),
@@ -360,7 +373,7 @@ def scene_silent(root):
                    "The supervisor recovers",
                    "After recovery",
                    "The next driver's data"),
-        "summary": summary_silent,
+        "summary": summary_silent, "totals_extra": "; matrix.json",
         "summary_title": "All recoveries in these runs",
     }
 
@@ -393,14 +406,23 @@ def scene_nic(root):
 
     def recovery(column):
         retired = column.retirement()
-        says = ["The death arrives as a pulse. The supervisor quarantines the leases."]
+        notice = column.line(r"FW exit generation=1 pid=\d+ kind=unexpected signal=9 "
+                             r"notice=([a-z]+)")[0]
+        held = column.line(r"FW quarantined generation=1 held=(\d+)")[0]
+        says = [f"The death arrives as a {notice}. The supervisor quarantines {held} leases."]
+        if any(write for _, _, write in column.faults):
+            raise ValueError(f"{column.scenario}: the card has refused writes; the text says none")
         if retired["revoked"]:
+            column.line(r"FW verified generation=1 check=(revocation) backend=e1000")
             column.line(r"FW verified generation=1 check=(quiescence) backend=e1000")
             refused = nic_oracle.read_faults(column.run)
+            if retired["probes"] != oracle.POOL_PAGES or min(refused) < 1:
+                raise ValueError(f"{column.scenario}: probe reads were not all refused")
+            counts = ", ".join(f"buffer {index}: {count}" for index, count in enumerate(refused))
             says += [f"It removes all {retired['revoked']} pages from the card's IOMMU domain and "
                      "stops the receiver.",
-                     f"It asks the card to read each page and sees the reads refused "
-                     f"(VT-d refused reads per page over the run: {refused}).",
+                     f"It asks the card to read each page and sees all {retired['probes']} reads "
+                     f"refused (refused reads over the whole run, {counts}).",
                      "No frame from the wire reaches the IOMMU: stopping the receiver already "
                      "protects the pages."]
         else:
@@ -411,11 +433,16 @@ def scene_nic(root):
                          f"{column.scenario}/serial-text.log; vtd.log")
 
     def steps(column):
+        if column.line(r"FW_DRV posted generation=1 slot=(\d+)")[0] != str(oracle.VICTIM):
+            raise ValueError(f"{column.scenario}: driver 1 did not post into buffer 2")
         _, verify = column.buffers("verify-g2", overwritten(column, 2))
         hit = numbers(column.record("verify-g2")["data"][oracle.VICTIM]) if verify[oracle.VICTIM]["flag"] else []
         final = max(int(name.rsplit("-g", 1)[1]) for name in column.run.order
                     if name.startswith("received-g"))
+        # The e1000 judge reads the final receive from slot 1.
         got = numbers(column.record(f"received-g{final}")["data"][1])
+        if len(got) != 1:
+            raise ValueError(f"{column.scenario}: the final receive holds no single frame")
         return [
             checkpoint(column, "dying-g1", ["Driver 1 has posted a receive into buffer 2 and is "
                                             "killed. The host keeps sending numbered frames."],
@@ -429,7 +456,7 @@ def scene_nic(root):
                        overwritten(column, 2), engine=False),
             checkpoint(column, f"received-g{final}",
                        [f"The last driver posts a receive and gets a live frame from the host: "
-                        f"#{got[0]}." if len(got) == 1 else "No live frame received."],
+                        f"#{got[0]}."],
                        engine=False),
         ]
     return {
@@ -496,7 +523,7 @@ def render_scene(scene, number):
         <h4>{escape(column.title)}</h4>
         <ul class="facts">{items}</ul>
         <p>{escape(meaning)}</p>
-        <p class="source">{escape(column.scenario)}/verdict.json</p>
+        <p class="source">{escape(column.scenario)}/verdict.json{scene.get("totals_extra", "")}</p>
       </section>""")
     last = len(scene["titles"]) + 1
     sections.append(f"""
