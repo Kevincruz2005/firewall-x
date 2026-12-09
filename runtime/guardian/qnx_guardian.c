@@ -2,7 +2,7 @@
  * fw-qnx-guardian: a small trusted process that outlives a DMA owner.
  *
  * It launches the process that owns a PCI function (the FIREWALL X supervisor, or an
- * unmodified driver such as devb-nvme), waits for that process to end, and then clears
+ * unmodified third-party driver), waits for that process to end, and then clears
  * Bus Master Enable on the function so the device can no longer start memory writes.
  *
  * Why it exists: when the process holding the SMMUMAN object dies, SMMUMAN switches the
@@ -12,7 +12,7 @@
  * then, from pci-server, and never shares it with a live owner.
  *
  * It never touches the device while the owner still exists. An owner that daemonizes
- * (QNX's devb-* drivers detach from their parent but keep their process ID) ends the
+ * (it detaches from its parent but keeps its process ID) ends the
  * wait for the child without dying; the guardian then follows the same process ID through
  * the kernel's process-death notification instead.
  *
