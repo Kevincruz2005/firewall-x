@@ -21,7 +21,9 @@ enum {
     DISABLE_MS = 2000,
     TRANSMIT_MS = 1000,
     PROBE_MS = 1000,
-    PROBE_BYTES = 60,
+    /* One byte: if a revoke silently failed, the probe puts at most this much of the
+     * page on the wire before the hold. A refused read transmits zeros. */
+    PROBE_BYTES = 1,
     CANARY_FILL = 0xc5
 };
 
