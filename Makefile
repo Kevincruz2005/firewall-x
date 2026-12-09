@@ -196,13 +196,15 @@ verify-published:
 > rm -rf "$(PUBLISHED_DIR)" && mkdir -p "$(PUBLISHED_DIR)"
 > tar -xJf evidence/native/$(PUBLISHED_RUN).tar.xz -C "$(PUBLISHED_DIR)"
 > $(PYTHON) scripts/verify-evidence.py "$(PUBLISHED_DIR)/$(PUBLISHED_RUN)"
-> $(PYTHON) -m dashboard.replay "$(PUBLISHED_DIR)/$(PUBLISHED_RUN)" --check
+> tar -xJf evidence/native/$(PUBLISHED_NIC_RUN).tar.xz -C "$(PUBLISHED_DIR)"
+> $(PYTHON) -m dashboard.replay "$(PUBLISHED_DIR)/$(PUBLISHED_RUN)" "$(PUBLISHED_DIR)/$(PUBLISHED_NIC_RUN)" --check
 
-# Rebuild docs/replay.html, one recorded crash step by step, from the published full run.
+# Rebuild docs/replay.html, recorded crashes step by step, from the published runs.
 replay:
-> rm -rf "$(PUBLISHED_DIR)/$(PUBLISHED_RUN)" && mkdir -p "$(PUBLISHED_DIR)"
+> rm -rf "$(PUBLISHED_DIR)/$(PUBLISHED_RUN)" "$(PUBLISHED_DIR)/$(PUBLISHED_NIC_RUN)" && mkdir -p "$(PUBLISHED_DIR)"
 > tar -xJf evidence/native/$(PUBLISHED_RUN).tar.xz -C "$(PUBLISHED_DIR)"
-> $(PYTHON) -m dashboard.replay "$(PUBLISHED_DIR)/$(PUBLISHED_RUN)"
+> tar -xJf evidence/native/$(PUBLISHED_NIC_RUN).tar.xz -C "$(PUBLISHED_DIR)"
+> $(PYTHON) -m dashboard.replay "$(PUBLISHED_DIR)/$(PUBLISHED_RUN)" "$(PUBLISHED_DIR)/$(PUBLISHED_NIC_RUN)"
 
 PUBLISHED_NIC_RUN ?= nic-full-bd95a5d
 PUBLISHED_ROLLBACK_RUN ?= rollback-f569886

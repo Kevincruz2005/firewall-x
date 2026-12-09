@@ -15,7 +15,7 @@ Recompute every verdict of the full run with Python 3 only:
 make verify-published
 ```
 
-It unpacks the archive into `build/published/` and runs `scripts/verify-evidence.py`, which judges each scenario again from the recorded dumps and traces and prints `VERIFIED` when every verdict and all 19 mandatory rows match. It shows that the recorded evidence supports the verdicts; it cannot prove the evidence came from a real run. It then checks that `docs/replay.html`, which steps through the first crash of `crash-outstanding` beside `a-unsafe-outstanding`, is exactly what `make replay` builds from this archive.
+It unpacks the archive into `build/published/` and runs `scripts/verify-evidence.py`, which judges each scenario again from the recorded dumps and traces and prints `VERIFIED` when every verdict and all 19 mandatory rows match. It shows that the recorded evidence supports the verdicts; it cannot prove the evidence came from a real run. It then checks that `docs/replay.html` is exactly what `make replay` builds from this archive and `nic-full-bd95a5d`. The page steps through the first crash of `a-unsafe-outstanding`, `c-dynamic-outstanding` and `crash-outstanding`; of `c-dynamic-revoke-ineffective` and `revoke-ineffective`; and of `nic-a-unsafe-posted` and `nic-crash-posted`.
 
 The network-card run is checked the same way with `make verify-published-nic`, which unpacks it and runs `python3 -m proof.qnx_nic --verify`: every scenario of the catalogue must be present, pass, and match its recorded verdict. The rollback run is checked with `make verify-published-rollback` in the same way.
 

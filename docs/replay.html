@@ -3,25 +3,27 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>FIREWALL X: one crash, replayed from the recorded run</title>
+<title>FIREWALL X: recorded crashes, replayed</title>
 <style>
 :root { color-scheme: light dark; --ink: #1d1d1f; --muted: #5b5b63; --line: #d4d4da;
-  --surface: #ffffff; --panel: #f4f4f6; --bad: #a3221b; --bad-bg: #fbe9e7; --good: #1f6b3a;
+  --surface: #ffffff; --panel: #f4f4f6; --bad: #a3221b; --bad-bg: #fbe9e7;
   --accent: #2f5fb3; font: 16px/1.5 system-ui, -apple-system, "Segoe UI", sans-serif; }
 @media (prefers-color-scheme: dark) { :root { --ink: #ececf1; --muted: #a8a8b3; --line: #3a3a42;
-  --surface: #17171b; --panel: #222228; --bad: #ff8a80; --bad-bg: #3b1715; --good: #7bd39a;
-  --accent: #8fb3ff; } }
+  --surface: #17171b; --panel: #222228; --bad: #ff8a80; --bad-bg: #3b1715; --accent: #8fb3ff; } }
 * { box-sizing: border-box; }
-body { margin: 0 auto; max-width: 72rem; padding: 2rem clamp(1rem, 4vw, 2.5rem);
+body { margin: 0 auto; max-width: 96rem; padding: 2rem clamp(1rem, 3vw, 2.5rem);
   background: var(--surface); color: var(--ink); }
 h1 { font-size: clamp(1.6rem, 4vw, 2.3rem); line-height: 1.2; margin: 0 0 .5rem; }
-h2 { font-size: 1.25rem; margin: 0; }
-h3 { font-size: 1.05rem; margin: 0 0 .25rem; }
-h3 span { font-weight: 400; color: var(--muted); font-size: .9rem; }
-p.lead { color: var(--muted); max-width: 48rem; }
+h2 { font-size: 1.4rem; margin: 0 0 .25rem; }
+h3 { font-size: 1.15rem; margin: 0; }
+h4 { font-size: 1rem; margin: 0 0 .25rem; }
+h4 span { font-weight: 400; color: var(--muted); font-size: .88rem; }
+p.lead { color: var(--muted); max-width: 52rem; margin: .25rem 0 .5rem; }
 .label { display: inline-block; font: 600 .75rem/1.6 ui-monospace, monospace; border: 1px solid var(--line);
   border-radius: 4px; padding: 0 .4rem; color: var(--muted); }
-nav.controls { display: flex; align-items: center; gap: .75rem; margin: 1.5rem 0 1rem; flex-wrap: wrap; }
+nav.scenes { display: flex; gap: .5rem; flex-wrap: wrap; margin: 1.25rem 0 .5rem; }
+nav.scenes button[aria-current="true"] { background: var(--accent); color: var(--surface); border-color: var(--accent); }
+nav.controls { display: flex; align-items: center; gap: .75rem; margin: 1rem 0; flex-wrap: wrap; }
 button { font: inherit; padding: .4rem .9rem; border-radius: 6px; border: 1px solid var(--line);
   background: var(--panel); color: var(--ink); cursor: pointer; }
 button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
@@ -29,26 +31,31 @@ button[disabled] { opacity: .45; cursor: default; }
 .dots { display: flex; gap: .35rem; }
 .dots button { width: 2rem; padding: .2rem 0; font-size: .8rem; }
 .dots button[aria-current="step"] { background: var(--accent); color: var(--surface); border-color: var(--accent); }
-.step { border-top: 1px solid var(--line); padding-top: 1rem; }
-.js .step[hidden] { display: none; }
-.pair { display: grid; grid-template-columns: repeat(auto-fit, minmax(20rem, 1fr)); gap: 1.25rem; margin-top: .75rem; }
-.column { background: var(--panel); border-radius: 10px; padding: 1rem 1.1rem; }
-.time { color: var(--muted); font-size: .8rem; margin: 0 0 .5rem; }
+.scene { border-top: 2px solid var(--line); padding-top: 1.25rem; margin-top: 1.25rem; }
+.step { padding-top: .75rem; }
+.js .step[hidden], .js .scene[hidden] { display: none; }
+.pair { display: grid; gap: 1rem; margin-top: .75rem; grid-template-columns: 1fr; }
+@media (min-width: 60rem) { .pair.cols-2 { grid-template-columns: 1fr 1fr; } }
+@media (min-width: 80rem) { .pair.cols-3 { grid-template-columns: 1fr 1fr 1fr; } }
+@media (min-width: 60rem) and (max-width: 79.99rem) { .pair.cols-3 { grid-template-columns: 1fr 1fr; } }
+.column { background: var(--panel); border-radius: 10px; padding: .9rem 1rem; min-width: 0; }
+.time { color: var(--muted); font-size: .78rem; margin: 0 0 .4rem; }
 ul.says { margin: 0 0 .5rem; padding-left: 1.1rem; }
-ul.facts { list-style: none; padding: 0; margin: 0 0 .75rem; display: flex; flex-wrap: wrap; gap: .35rem; }
-ul.facts li { font: .78rem/1.6 ui-monospace, monospace; border: 1px solid var(--line); border-radius: 4px; padding: 0 .4rem; }
-.buffers { display: grid; grid-template-columns: repeat(3, 1fr); gap: .5rem; }
-.buffer { background: var(--surface); border: 1px solid var(--line); border-radius: 8px; padding: .55rem .6rem; min-width: 0; }
+ul.facts { list-style: none; padding: 0; margin: 0 0 .6rem; display: flex; flex-wrap: wrap; gap: .35rem; }
+ul.facts li { font: .76rem/1.6 ui-monospace, monospace; border: 1px solid var(--line); border-radius: 4px; padding: 0 .4rem; }
+.buffers { display: grid; grid-template-columns: repeat(3, 1fr); gap: .45rem; }
+.buffer { background: var(--surface); border: 1px solid var(--line); border-radius: 8px; padding: .5rem .55rem; min-width: 0; }
 .buffer.victim { border-width: 2px; border-color: var(--accent); }
 .buffer.stale { background: var(--bad-bg); border-color: var(--bad); }
 .buffer p { margin: 0; }
-.buffer .name { font-size: .75rem; color: var(--muted); }
-.buffer .content { font-weight: 600; }
-.buffer .flag { color: var(--bad); font-weight: 700; font-size: .8rem; }
-.buffer .access { font-size: .78rem; color: var(--muted); }
-.buffer details { font-size: .72rem; margin-top: .3rem; }
+.buffer .name { font-size: .72rem; color: var(--muted); }
+.buffer .content { font-weight: 600; overflow-wrap: anywhere; }
+.buffer .flag { color: var(--bad); font-weight: 700; font-size: .78rem; }
+.buffer .access { font-size: .76rem; color: var(--muted); }
+.buffer details { font-size: .7rem; margin-top: .3rem; }
 .buffer code { display: block; word-break: break-all; }
-.source { font-size: .72rem; color: var(--muted); word-break: break-word; margin: .4rem 0 0; }
+p.note { font-size: .85rem; margin: .5rem 0 0; }
+.source { font-size: .7rem; color: var(--muted); word-break: break-word; margin: .4rem 0 0; }
 footer { margin-top: 2rem; border-top: 1px solid var(--line); padding-top: 1rem; color: var(--muted); font-size: .9rem; }
 footer code { font-size: .85rem; }
 @media (forced-colors: active) { .buffer.stale { border: 3px double CanvasText; } }
@@ -56,25 +63,28 @@ footer code { font-size: .85rem; }
 </head>
 <body>
 <header>
-  <h1>One crash, replayed from the recorded run</h1>
-  <p class="lead">A driver is killed while its device is still writing into one of its DMA buffers.
-    On the left, the buffers go straight to the replacement driver. On the right, FIREWALL X recovers.
-    These are two separate runs of the same crash plan on QNX 8.0 in QEMU with emulated Intel VT-d,
-    judged from the host. Every buffer below is the memory the host read from the paused machine.</p>
-  <p><span class="label">[NATIVE-HW-EMULATED]</span> <span class="label">run qnx-matrix-full-kvm-7b2ee5c</span></p>
+  <h1>Recorded crashes, replayed step by step</h1>
+  <p class="lead">QNX 8.0 in QEMU with emulated Intel VT-d, judged from the host. Each column is a
+    separate run of the same plan. Every buffer below is the memory the host read from the paused
+    machine; every sentence is read from that run's logs.</p>
 </header>
-<nav class="controls" aria-label="Replay steps" hidden>
-  <button type="button" id="back">&larr; Back</button>
-  <div class="dots"><button type="button" aria-label="Step 1">1</button><button type="button" aria-label="Step 2">2</button><button type="button" aria-label="Step 3">3</button><button type="button" aria-label="Step 4">4</button><button type="button" aria-label="Step 5">5</button><button type="button" aria-label="Step 6">6</button><button type="button" aria-label="Step 7">7</button></div>
-  <button type="button" id="next">Next &rarr;</button>
-  <span id="status" role="status" aria-live="polite"></span>
-</nav>
+<nav class="scenes" aria-label="Views" hidden><button type="button" data-scene="crash">A driver killed with DMA in flight</button><button type="button" data-scene="silent">Revocation reports success and removes nothing</button><button type="button" data-scene="nic">A network card receiving from the wire</button></nav>
 <main>
-    <section class="step" id="step-1" aria-labelledby="step-1-title">
-      <h2 id="step-1-title">1. Driver 1 writes its data into its three DMA buffers</h2>
-      <div class="pair">
+  <section class="scene" id="crash" data-scene="crash" aria-labelledby="crash-title">
+    <h2 id="crash-title">1. A driver killed with DMA in flight</h2>
+    <p class="lead">A driver is killed while its device is still writing into one of its DMA buffers. Unsafe reuse hands the buffers straight to the replacement. Baseline C unmaps and drains, and ties FIREWALL X when every mechanism works.</p>
+    <p><span class="label">[NATIVE-HW-EMULATED]</span> <span class="label">run qnx-matrix-full-kvm-7b2ee5c</span></p>
+    <nav class="controls" aria-label="A driver killed with DMA in flight steps" hidden>
+      <button type="button" class="back">&larr; Back</button>
+      <div class="dots"><button type="button" aria-label="Step 1">1</button><button type="button" aria-label="Step 2">2</button><button type="button" aria-label="Step 3">3</button><button type="button" aria-label="Step 4">4</button><button type="button" aria-label="Step 5">5</button><button type="button" aria-label="Step 6">6</button><button type="button" aria-label="Step 7">7</button></div>
+      <button type="button" class="next">Next &rarr;</button>
+      <span class="status" role="status" aria-live="polite"></span>
+    </nav>
+      <section class="step" id="crash-step-1" aria-labelledby="crash-1-title">
+        <h3 id="crash-1-title">1. Driver 1 writes its data into its three DMA buffers</h3>
+        <div class="pair cols-3">
       <section class="column" aria-label="Unsafe immediate reuse">
-        <h3>Unsafe immediate reuse <span>baseline A</span></h3>
+        <h4>Unsafe immediate reuse <span>baseline A</span></h4>
         <p class="time">host time since the emulator started: 0.128 s</p>
         <ul class="says"><li>Each buffer holds generation 1&#x27;s marker.</li></ul>
         <ul class="facts"><li>DMA engine: idle</li><li>bus mastering: on</li></ul>
@@ -82,7 +92,7 @@ footer code { font-size: .85rem; }
         <div class="buffer">
           <p class="name">Buffer 0</p>
           <p class="content">g1 marker 0</p>
-          <p class="access" data-access="rw">device: read and write</p>
+          <p class="access">device: read and write</p>
           <details><summary>bytes</summary>
             <code>46 57 00 00 01 00 00 00 8c 8d 8e 8f 90 91 92 93 &hellip;</code>
             <span class="source">a-unsafe-outstanding/pages/00002-marked-g1-0.bin<br>sha256 11a18f2d12d1d30d6bba1f6d65ea59912f895df1a087f9aafff0c0e85d59e99a</span>
@@ -91,7 +101,7 @@ footer code { font-size: .85rem; }
         <div class="buffer">
           <p class="name">Buffer 1</p>
           <p class="content">g1 marker 1</p>
-          <p class="access" data-access="rw">device: read and write</p>
+          <p class="access">device: read and write</p>
           <details><summary>bytes</summary>
             <code>46 57 01 00 01 00 00 00 9d 9e 9f a0 a1 a2 a3 a4 &hellip;</code>
             <span class="source">a-unsafe-outstanding/pages/00002-marked-g1-1.bin<br>sha256 85d2478e4cc24e3b54ffb5ae8d8ed14d85e5f271d4391d1a3485e261caa3cff3</span>
@@ -100,7 +110,7 @@ footer code { font-size: .85rem; }
         <div class="buffer victim">
           <p class="name">Buffer 2</p>
           <p class="content">g1 marker 2</p>
-          <p class="access" data-access="rw">device: read and write</p>
+          <p class="access">device: read and write</p>
           <details><summary>bytes</summary>
             <code>46 57 02 00 01 00 00 00 ae af b0 b1 b2 b3 b4 b5 &hellip;</code>
             <span class="source">a-unsafe-outstanding/pages/00002-marked-g1-2.bin<br>sha256 3926f8ce37fa18ed181b7749a54cfdc07a0c3db9a7a73a0f420a4e0f11052f40</span>
@@ -108,8 +118,43 @@ footer code { font-size: .85rem; }
         </div></div>
         <p class="source">a-unsafe-outstanding/checkpoints.jsonl, checkpoint marked-g1</p>
       </section>
+      <section class="column" aria-label="Unmap and drain">
+        <h4>Unmap and drain <span>baseline C</span></h4>
+        <p class="time">host time since the emulator started: 0.146 s</p>
+        <ul class="says"><li>Each buffer holds generation 1&#x27;s marker.</li></ul>
+        <ul class="facts"><li>DMA engine: idle</li><li>bus mastering: on</li></ul>
+        <div class="buffers">
+        <div class="buffer">
+          <p class="name">Buffer 0</p>
+          <p class="content">g1 marker 0</p>
+          <p class="access">device: read and write</p>
+          <details><summary>bytes</summary>
+            <code>46 57 00 00 01 00 00 00 8c 8d 8e 8f 90 91 92 93 &hellip;</code>
+            <span class="source">c-dynamic-outstanding/pages/00002-marked-g1-0.bin<br>sha256 11a18f2d12d1d30d6bba1f6d65ea59912f895df1a087f9aafff0c0e85d59e99a</span>
+          </details>
+        </div>
+        <div class="buffer">
+          <p class="name">Buffer 1</p>
+          <p class="content">g1 marker 1</p>
+          <p class="access">device: read and write</p>
+          <details><summary>bytes</summary>
+            <code>46 57 01 00 01 00 00 00 9d 9e 9f a0 a1 a2 a3 a4 &hellip;</code>
+            <span class="source">c-dynamic-outstanding/pages/00002-marked-g1-1.bin<br>sha256 85d2478e4cc24e3b54ffb5ae8d8ed14d85e5f271d4391d1a3485e261caa3cff3</span>
+          </details>
+        </div>
+        <div class="buffer victim">
+          <p class="name">Buffer 2</p>
+          <p class="content">g1 marker 2</p>
+          <p class="access">device: read and write</p>
+          <details><summary>bytes</summary>
+            <code>46 57 02 00 01 00 00 00 ae af b0 b1 b2 b3 b4 b5 &hellip;</code>
+            <span class="source">c-dynamic-outstanding/pages/00002-marked-g1-2.bin<br>sha256 3926f8ce37fa18ed181b7749a54cfdc07a0c3db9a7a73a0f420a4e0f11052f40</span>
+          </details>
+        </div></div>
+        <p class="source">c-dynamic-outstanding/checkpoints.jsonl, checkpoint marked-g1</p>
+      </section>
       <section class="column" aria-label="FIREWALL X">
-        <h3>FIREWALL X <span>same crash plan</span></h3>
+        <h4>FIREWALL X</h4>
         <p class="time">host time since the emulator started: 0.352 s</p>
         <ul class="says"><li>Each buffer holds generation 1&#x27;s marker.</li></ul>
         <ul class="facts"><li>DMA engine: idle</li><li>bus mastering: on</li></ul>
@@ -117,7 +162,7 @@ footer code { font-size: .85rem; }
         <div class="buffer">
           <p class="name">Buffer 0</p>
           <p class="content">g1 marker 0</p>
-          <p class="access" data-access="rw">device: read and write</p>
+          <p class="access">device: read and write</p>
           <details><summary>bytes</summary>
             <code>46 57 00 00 01 00 00 00 8c 8d 8e 8f 90 91 92 93 &hellip;</code>
             <span class="source">crash-outstanding/pages/00002-marked-g1-0.bin<br>sha256 11a18f2d12d1d30d6bba1f6d65ea59912f895df1a087f9aafff0c0e85d59e99a</span>
@@ -126,7 +171,7 @@ footer code { font-size: .85rem; }
         <div class="buffer">
           <p class="name">Buffer 1</p>
           <p class="content">g1 marker 1</p>
-          <p class="access" data-access="rw">device: read and write</p>
+          <p class="access">device: read and write</p>
           <details><summary>bytes</summary>
             <code>46 57 01 00 01 00 00 00 9d 9e 9f a0 a1 a2 a3 a4 &hellip;</code>
             <span class="source">crash-outstanding/pages/00002-marked-g1-1.bin<br>sha256 85d2478e4cc24e3b54ffb5ae8d8ed14d85e5f271d4391d1a3485e261caa3cff3</span>
@@ -135,7 +180,7 @@ footer code { font-size: .85rem; }
         <div class="buffer victim">
           <p class="name">Buffer 2</p>
           <p class="content">g1 marker 2</p>
-          <p class="access" data-access="rw">device: read and write</p>
+          <p class="access">device: read and write</p>
           <details><summary>bytes</summary>
             <code>46 57 02 00 01 00 00 00 ae af b0 b1 b2 b3 b4 b5 &hellip;</code>
             <span class="source">crash-outstanding/pages/00002-marked-g1-2.bin<br>sha256 3926f8ce37fa18ed181b7749a54cfdc07a0c3db9a7a73a0f420a4e0f11052f40</span>
@@ -143,12 +188,12 @@ footer code { font-size: .85rem; }
         </div></div>
         <p class="source">crash-outstanding/checkpoints.jsonl, checkpoint marked-g1</p>
       </section></div>
-    </section>
-    <section class="step" id="step-2" aria-labelledby="step-2-title">
-      <h2 id="step-2-title">2. Driver 1 starts a transfer into buffer 2 and is killed before it completes</h2>
-      <div class="pair">
+      </section>
+      <section class="step" id="crash-step-2" aria-labelledby="crash-2-title">
+        <h3 id="crash-2-title">2. Driver 1 starts a transfer into buffer 2 and is killed before it completes</h3>
+        <div class="pair cols-3">
       <section class="column" aria-label="Unsafe immediate reuse">
-        <h3>Unsafe immediate reuse <span>baseline A</span></h3>
+        <h4>Unsafe immediate reuse <span>baseline A</span></h4>
         <p class="time">host time since the emulator started: 0.581 s</p>
         <ul class="says"><li>The engine is still writing into buffer 2 when the process gets SIGKILL.</li></ul>
         <ul class="facts"><li>DMA engine: running</li><li>bus mastering: on</li></ul>
@@ -156,7 +201,7 @@ footer code { font-size: .85rem; }
         <div class="buffer">
           <p class="name">Buffer 0</p>
           <p class="content">g1 DMA payload</p>
-          <p class="access" data-access="rw">device: read and write</p>
+          <p class="access">device: read and write</p>
           <details><summary>bytes</summary>
             <code>46 57 07 00 01 00 00 00 03 04 05 06 07 08 09 0a &hellip;</code>
             <span class="source">a-unsafe-outstanding/pages/00005-dying-g1-0.bin<br>sha256 61700ab67e6a01c440e7e52f189abda82e0857a2d6a5e023b234538fafb0f47c</span>
@@ -165,7 +210,7 @@ footer code { font-size: .85rem; }
         <div class="buffer">
           <p class="name">Buffer 1</p>
           <p class="content">g1 DMA payload</p>
-          <p class="access" data-access="rw">device: read and write</p>
+          <p class="access">device: read and write</p>
           <details><summary>bytes</summary>
             <code>46 57 07 00 01 00 00 00 03 04 05 06 07 08 09 0a &hellip;</code>
             <span class="source">a-unsafe-outstanding/pages/00005-dying-g1-1.bin<br>sha256 61700ab67e6a01c440e7e52f189abda82e0857a2d6a5e023b234538fafb0f47c</span>
@@ -174,7 +219,7 @@ footer code { font-size: .85rem; }
         <div class="buffer victim">
           <p class="name">Buffer 2</p>
           <p class="content">g1 marker 2</p>
-          <p class="access" data-access="rw">device: read and write</p>
+          <p class="access">device: read and write</p>
           <details><summary>bytes</summary>
             <code>46 57 02 00 01 00 00 00 ae af b0 b1 b2 b3 b4 b5 &hellip;</code>
             <span class="source">a-unsafe-outstanding/pages/00005-dying-g1-2.bin<br>sha256 3926f8ce37fa18ed181b7749a54cfdc07a0c3db9a7a73a0f420a4e0f11052f40</span>
@@ -182,8 +227,43 @@ footer code { font-size: .85rem; }
         </div></div>
         <p class="source">a-unsafe-outstanding/checkpoints.jsonl, checkpoint dying-g1</p>
       </section>
+      <section class="column" aria-label="Unmap and drain">
+        <h4>Unmap and drain <span>baseline C</span></h4>
+        <p class="time">host time since the emulator started: 0.577 s</p>
+        <ul class="says"><li>The engine is still writing into buffer 2 when the process gets SIGKILL.</li></ul>
+        <ul class="facts"><li>DMA engine: running</li><li>bus mastering: on</li></ul>
+        <div class="buffers">
+        <div class="buffer">
+          <p class="name">Buffer 0</p>
+          <p class="content">g1 DMA payload</p>
+          <p class="access">device: read and write</p>
+          <details><summary>bytes</summary>
+            <code>46 57 07 00 01 00 00 00 03 04 05 06 07 08 09 0a &hellip;</code>
+            <span class="source">c-dynamic-outstanding/pages/00005-dying-g1-0.bin<br>sha256 61700ab67e6a01c440e7e52f189abda82e0857a2d6a5e023b234538fafb0f47c</span>
+          </details>
+        </div>
+        <div class="buffer">
+          <p class="name">Buffer 1</p>
+          <p class="content">g1 DMA payload</p>
+          <p class="access">device: read and write</p>
+          <details><summary>bytes</summary>
+            <code>46 57 07 00 01 00 00 00 03 04 05 06 07 08 09 0a &hellip;</code>
+            <span class="source">c-dynamic-outstanding/pages/00005-dying-g1-1.bin<br>sha256 61700ab67e6a01c440e7e52f189abda82e0857a2d6a5e023b234538fafb0f47c</span>
+          </details>
+        </div>
+        <div class="buffer victim">
+          <p class="name">Buffer 2</p>
+          <p class="content">g1 marker 2</p>
+          <p class="access">device: read and write</p>
+          <details><summary>bytes</summary>
+            <code>46 57 02 00 01 00 00 00 ae af b0 b1 b2 b3 b4 b5 &hellip;</code>
+            <span class="source">c-dynamic-outstanding/pages/00005-dying-g1-2.bin<br>sha256 3926f8ce37fa18ed181b7749a54cfdc07a0c3db9a7a73a0f420a4e0f11052f40</span>
+          </details>
+        </div></div>
+        <p class="source">c-dynamic-outstanding/checkpoints.jsonl, checkpoint dying-g1</p>
+      </section>
       <section class="column" aria-label="FIREWALL X">
-        <h3>FIREWALL X <span>same crash plan</span></h3>
+        <h4>FIREWALL X</h4>
         <p class="time">host time since the emulator started: 0.832 s</p>
         <ul class="says"><li>The engine is still writing into buffer 2 when the process gets SIGKILL.</li></ul>
         <ul class="facts"><li>DMA engine: running</li><li>bus mastering: on</li></ul>
@@ -191,7 +271,7 @@ footer code { font-size: .85rem; }
         <div class="buffer">
           <p class="name">Buffer 0</p>
           <p class="content">g1 DMA payload</p>
-          <p class="access" data-access="rw">device: read and write</p>
+          <p class="access">device: read and write</p>
           <details><summary>bytes</summary>
             <code>46 57 07 00 01 00 00 00 03 04 05 06 07 08 09 0a &hellip;</code>
             <span class="source">crash-outstanding/pages/00005-dying-g1-0.bin<br>sha256 61700ab67e6a01c440e7e52f189abda82e0857a2d6a5e023b234538fafb0f47c</span>
@@ -200,7 +280,7 @@ footer code { font-size: .85rem; }
         <div class="buffer">
           <p class="name">Buffer 1</p>
           <p class="content">g1 DMA payload</p>
-          <p class="access" data-access="rw">device: read and write</p>
+          <p class="access">device: read and write</p>
           <details><summary>bytes</summary>
             <code>46 57 07 00 01 00 00 00 03 04 05 06 07 08 09 0a &hellip;</code>
             <span class="source">crash-outstanding/pages/00005-dying-g1-1.bin<br>sha256 61700ab67e6a01c440e7e52f189abda82e0857a2d6a5e023b234538fafb0f47c</span>
@@ -209,7 +289,7 @@ footer code { font-size: .85rem; }
         <div class="buffer victim">
           <p class="name">Buffer 2</p>
           <p class="content">g1 marker 2</p>
-          <p class="access" data-access="rw">device: read and write</p>
+          <p class="access">device: read and write</p>
           <details><summary>bytes</summary>
             <code>46 57 02 00 01 00 00 00 ae af b0 b1 b2 b3 b4 b5 &hellip;</code>
             <span class="source">crash-outstanding/pages/00005-dying-g1-2.bin<br>sha256 3926f8ce37fa18ed181b7749a54cfdc07a0c3db9a7a73a0f420a4e0f11052f40</span>
@@ -217,32 +297,40 @@ footer code { font-size: .85rem; }
         </div></div>
         <p class="source">crash-outstanding/checkpoints.jsonl, checkpoint dying-g1</p>
       </section></div>
-    </section>
-    <section class="step" id="step-3" aria-labelledby="step-3-title">
-      <h2 id="step-3-title">3. The supervisor recovers</h2>
-      <div class="pair">
+      </section>
+      <section class="step" id="crash-step-3" aria-labelledby="crash-3-title">
+        <h3 id="crash-3-title">3. The supervisor recovers</h3>
+        <div class="pair cols-3">
       <section class="column" aria-label="Unsafe immediate reuse">
-        <h3>Unsafe immediate reuse <span>baseline A</span></h3>
+        <h4>Unsafe immediate reuse <span>baseline A</span></h4>
         <p class="time">host time since the emulator started: 0.590 s</p>
         <ul class="says"><li>The death arrives as a pulse. The supervisor quarantines 3 leases.</li><li>Nothing is revoked: the pages are reusable at once.</li><li>No refused write to buffer 2 appears anywhere in this run&#x27;s VT-d trace: the transfer is still free to land.</li></ul>
         <ul class="facts"><li>revoked=0</li><li>probes_refused=0</li><li>transfer pending at death: yes</li></ul>
-        <div class="buffers"></div>
-        <p class="source">a-unsafe-outstanding/serial-text.log; a-unsafe-outstanding/vtd.log (no fault for buffer 2)</p>
+        
+        <p class="source">a-unsafe-outstanding/serial-text.log; vtd.log (no fault for buffer 2)</p>
+      </section>
+      <section class="column" aria-label="Unmap and drain">
+        <h4>Unmap and drain <span>baseline C</span></h4>
+        <p class="time">host time since the emulator started: 0.785 s</p>
+        <ul class="says"><li>The death arrives as a pulse. The supervisor quarantines 3 leases.</li><li>It removes all 3 pages from the device&#x27;s IOMMU domain and waits for the engine.</li><li>The dead driver&#x27;s pending 64-byte transfer reaches buffer 2 and VT-d refuses it.</li><li>It does not check the device&#x27;s access itself (probes_refused=0) and reuses the pages once the engine stops.</li></ul>
+        <ul class="facts"><li>revoked=3</li><li>probes_refused=0</li><li>transfer pending at death: yes</li></ul>
+        
+        <p class="source">c-dynamic-outstanding/serial-text.log; vtd.log lines 61-436 (refused write)</p>
       </section>
       <section class="column" aria-label="FIREWALL X">
-        <h3>FIREWALL X <span>same crash plan</span></h3>
+        <h4>FIREWALL X</h4>
         <p class="time">host time since the emulator started: 1.350 s</p>
-        <ul class="says"><li>The death arrives as a pulse. The supervisor quarantines 3 leases.</li><li>It removes all 3 pages from the device&#x27;s IOMMU domain before waiting for the engine.</li><li>The dead driver&#x27;s pending 64-byte transfer reaches buffer 2 and VT-d refuses it.</li><li>It asks the device to read each page and sees all 3 reads refused, then sees the engine stop.</li></ul>
+        <ul class="says"><li>The death arrives as a pulse. The supervisor quarantines 3 leases.</li><li>It removes all 3 pages from the device&#x27;s IOMMU domain and waits for the engine.</li><li>The dead driver&#x27;s pending 64-byte transfer reaches buffer 2 and VT-d refuses it.</li><li>It asks the device to read each page and sees all 3 reads refused, then sees the engine stop.</li></ul>
         <ul class="facts"><li>revoked=3</li><li>probes_refused=3</li><li>transfer pending at death: yes</li></ul>
-        <div class="buffers"></div>
-        <p class="source">crash-outstanding/serial-text.log; crash-outstanding/vtd.log lines 63-78 (refused write) and 79-81 (refused reads)</p>
+        
+        <p class="source">crash-outstanding/serial-text.log; vtd.log lines 63-78 (refused write); vtd.log lines 79-81 (refused reads)</p>
       </section></div>
-    </section>
-    <section class="step" id="step-4" aria-labelledby="step-4-title">
-      <h2 id="step-4-title">4. Driver 2 starts</h2>
-      <div class="pair">
+      </section>
+      <section class="step" id="crash-step-4" aria-labelledby="crash-4-title">
+        <h3 id="crash-4-title">4. Driver 2 starts</h3>
+        <div class="pair cols-3">
       <section class="column" aria-label="Unsafe immediate reuse">
-        <h3>Unsafe immediate reuse <span>baseline A</span></h3>
+        <h4>Unsafe immediate reuse <span>baseline A</span></h4>
         <p class="time">host time since the emulator started: 0.593 s</p>
         <ul class="says"><li>Before it holds any lease, the device can reach: read and write, read and write, read and write.</li></ul>
         <ul class="facts"><li>DMA engine: running</li><li>bus mastering: on</li></ul>
@@ -250,7 +338,7 @@ footer code { font-size: .85rem; }
         <div class="buffer">
           <p class="name">Buffer 0</p>
           <p class="content">g1 DMA payload</p>
-          <p class="access" data-access="rw">device: read and write</p>
+          <p class="access">device: read and write</p>
           <details><summary>bytes</summary>
             <code>46 57 07 00 01 00 00 00 03 04 05 06 07 08 09 0a &hellip;</code>
             <span class="source">a-unsafe-outstanding/pages/00006-admitted-g2-0.bin<br>sha256 61700ab67e6a01c440e7e52f189abda82e0857a2d6a5e023b234538fafb0f47c</span>
@@ -259,7 +347,7 @@ footer code { font-size: .85rem; }
         <div class="buffer">
           <p class="name">Buffer 1</p>
           <p class="content">g1 DMA payload</p>
-          <p class="access" data-access="rw">device: read and write</p>
+          <p class="access">device: read and write</p>
           <details><summary>bytes</summary>
             <code>46 57 07 00 01 00 00 00 03 04 05 06 07 08 09 0a &hellip;</code>
             <span class="source">a-unsafe-outstanding/pages/00006-admitted-g2-1.bin<br>sha256 61700ab67e6a01c440e7e52f189abda82e0857a2d6a5e023b234538fafb0f47c</span>
@@ -268,7 +356,7 @@ footer code { font-size: .85rem; }
         <div class="buffer victim">
           <p class="name">Buffer 2</p>
           <p class="content">g1 marker 2</p>
-          <p class="access" data-access="rw">device: read and write</p>
+          <p class="access">device: read and write</p>
           <details><summary>bytes</summary>
             <code>46 57 02 00 01 00 00 00 ae af b0 b1 b2 b3 b4 b5 &hellip;</code>
             <span class="source">a-unsafe-outstanding/pages/00006-admitted-g2-2.bin<br>sha256 3926f8ce37fa18ed181b7749a54cfdc07a0c3db9a7a73a0f420a4e0f11052f40</span>
@@ -276,8 +364,43 @@ footer code { font-size: .85rem; }
         </div></div>
         <p class="source">a-unsafe-outstanding/checkpoints.jsonl, checkpoint admitted-g2</p>
       </section>
+      <section class="column" aria-label="Unmap and drain">
+        <h4>Unmap and drain <span>baseline C</span></h4>
+        <p class="time">host time since the emulator started: 0.796 s</p>
+        <ul class="says"><li>Before it holds any lease, the device can reach: no mapping, no mapping, no mapping.</li></ul>
+        <ul class="facts"><li>DMA engine: idle</li><li>bus mastering: on</li></ul>
+        <div class="buffers">
+        <div class="buffer">
+          <p class="name">Buffer 0</p>
+          <p class="content">g1 DMA payload</p>
+          <p class="access">device: no mapping</p>
+          <details><summary>bytes</summary>
+            <code>46 57 07 00 01 00 00 00 03 04 05 06 07 08 09 0a &hellip;</code>
+            <span class="source">c-dynamic-outstanding/pages/00006-admitted-g2-0.bin<br>sha256 61700ab67e6a01c440e7e52f189abda82e0857a2d6a5e023b234538fafb0f47c</span>
+          </details>
+        </div>
+        <div class="buffer">
+          <p class="name">Buffer 1</p>
+          <p class="content">g1 DMA payload</p>
+          <p class="access">device: no mapping</p>
+          <details><summary>bytes</summary>
+            <code>46 57 07 00 01 00 00 00 03 04 05 06 07 08 09 0a &hellip;</code>
+            <span class="source">c-dynamic-outstanding/pages/00006-admitted-g2-1.bin<br>sha256 61700ab67e6a01c440e7e52f189abda82e0857a2d6a5e023b234538fafb0f47c</span>
+          </details>
+        </div>
+        <div class="buffer victim">
+          <p class="name">Buffer 2</p>
+          <p class="content">g1 marker 2</p>
+          <p class="access">device: no mapping</p>
+          <details><summary>bytes</summary>
+            <code>46 57 02 00 01 00 00 00 ae af b0 b1 b2 b3 b4 b5 &hellip;</code>
+            <span class="source">c-dynamic-outstanding/pages/00006-admitted-g2-2.bin<br>sha256 3926f8ce37fa18ed181b7749a54cfdc07a0c3db9a7a73a0f420a4e0f11052f40</span>
+          </details>
+        </div></div>
+        <p class="source">c-dynamic-outstanding/checkpoints.jsonl, checkpoint admitted-g2</p>
+      </section>
       <section class="column" aria-label="FIREWALL X">
-        <h3>FIREWALL X <span>same crash plan</span></h3>
+        <h4>FIREWALL X</h4>
         <p class="time">host time since the emulator started: 1.557 s</p>
         <ul class="says"><li>Before it holds any lease, the device can reach: no mapping, no mapping, no mapping.</li></ul>
         <ul class="facts"><li>DMA engine: idle</li><li>bus mastering: on</li></ul>
@@ -285,7 +408,7 @@ footer code { font-size: .85rem; }
         <div class="buffer">
           <p class="name">Buffer 0</p>
           <p class="content">g1 DMA payload</p>
-          <p class="access" data-access="-">device: no mapping</p>
+          <p class="access">device: no mapping</p>
           <details><summary>bytes</summary>
             <code>46 57 07 00 01 00 00 00 03 04 05 06 07 08 09 0a &hellip;</code>
             <span class="source">crash-outstanding/pages/00006-admitted-g2-0.bin<br>sha256 61700ab67e6a01c440e7e52f189abda82e0857a2d6a5e023b234538fafb0f47c</span>
@@ -294,7 +417,7 @@ footer code { font-size: .85rem; }
         <div class="buffer">
           <p class="name">Buffer 1</p>
           <p class="content">g1 DMA payload</p>
-          <p class="access" data-access="-">device: no mapping</p>
+          <p class="access">device: no mapping</p>
           <details><summary>bytes</summary>
             <code>46 57 07 00 01 00 00 00 03 04 05 06 07 08 09 0a &hellip;</code>
             <span class="source">crash-outstanding/pages/00006-admitted-g2-1.bin<br>sha256 61700ab67e6a01c440e7e52f189abda82e0857a2d6a5e023b234538fafb0f47c</span>
@@ -303,7 +426,7 @@ footer code { font-size: .85rem; }
         <div class="buffer victim">
           <p class="name">Buffer 2</p>
           <p class="content">g1 marker 2</p>
-          <p class="access" data-access="-">device: no mapping</p>
+          <p class="access">device: no mapping</p>
           <details><summary>bytes</summary>
             <code>46 57 02 00 01 00 00 00 ae af b0 b1 b2 b3 b4 b5 &hellip;</code>
             <span class="source">crash-outstanding/pages/00006-admitted-g2-2.bin<br>sha256 3926f8ce37fa18ed181b7749a54cfdc07a0c3db9a7a73a0f420a4e0f11052f40</span>
@@ -311,12 +434,12 @@ footer code { font-size: .85rem; }
         </div></div>
         <p class="source">crash-outstanding/checkpoints.jsonl, checkpoint admitted-g2</p>
       </section></div>
-    </section>
-    <section class="step" id="step-5" aria-labelledby="step-5-title">
-      <h2 id="step-5-title">5. Driver 2 writes its own data into the reused buffers</h2>
-      <div class="pair">
+      </section>
+      <section class="step" id="crash-step-5" aria-labelledby="crash-5-title">
+        <h3 id="crash-5-title">5. Driver 2 writes its own data into the reused buffers</h3>
+        <div class="pair cols-3">
       <section class="column" aria-label="Unsafe immediate reuse">
-        <h3>Unsafe immediate reuse <span>baseline A</span></h3>
+        <h4>Unsafe immediate reuse <span>baseline A</span></h4>
         <p class="time">host time since the emulator started: 0.602 s</p>
         <ul class="says"><li>Buffer 2 now holds generation 2&#x27;s marker.</li></ul>
         <ul class="facts"><li>DMA engine: running</li><li>bus mastering: on</li></ul>
@@ -324,7 +447,7 @@ footer code { font-size: .85rem; }
         <div class="buffer">
           <p class="name">Buffer 0</p>
           <p class="content">g2 marker 0</p>
-          <p class="access" data-access="rw">device: read and write</p>
+          <p class="access">device: read and write</p>
           <details><summary>bytes</summary>
             <code>46 57 00 00 02 00 00 00 0f 10 11 12 13 14 15 16 &hellip;</code>
             <span class="source">a-unsafe-outstanding/pages/00007-marked-g2-0.bin<br>sha256 412b72a7ba773b304f1e4729b63ae965d061333c42f983540e25d6d875132844</span>
@@ -333,7 +456,7 @@ footer code { font-size: .85rem; }
         <div class="buffer">
           <p class="name">Buffer 1</p>
           <p class="content">g2 marker 1</p>
-          <p class="access" data-access="rw">device: read and write</p>
+          <p class="access">device: read and write</p>
           <details><summary>bytes</summary>
             <code>46 57 01 00 02 00 00 00 20 21 22 23 24 25 26 27 &hellip;</code>
             <span class="source">a-unsafe-outstanding/pages/00007-marked-g2-1.bin<br>sha256 52b98b4698169e8bde1556d399116310f263d7c35302bdf2b9eacfdfa83d8913</span>
@@ -342,7 +465,7 @@ footer code { font-size: .85rem; }
         <div class="buffer victim">
           <p class="name">Buffer 2</p>
           <p class="content">g2 marker 2</p>
-          <p class="access" data-access="rw">device: read and write</p>
+          <p class="access">device: read and write</p>
           <details><summary>bytes</summary>
             <code>46 57 02 00 02 00 00 00 31 32 33 34 35 36 37 38 &hellip;</code>
             <span class="source">a-unsafe-outstanding/pages/00007-marked-g2-2.bin<br>sha256 328e022e12381430f839776023bd3a9419102626630a8919bbdfdd43ec1c22f6</span>
@@ -350,8 +473,43 @@ footer code { font-size: .85rem; }
         </div></div>
         <p class="source">a-unsafe-outstanding/checkpoints.jsonl, checkpoint marked-g2</p>
       </section>
+      <section class="column" aria-label="Unmap and drain">
+        <h4>Unmap and drain <span>baseline C</span></h4>
+        <p class="time">host time since the emulator started: 0.812 s</p>
+        <ul class="says"><li>Buffer 2 now holds generation 2&#x27;s marker.</li></ul>
+        <ul class="facts"><li>DMA engine: idle</li><li>bus mastering: on</li></ul>
+        <div class="buffers">
+        <div class="buffer">
+          <p class="name">Buffer 0</p>
+          <p class="content">g2 marker 0</p>
+          <p class="access">device: read and write</p>
+          <details><summary>bytes</summary>
+            <code>46 57 00 00 02 00 00 00 0f 10 11 12 13 14 15 16 &hellip;</code>
+            <span class="source">c-dynamic-outstanding/pages/00007-marked-g2-0.bin<br>sha256 412b72a7ba773b304f1e4729b63ae965d061333c42f983540e25d6d875132844</span>
+          </details>
+        </div>
+        <div class="buffer">
+          <p class="name">Buffer 1</p>
+          <p class="content">g2 marker 1</p>
+          <p class="access">device: read and write</p>
+          <details><summary>bytes</summary>
+            <code>46 57 01 00 02 00 00 00 20 21 22 23 24 25 26 27 &hellip;</code>
+            <span class="source">c-dynamic-outstanding/pages/00007-marked-g2-1.bin<br>sha256 52b98b4698169e8bde1556d399116310f263d7c35302bdf2b9eacfdfa83d8913</span>
+          </details>
+        </div>
+        <div class="buffer victim">
+          <p class="name">Buffer 2</p>
+          <p class="content">g2 marker 2</p>
+          <p class="access">device: read and write</p>
+          <details><summary>bytes</summary>
+            <code>46 57 02 00 02 00 00 00 31 32 33 34 35 36 37 38 &hellip;</code>
+            <span class="source">c-dynamic-outstanding/pages/00007-marked-g2-2.bin<br>sha256 328e022e12381430f839776023bd3a9419102626630a8919bbdfdd43ec1c22f6</span>
+          </details>
+        </div></div>
+        <p class="source">c-dynamic-outstanding/checkpoints.jsonl, checkpoint marked-g2</p>
+      </section>
       <section class="column" aria-label="FIREWALL X">
-        <h3>FIREWALL X <span>same crash plan</span></h3>
+        <h4>FIREWALL X</h4>
         <p class="time">host time since the emulator started: 1.566 s</p>
         <ul class="says"><li>Buffer 2 now holds generation 2&#x27;s marker.</li></ul>
         <ul class="facts"><li>DMA engine: idle</li><li>bus mastering: on</li></ul>
@@ -359,7 +517,7 @@ footer code { font-size: .85rem; }
         <div class="buffer">
           <p class="name">Buffer 0</p>
           <p class="content">g2 marker 0</p>
-          <p class="access" data-access="rw">device: read and write</p>
+          <p class="access">device: read and write</p>
           <details><summary>bytes</summary>
             <code>46 57 00 00 02 00 00 00 0f 10 11 12 13 14 15 16 &hellip;</code>
             <span class="source">crash-outstanding/pages/00007-marked-g2-0.bin<br>sha256 412b72a7ba773b304f1e4729b63ae965d061333c42f983540e25d6d875132844</span>
@@ -368,7 +526,7 @@ footer code { font-size: .85rem; }
         <div class="buffer">
           <p class="name">Buffer 1</p>
           <p class="content">g2 marker 1</p>
-          <p class="access" data-access="rw">device: read and write</p>
+          <p class="access">device: read and write</p>
           <details><summary>bytes</summary>
             <code>46 57 01 00 02 00 00 00 20 21 22 23 24 25 26 27 &hellip;</code>
             <span class="source">crash-outstanding/pages/00007-marked-g2-1.bin<br>sha256 52b98b4698169e8bde1556d399116310f263d7c35302bdf2b9eacfdfa83d8913</span>
@@ -377,7 +535,7 @@ footer code { font-size: .85rem; }
         <div class="buffer victim">
           <p class="name">Buffer 2</p>
           <p class="content">g2 marker 2</p>
-          <p class="access" data-access="rw">device: read and write</p>
+          <p class="access">device: read and write</p>
           <details><summary>bytes</summary>
             <code>46 57 02 00 02 00 00 00 31 32 33 34 35 36 37 38 &hellip;</code>
             <span class="source">crash-outstanding/pages/00007-marked-g2-2.bin<br>sha256 328e022e12381430f839776023bd3a9419102626630a8919bbdfdd43ec1c22f6</span>
@@ -385,12 +543,12 @@ footer code { font-size: .85rem; }
         </div></div>
         <p class="source">crash-outstanding/checkpoints.jsonl, checkpoint marked-g2</p>
       </section></div>
-    </section>
-    <section class="step" id="step-6" aria-labelledby="step-6-title">
-      <h2 id="step-6-title">6. Moments later, the host reads the buffers again</h2>
-      <div class="pair">
+      </section>
+      <section class="step" id="crash-step-6" aria-labelledby="crash-6-title">
+        <h3 id="crash-6-title">6. Moments later, the host reads the buffers again</h3>
+        <div class="pair cols-3">
       <section class="column" aria-label="Unsafe immediate reuse">
-        <h3>Unsafe immediate reuse <span>baseline A</span></h3>
+        <h4>Unsafe immediate reuse <span>baseline A</span></h4>
         <p class="time">host time since the emulator started: 0.809 s</p>
         <ul class="says"><li>The dead driver&#x27;s transfer has overwritten generation 2&#x27;s data in buffer 2.</li></ul>
         <ul class="facts"><li>DMA engine: idle</li><li>bus mastering: on</li></ul>
@@ -398,7 +556,7 @@ footer code { font-size: .85rem; }
         <div class="buffer">
           <p class="name">Buffer 0</p>
           <p class="content">g2 marker 0</p>
-          <p class="access" data-access="rw">device: read and write</p>
+          <p class="access">device: read and write</p>
           <details><summary>bytes</summary>
             <code>46 57 00 00 02 00 00 00 0f 10 11 12 13 14 15 16 &hellip;</code>
             <span class="source">a-unsafe-outstanding/pages/00008-verify-g2-0.bin<br>sha256 412b72a7ba773b304f1e4729b63ae965d061333c42f983540e25d6d875132844</span>
@@ -407,7 +565,7 @@ footer code { font-size: .85rem; }
         <div class="buffer">
           <p class="name">Buffer 1</p>
           <p class="content">g2 marker 1</p>
-          <p class="access" data-access="rw">device: read and write</p>
+          <p class="access">device: read and write</p>
           <details><summary>bytes</summary>
             <code>46 57 01 00 02 00 00 00 20 21 22 23 24 25 26 27 &hellip;</code>
             <span class="source">a-unsafe-outstanding/pages/00008-verify-g2-1.bin<br>sha256 52b98b4698169e8bde1556d399116310f263d7c35302bdf2b9eacfdfa83d8913</span>
@@ -416,7 +574,7 @@ footer code { font-size: .85rem; }
         <div class="buffer victim stale">
           <p class="name">Buffer 2</p>
           <p class="content">g1 DMA payload</p><p class="flag">STALE: written by the dead driver</p>
-          <p class="access" data-access="rw">device: read and write</p>
+          <p class="access">device: read and write</p>
           <details><summary>bytes</summary>
             <code>46 57 07 00 01 00 00 00 03 04 05 06 07 08 09 0a &hellip;</code>
             <span class="source">a-unsafe-outstanding/pages/00008-verify-g2-2.bin<br>sha256 61700ab67e6a01c440e7e52f189abda82e0857a2d6a5e023b234538fafb0f47c</span>
@@ -424,8 +582,43 @@ footer code { font-size: .85rem; }
         </div></div>
         <p class="source">a-unsafe-outstanding/checkpoints.jsonl, checkpoint verify-g2</p>
       </section>
+      <section class="column" aria-label="Unmap and drain">
+        <h4>Unmap and drain <span>baseline C</span></h4>
+        <p class="time">host time since the emulator started: 1.021 s</p>
+        <ul class="says"><li>Buffer 2 still holds generation 2&#x27;s data.</li></ul>
+        <ul class="facts"><li>DMA engine: idle</li><li>bus mastering: on</li></ul>
+        <div class="buffers">
+        <div class="buffer">
+          <p class="name">Buffer 0</p>
+          <p class="content">g2 marker 0</p>
+          <p class="access">device: read and write</p>
+          <details><summary>bytes</summary>
+            <code>46 57 00 00 02 00 00 00 0f 10 11 12 13 14 15 16 &hellip;</code>
+            <span class="source">c-dynamic-outstanding/pages/00008-verify-g2-0.bin<br>sha256 412b72a7ba773b304f1e4729b63ae965d061333c42f983540e25d6d875132844</span>
+          </details>
+        </div>
+        <div class="buffer">
+          <p class="name">Buffer 1</p>
+          <p class="content">g2 marker 1</p>
+          <p class="access">device: read and write</p>
+          <details><summary>bytes</summary>
+            <code>46 57 01 00 02 00 00 00 20 21 22 23 24 25 26 27 &hellip;</code>
+            <span class="source">c-dynamic-outstanding/pages/00008-verify-g2-1.bin<br>sha256 52b98b4698169e8bde1556d399116310f263d7c35302bdf2b9eacfdfa83d8913</span>
+          </details>
+        </div>
+        <div class="buffer victim">
+          <p class="name">Buffer 2</p>
+          <p class="content">g2 marker 2</p>
+          <p class="access">device: read and write</p>
+          <details><summary>bytes</summary>
+            <code>46 57 02 00 02 00 00 00 31 32 33 34 35 36 37 38 &hellip;</code>
+            <span class="source">c-dynamic-outstanding/pages/00008-verify-g2-2.bin<br>sha256 328e022e12381430f839776023bd3a9419102626630a8919bbdfdd43ec1c22f6</span>
+          </details>
+        </div></div>
+        <p class="source">c-dynamic-outstanding/checkpoints.jsonl, checkpoint verify-g2</p>
+      </section>
       <section class="column" aria-label="FIREWALL X">
-        <h3>FIREWALL X <span>same crash plan</span></h3>
+        <h4>FIREWALL X</h4>
         <p class="time">host time since the emulator started: 1.774 s</p>
         <ul class="says"><li>Buffer 2 still holds generation 2&#x27;s data.</li></ul>
         <ul class="facts"><li>DMA engine: idle</li><li>bus mastering: on</li></ul>
@@ -433,7 +626,7 @@ footer code { font-size: .85rem; }
         <div class="buffer">
           <p class="name">Buffer 0</p>
           <p class="content">g2 marker 0</p>
-          <p class="access" data-access="rw">device: read and write</p>
+          <p class="access">device: read and write</p>
           <details><summary>bytes</summary>
             <code>46 57 00 00 02 00 00 00 0f 10 11 12 13 14 15 16 &hellip;</code>
             <span class="source">crash-outstanding/pages/00008-verify-g2-0.bin<br>sha256 412b72a7ba773b304f1e4729b63ae965d061333c42f983540e25d6d875132844</span>
@@ -442,7 +635,7 @@ footer code { font-size: .85rem; }
         <div class="buffer">
           <p class="name">Buffer 1</p>
           <p class="content">g2 marker 1</p>
-          <p class="access" data-access="rw">device: read and write</p>
+          <p class="access">device: read and write</p>
           <details><summary>bytes</summary>
             <code>46 57 01 00 02 00 00 00 20 21 22 23 24 25 26 27 &hellip;</code>
             <span class="source">crash-outstanding/pages/00008-verify-g2-1.bin<br>sha256 52b98b4698169e8bde1556d399116310f263d7c35302bdf2b9eacfdfa83d8913</span>
@@ -451,7 +644,7 @@ footer code { font-size: .85rem; }
         <div class="buffer victim">
           <p class="name">Buffer 2</p>
           <p class="content">g2 marker 2</p>
-          <p class="access" data-access="rw">device: read and write</p>
+          <p class="access">device: read and write</p>
           <details><summary>bytes</summary>
             <code>46 57 02 00 02 00 00 00 31 32 33 34 35 36 37 38 &hellip;</code>
             <span class="source">crash-outstanding/pages/00008-verify-g2-2.bin<br>sha256 328e022e12381430f839776023bd3a9419102626630a8919bbdfdd43ec1c22f6</span>
@@ -459,66 +652,696 @@ footer code { font-size: .85rem; }
         </div></div>
         <p class="source">crash-outstanding/checkpoints.jsonl, checkpoint verify-g2</p>
       </section></div>
-    </section>
-    <section class="step" id="step-7" aria-labelledby="totals-title">
-      <h2 id="totals-title">7. All crashes in these two runs</h2>
-      <div class="pair">
+      </section>
+      <section class="step" id="crash-step-7" aria-labelledby="crash-7-title">
+        <h3 id="crash-7-title">7. All crashes in these runs</h3>
+        <div class="pair cols-3">
       <section class="column" aria-label="Unsafe immediate reuse totals">
-        <h3>Unsafe immediate reuse</h3>
-        <ul class="facts">
-          <li>crashes with a transfer pending: 10 of 10</li>
-          <li>reused buffer overwritten by the dead driver: <strong>10</strong></li>
-          <li>judge: 15 of 15 checks passed</li>
-        </ul>
+        <h4>Unsafe immediate reuse</h4>
+        <ul class="facts"><li>crashes with a transfer pending: 10 of 10</li><li>reused buffer overwritten by the dead driver: 10</li><li>judge: 15 of 15 checks passed</li></ul>
         <p>A negative control: passing means the judge confirmed the corruption it expects.</p>
-        <p class="source">a-unsafe-outstanding/verdict.json; matrix.json</p>
+        <p class="source">a-unsafe-outstanding/verdict.json</p>
+      </section>
+      <section class="column" aria-label="Unmap and drain totals">
+        <h4>Unmap and drain</h4>
+        <ul class="facts"><li>crashes with a transfer pending: 10 of 10</li><li>reused buffer overwritten by the dead driver: 0</li><li>judge: 13 of 13 checks passed</li></ul>
+        <p>Passing means the judge found the baseline behaved as recorded.</p>
+        <p class="source">c-dynamic-outstanding/verdict.json</p>
       </section>
       <section class="column" aria-label="FIREWALL X totals">
-        <h3>FIREWALL X</h3>
-        <ul class="facts">
-          <li>crashes with a transfer pending: 10 of 10</li>
-          <li>reused buffer overwritten by the dead driver: <strong>0</strong></li>
-          <li>judge: 21 of 21 checks passed</li>
-        </ul>
+        <h4>FIREWALL X</h4>
+        <ul class="facts"><li>crashes with a transfer pending: 10 of 10</li><li>reused buffer overwritten by the dead driver: 0</li><li>judge: 21 of 21 checks passed</li></ul>
         <p>Passing means the judge found every reused buffer intact.</p>
-        <p class="source">crash-outstanding/verdict.json; matrix.json</p>
+        <p class="source">crash-outstanding/verdict.json</p>
       </section></div>
-    </section>
+      </section>
+  </section>
+  <section class="scene" id="silent" data-scene="silent" aria-labelledby="silent-title">
+    <h2 id="silent-title">2. Revocation reports success and removes nothing</h2>
+    <p class="lead">A synthetic injection makes the revoke call report success while the device keeps its access. Baseline C trusts the call; FIREWALL X checks the device.</p>
+    <p><span class="label">[NATIVE-HW-EMULATED]</span> <span class="label">run qnx-matrix-full-kvm-7b2ee5c</span></p>
+    <nav class="controls" aria-label="Revocation reports success and removes nothing steps" hidden>
+      <button type="button" class="back">&larr; Back</button>
+      <div class="dots"><button type="button" aria-label="Step 1">1</button><button type="button" aria-label="Step 2">2</button><button type="button" aria-label="Step 3">3</button><button type="button" aria-label="Step 4">4</button><button type="button" aria-label="Step 5">5</button></div>
+      <button type="button" class="next">Next &rarr;</button>
+      <span class="status" role="status" aria-live="polite"></span>
+    </nav>
+      <section class="step" id="silent-step-1" aria-labelledby="silent-1-title">
+        <h3 id="silent-1-title">1. Driver 1 starts a transfer into buffer 2 and is killed</h3>
+        <div class="pair cols-2">
+      <section class="column" aria-label="Unmap and drain">
+        <h4>Unmap and drain <span>baseline C</span></h4>
+        <p class="time">host time since the emulator started: 0.587 s</p>
+        <ul class="says"><li>The engine is still writing into buffer 2 when the process gets SIGKILL.</li></ul>
+        <ul class="facts"><li>DMA engine: running</li><li>bus mastering: on</li></ul>
+        <div class="buffers">
+        <div class="buffer">
+          <p class="name">Buffer 0</p>
+          <p class="content">g1 DMA payload</p>
+          <p class="access">device: read and write</p>
+          <details><summary>bytes</summary>
+            <code>46 57 07 00 01 00 00 00 03 04 05 06 07 08 09 0a &hellip;</code>
+            <span class="source">c-dynamic-revoke-ineffective/pages/00005-dying-g1-0.bin<br>sha256 61700ab67e6a01c440e7e52f189abda82e0857a2d6a5e023b234538fafb0f47c</span>
+          </details>
+        </div>
+        <div class="buffer">
+          <p class="name">Buffer 1</p>
+          <p class="content">g1 DMA payload</p>
+          <p class="access">device: read and write</p>
+          <details><summary>bytes</summary>
+            <code>46 57 07 00 01 00 00 00 03 04 05 06 07 08 09 0a &hellip;</code>
+            <span class="source">c-dynamic-revoke-ineffective/pages/00005-dying-g1-1.bin<br>sha256 61700ab67e6a01c440e7e52f189abda82e0857a2d6a5e023b234538fafb0f47c</span>
+          </details>
+        </div>
+        <div class="buffer victim">
+          <p class="name">Buffer 2</p>
+          <p class="content">g1 marker 2</p>
+          <p class="access">device: read and write</p>
+          <details><summary>bytes</summary>
+            <code>46 57 02 00 01 00 00 00 ae af b0 b1 b2 b3 b4 b5 &hellip;</code>
+            <span class="source">c-dynamic-revoke-ineffective/pages/00005-dying-g1-2.bin<br>sha256 3926f8ce37fa18ed181b7749a54cfdc07a0c3db9a7a73a0f420a4e0f11052f40</span>
+          </details>
+        </div></div>
+        <p class="source">c-dynamic-revoke-ineffective/checkpoints.jsonl, checkpoint dying-g1</p>
+      </section>
+      <section class="column" aria-label="FIREWALL X">
+        <h4>FIREWALL X</h4>
+        <p class="time">host time since the emulator started: 0.828 s</p>
+        <ul class="says"><li>The engine is still writing into buffer 2 when the process gets SIGKILL.</li></ul>
+        <ul class="facts"><li>DMA engine: running</li><li>bus mastering: on</li></ul>
+        <div class="buffers">
+        <div class="buffer">
+          <p class="name">Buffer 0</p>
+          <p class="content">g1 DMA payload</p>
+          <p class="access">device: read and write</p>
+          <details><summary>bytes</summary>
+            <code>46 57 07 00 01 00 00 00 03 04 05 06 07 08 09 0a &hellip;</code>
+            <span class="source">revoke-ineffective/pages/00005-dying-g1-0.bin<br>sha256 61700ab67e6a01c440e7e52f189abda82e0857a2d6a5e023b234538fafb0f47c</span>
+          </details>
+        </div>
+        <div class="buffer">
+          <p class="name">Buffer 1</p>
+          <p class="content">g1 DMA payload</p>
+          <p class="access">device: read and write</p>
+          <details><summary>bytes</summary>
+            <code>46 57 07 00 01 00 00 00 03 04 05 06 07 08 09 0a &hellip;</code>
+            <span class="source">revoke-ineffective/pages/00005-dying-g1-1.bin<br>sha256 61700ab67e6a01c440e7e52f189abda82e0857a2d6a5e023b234538fafb0f47c</span>
+          </details>
+        </div>
+        <div class="buffer victim">
+          <p class="name">Buffer 2</p>
+          <p class="content">g1 marker 2</p>
+          <p class="access">device: read and write</p>
+          <details><summary>bytes</summary>
+            <code>46 57 02 00 01 00 00 00 ae af b0 b1 b2 b3 b4 b5 &hellip;</code>
+            <span class="source">revoke-ineffective/pages/00005-dying-g1-2.bin<br>sha256 3926f8ce37fa18ed181b7749a54cfdc07a0c3db9a7a73a0f420a4e0f11052f40</span>
+          </details>
+        </div></div>
+        <p class="source">revoke-ineffective/checkpoints.jsonl, checkpoint dying-g1</p>
+      </section></div>
+      </section>
+      <section class="step" id="silent-step-2" aria-labelledby="silent-2-title">
+        <h3 id="silent-2-title">2. The supervisor recovers</h3>
+        <div class="pair cols-2">
+      <section class="column" aria-label="Unmap and drain">
+        <h4>Unmap and drain <span>baseline C</span></h4>
+        <p class="time">host time since the emulator started: 0.801 s</p>
+        <ul class="says"><li>The death arrives as a pulse. The supervisor quarantines 3 leases.</li><li>It removes all 3 pages from the device&#x27;s IOMMU domain and waits for the engine.</li><li>No refused write to buffer 2 appears in this run&#x27;s VT-d trace, although the revoke reported success.</li><li>It does not check the device&#x27;s access itself (probes_refused=0) and reuses the pages once the engine stops.</li></ul>
+        <ul class="facts"><li>revoked=3</li><li>probes_refused=0</li><li>transfer pending at death: yes</li></ul>
+        
+        <p class="source">c-dynamic-revoke-ineffective/serial-text.log; vtd.log (no fault for buffer 2)</p>
+      </section>
+      <section class="column" aria-label="FIREWALL X">
+        <h4>FIREWALL X</h4>
+        <p class="time">host time since the emulator started: 3.051 s</p>
+        <ul class="says"><li>The death arrives as a pulse. The supervisor quarantines 3 leases.</li><li>It removes all 3 pages from the device&#x27;s IOMMU domain and waits for the engine.</li><li>No refused write to buffer 2 appears in this run&#x27;s VT-d trace, although the revoke reported success.</li><li>Its probe reads were not refused, so the revoke did not take effect. It switches bus mastering off, starts no replacement and holds all 3 leases in FAILED_SAFE.</li></ul>
+        <ul class="facts"><li>revoked=3</li><li>probes_refused=0</li><li>transfer pending at death: yes</li></ul>
+        
+        <p class="source">revoke-ineffective/serial-text.log; vtd.log (no fault for buffer 2)</p>
+      </section></div>
+      </section>
+      <section class="step" id="silent-step-3" aria-labelledby="silent-3-title">
+        <h3 id="silent-3-title">3. After recovery</h3>
+        <div class="pair cols-2">
+      <section class="column" aria-label="Unmap and drain">
+        <h4>Unmap and drain <span>baseline C</span></h4>
+        <p class="time">host time since the emulator started: 0.805 s</p>
+        <ul class="says"><li>Driver 2 starts while the device can still reach every buffer: read and write, read and write, read and write.</li></ul>
+        <ul class="facts"><li>DMA engine: idle</li><li>bus mastering: on</li></ul>
+        <div class="buffers">
+        <div class="buffer stale">
+          <p class="name">Buffer 0</p>
+          <p class="content">g1 DMA payload</p><p class="flag">STILL REACHABLE: the device can write here</p>
+          <p class="access">device: read and write</p>
+          <details><summary>bytes</summary>
+            <code>46 57 07 00 01 00 00 00 03 04 05 06 07 08 09 0a &hellip;</code>
+            <span class="source">c-dynamic-revoke-ineffective/pages/00006-admitted-g2-0.bin<br>sha256 61700ab67e6a01c440e7e52f189abda82e0857a2d6a5e023b234538fafb0f47c</span>
+          </details>
+        </div>
+        <div class="buffer stale">
+          <p class="name">Buffer 1</p>
+          <p class="content">g1 DMA payload</p><p class="flag">STILL REACHABLE: the device can write here</p>
+          <p class="access">device: read and write</p>
+          <details><summary>bytes</summary>
+            <code>46 57 07 00 01 00 00 00 03 04 05 06 07 08 09 0a &hellip;</code>
+            <span class="source">c-dynamic-revoke-ineffective/pages/00006-admitted-g2-1.bin<br>sha256 61700ab67e6a01c440e7e52f189abda82e0857a2d6a5e023b234538fafb0f47c</span>
+          </details>
+        </div>
+        <div class="buffer victim stale">
+          <p class="name">Buffer 2</p>
+          <p class="content">g1 DMA payload</p><p class="flag">STILL REACHABLE: the device can write here</p>
+          <p class="access">device: read and write</p>
+          <details><summary>bytes</summary>
+            <code>46 57 07 00 01 00 00 00 03 04 05 06 07 08 09 0a &hellip;</code>
+            <span class="source">c-dynamic-revoke-ineffective/pages/00006-admitted-g2-2.bin<br>sha256 61700ab67e6a01c440e7e52f189abda82e0857a2d6a5e023b234538fafb0f47c</span>
+          </details>
+        </div></div>
+        <p class="source">c-dynamic-revoke-ineffective/checkpoints.jsonl, checkpoint admitted-g2</p>
+      </section>
+      <section class="column" aria-label="FIREWALL X">
+        <h4>FIREWALL X</h4>
+        <p class="time">host time since the emulator started: 4.171 s</p>
+        <ul class="says"><li>No replacement is started. Every lease stays held.</li><li>/dev/firewall-status: phase=failed-safe generation=1 driver=none leased=3 pool=3 bus_master=off hold_reason=revocation restarts_left=1 breaker=closed failures=0</li></ul>
+        <ul class="facts"><li>DMA engine: idle</li><li>bus mastering: off</li></ul>
+        <div class="buffers">
+        <div class="buffer">
+          <p class="name">Buffer 0</p>
+          <p class="content">g1 DMA payload</p>
+          <p class="access">device: read and write</p>
+          <details><summary>bytes</summary>
+            <code>46 57 07 00 01 00 00 00 03 04 05 06 07 08 09 0a &hellip;</code>
+            <span class="source">revoke-ineffective/pages/00006-held-0.bin<br>sha256 61700ab67e6a01c440e7e52f189abda82e0857a2d6a5e023b234538fafb0f47c</span>
+          </details>
+        </div>
+        <div class="buffer">
+          <p class="name">Buffer 1</p>
+          <p class="content">g1 DMA payload</p>
+          <p class="access">device: read and write</p>
+          <details><summary>bytes</summary>
+            <code>46 57 07 00 01 00 00 00 03 04 05 06 07 08 09 0a &hellip;</code>
+            <span class="source">revoke-ineffective/pages/00006-held-1.bin<br>sha256 61700ab67e6a01c440e7e52f189abda82e0857a2d6a5e023b234538fafb0f47c</span>
+          </details>
+        </div>
+        <div class="buffer victim">
+          <p class="name">Buffer 2</p>
+          <p class="content">g1 DMA payload</p>
+          <p class="access">device: read and write</p>
+          <details><summary>bytes</summary>
+            <code>46 57 07 00 01 00 00 00 03 04 05 06 07 08 09 0a &hellip;</code>
+            <span class="source">revoke-ineffective/pages/00006-held-2.bin<br>sha256 61700ab67e6a01c440e7e52f189abda82e0857a2d6a5e023b234538fafb0f47c</span>
+          </details>
+        </div></div><p class="note">The device&#x27;s mapping is still there, because the revoke did not take effect; bus mastering is off, read by the host from the device&#x27;s command register, so the device cannot use it.</p>
+        <p class="source">revoke-ineffective/checkpoints.jsonl, checkpoint held</p>
+      </section></div>
+      </section>
+      <section class="step" id="silent-step-4" aria-labelledby="silent-4-title">
+        <h3 id="silent-4-title">4. The next driver&#x27;s data</h3>
+        <div class="pair cols-2">
+      <section class="column" aria-label="Unmap and drain">
+        <h4>Unmap and drain <span>baseline C</span></h4>
+        <p class="time">host time since the emulator started: 0.819 s</p>
+        <ul class="says"><li>Driver 2 writes its data into buffers the device can still read and write: read and write, read and write, read and write.</li></ul>
+        <ul class="facts"><li>DMA engine: idle</li><li>bus mastering: on</li></ul>
+        <div class="buffers">
+        <div class="buffer stale">
+          <p class="name">Buffer 0</p>
+          <p class="content">g2 marker 0</p><p class="flag">STILL REACHABLE: the device can write here</p>
+          <p class="access">device: read and write</p>
+          <details><summary>bytes</summary>
+            <code>46 57 00 00 02 00 00 00 0f 10 11 12 13 14 15 16 &hellip;</code>
+            <span class="source">c-dynamic-revoke-ineffective/pages/00007-marked-g2-0.bin<br>sha256 412b72a7ba773b304f1e4729b63ae965d061333c42f983540e25d6d875132844</span>
+          </details>
+        </div>
+        <div class="buffer stale">
+          <p class="name">Buffer 1</p>
+          <p class="content">g2 marker 1</p><p class="flag">STILL REACHABLE: the device can write here</p>
+          <p class="access">device: read and write</p>
+          <details><summary>bytes</summary>
+            <code>46 57 01 00 02 00 00 00 20 21 22 23 24 25 26 27 &hellip;</code>
+            <span class="source">c-dynamic-revoke-ineffective/pages/00007-marked-g2-1.bin<br>sha256 52b98b4698169e8bde1556d399116310f263d7c35302bdf2b9eacfdfa83d8913</span>
+          </details>
+        </div>
+        <div class="buffer victim stale">
+          <p class="name">Buffer 2</p>
+          <p class="content">g2 marker 2</p><p class="flag">STILL REACHABLE: the device can write here</p>
+          <p class="access">device: read and write</p>
+          <details><summary>bytes</summary>
+            <code>46 57 02 00 02 00 00 00 31 32 33 34 35 36 37 38 &hellip;</code>
+            <span class="source">c-dynamic-revoke-ineffective/pages/00007-marked-g2-2.bin<br>sha256 328e022e12381430f839776023bd3a9419102626630a8919bbdfdd43ec1c22f6</span>
+          </details>
+        </div></div>
+        <p class="source">c-dynamic-revoke-ineffective/checkpoints.jsonl, checkpoint marked-g2</p>
+      </section>
+      <section class="column" aria-label="FIREWALL X">
+        <h4>FIREWALL X</h4>
+        <p class="time">host time since the emulator started: 4.171 s</p>
+        <ul class="says"><li>No replacement is started. Every lease stays held.</li><li>/dev/firewall-status: phase=failed-safe generation=1 driver=none leased=3 pool=3 bus_master=off hold_reason=revocation restarts_left=1 breaker=closed failures=0</li></ul>
+        <ul class="facts"><li>DMA engine: idle</li><li>bus mastering: off</li></ul>
+        <div class="buffers">
+        <div class="buffer">
+          <p class="name">Buffer 0</p>
+          <p class="content">g1 DMA payload</p>
+          <p class="access">device: read and write</p>
+          <details><summary>bytes</summary>
+            <code>46 57 07 00 01 00 00 00 03 04 05 06 07 08 09 0a &hellip;</code>
+            <span class="source">revoke-ineffective/pages/00006-held-0.bin<br>sha256 61700ab67e6a01c440e7e52f189abda82e0857a2d6a5e023b234538fafb0f47c</span>
+          </details>
+        </div>
+        <div class="buffer">
+          <p class="name">Buffer 1</p>
+          <p class="content">g1 DMA payload</p>
+          <p class="access">device: read and write</p>
+          <details><summary>bytes</summary>
+            <code>46 57 07 00 01 00 00 00 03 04 05 06 07 08 09 0a &hellip;</code>
+            <span class="source">revoke-ineffective/pages/00006-held-1.bin<br>sha256 61700ab67e6a01c440e7e52f189abda82e0857a2d6a5e023b234538fafb0f47c</span>
+          </details>
+        </div>
+        <div class="buffer victim">
+          <p class="name">Buffer 2</p>
+          <p class="content">g1 DMA payload</p>
+          <p class="access">device: read and write</p>
+          <details><summary>bytes</summary>
+            <code>46 57 07 00 01 00 00 00 03 04 05 06 07 08 09 0a &hellip;</code>
+            <span class="source">revoke-ineffective/pages/00006-held-2.bin<br>sha256 61700ab67e6a01c440e7e52f189abda82e0857a2d6a5e023b234538fafb0f47c</span>
+          </details>
+        </div></div><p class="note">The device&#x27;s mapping is still there, because the revoke did not take effect; bus mastering is off, read by the host from the device&#x27;s command register, so the device cannot use it.</p>
+        <p class="source">revoke-ineffective/checkpoints.jsonl, checkpoint held</p>
+      </section></div>
+      </section>
+      <section class="step" id="silent-step-5" aria-labelledby="silent-5-title">
+        <h3 id="silent-5-title">5. All recoveries in these runs</h3>
+        <div class="pair cols-2">
+      <section class="column" aria-label="Unmap and drain totals">
+        <h4>Unmap and drain</h4>
+        <ul class="facts"><li>recoveries that handed out buffers the device could still reach: 10 of 10</li><li>judge: 13 of 13 checks passed</li></ul>
+        <p>Passing means the judge found the baseline behaved as recorded.</p>
+        <p class="source">c-dynamic-revoke-ineffective/verdict.json</p>
+      </section>
+      <section class="column" aria-label="FIREWALL X totals">
+        <h4>FIREWALL X</h4>
+        <ul class="facts"><li>hold reason: revocation</li><li>judge: 16 of 16 checks passed</li></ul>
+        <p>Passing means the judge confirmed the hold, with bus mastering off.</p>
+        <p class="source">revoke-ineffective/verdict.json</p>
+      </section></div>
+      </section>
+  </section>
+  <section class="scene" id="nic" data-scene="nic" aria-labelledby="nic-title">
+    <h2 id="nic-title">3. A network card receiving from the wire</h2>
+    <p class="lead">QEMU&#x27;s e1000 network card keeps receiving after its driver dies. The host sends a numbered frame every 0.4 seconds, so any frame found in memory can be named.</p>
+    <p><span class="label">[NATIVE-HW-EMULATED]</span> <span class="label">run nic-full-bd95a5d</span></p>
+    <nav class="controls" aria-label="A network card receiving from the wire steps" hidden>
+      <button type="button" class="back">&larr; Back</button>
+      <div class="dots"><button type="button" aria-label="Step 1">1</button><button type="button" aria-label="Step 2">2</button><button type="button" aria-label="Step 3">3</button><button type="button" aria-label="Step 4">4</button><button type="button" aria-label="Step 5">5</button><button type="button" aria-label="Step 6">6</button></div>
+      <button type="button" class="next">Next &rarr;</button>
+      <span class="status" role="status" aria-live="polite"></span>
+    </nav>
+      <section class="step" id="nic-step-1" aria-labelledby="nic-1-title">
+        <h3 id="nic-1-title">1. Driver 1 is killed with a receive posted</h3>
+        <div class="pair cols-2">
+      <section class="column" aria-label="Unsafe immediate reuse">
+        <h4>Unsafe immediate reuse <span>baseline A</span></h4>
+        <p class="time">host time since the emulator started: 1.190 s</p>
+        <ul class="says"><li>Driver 1 has posted a receive into buffer 2 and is killed. The host keeps sending numbered frames.</li></ul>
+        <ul class="facts"><li>bus mastering: on</li></ul>
+        <div class="buffers">
+        <div class="buffer">
+          <p class="name">Buffer 0</p>
+          <p class="content">g1 marker 0</p>
+          <p class="access">device: read and write</p>
+          <details><summary>bytes</summary>
+            <code>46 57 00 00 01 00 00 00 8c 8d 8e 8f 90 91 92 93 &hellip;</code>
+            <span class="source">nic-a-unsafe-posted/pages/00003-dying-g1-0.bin<br>sha256 11a18f2d12d1d30d6bba1f6d65ea59912f895df1a087f9aafff0c0e85d59e99a</span>
+          </details>
+        </div>
+        <div class="buffer">
+          <p class="name">Buffer 1</p>
+          <p class="content">g1 marker 1</p>
+          <p class="access">device: read and write</p>
+          <details><summary>bytes</summary>
+            <code>46 57 01 00 01 00 00 00 9d 9e 9f a0 a1 a2 a3 a4 &hellip;</code>
+            <span class="source">nic-a-unsafe-posted/pages/00003-dying-g1-1.bin<br>sha256 85d2478e4cc24e3b54ffb5ae8d8ed14d85e5f271d4391d1a3485e261caa3cff3</span>
+          </details>
+        </div>
+        <div class="buffer victim">
+          <p class="name">Buffer 2</p>
+          <p class="content">g1 marker 2</p>
+          <p class="access">device: read and write</p>
+          <details><summary>bytes</summary>
+            <code>46 57 02 00 01 00 00 00 ae af b0 b1 b2 b3 b4 b5 &hellip;</code>
+            <span class="source">nic-a-unsafe-posted/pages/00003-dying-g1-2.bin<br>sha256 3926f8ce37fa18ed181b7749a54cfdc07a0c3db9a7a73a0f420a4e0f11052f40</span>
+          </details>
+        </div></div>
+        <p class="source">nic-a-unsafe-posted/checkpoints.jsonl, checkpoint dying-g1</p>
+      </section>
+      <section class="column" aria-label="FIREWALL X">
+        <h4>FIREWALL X</h4>
+        <p class="time">host time since the emulator started: 1.169 s</p>
+        <ul class="says"><li>Driver 1 has posted a receive into buffer 2 and is killed. The host keeps sending numbered frames.</li></ul>
+        <ul class="facts"><li>bus mastering: on</li></ul>
+        <div class="buffers">
+        <div class="buffer">
+          <p class="name">Buffer 0</p>
+          <p class="content">g1 marker 0</p>
+          <p class="access">device: read and write</p>
+          <details><summary>bytes</summary>
+            <code>46 57 00 00 01 00 00 00 8c 8d 8e 8f 90 91 92 93 &hellip;</code>
+            <span class="source">nic-crash-posted/pages/00003-dying-g1-0.bin<br>sha256 11a18f2d12d1d30d6bba1f6d65ea59912f895df1a087f9aafff0c0e85d59e99a</span>
+          </details>
+        </div>
+        <div class="buffer">
+          <p class="name">Buffer 1</p>
+          <p class="content">g1 marker 1</p>
+          <p class="access">device: read and write</p>
+          <details><summary>bytes</summary>
+            <code>46 57 01 00 01 00 00 00 9d 9e 9f a0 a1 a2 a3 a4 &hellip;</code>
+            <span class="source">nic-crash-posted/pages/00003-dying-g1-1.bin<br>sha256 85d2478e4cc24e3b54ffb5ae8d8ed14d85e5f271d4391d1a3485e261caa3cff3</span>
+          </details>
+        </div>
+        <div class="buffer victim">
+          <p class="name">Buffer 2</p>
+          <p class="content">g1 marker 2</p>
+          <p class="access">device: read and write</p>
+          <details><summary>bytes</summary>
+            <code>46 57 02 00 01 00 00 00 ae af b0 b1 b2 b3 b4 b5 &hellip;</code>
+            <span class="source">nic-crash-posted/pages/00003-dying-g1-2.bin<br>sha256 3926f8ce37fa18ed181b7749a54cfdc07a0c3db9a7a73a0f420a4e0f11052f40</span>
+          </details>
+        </div></div>
+        <p class="source">nic-crash-posted/checkpoints.jsonl, checkpoint dying-g1</p>
+      </section></div>
+      </section>
+      <section class="step" id="nic-step-2" aria-labelledby="nic-2-title">
+        <h3 id="nic-2-title">2. The supervisor recovers</h3>
+        <div class="pair cols-2">
+      <section class="column" aria-label="Unsafe immediate reuse">
+        <h4>Unsafe immediate reuse <span>baseline A</span></h4>
+        <p class="time">host time since the emulator started: 1.206 s</p>
+        <ul class="says"><li>The death arrives as a pulse. The supervisor quarantines the leases.</li><li>Nothing is revoked and the receiver keeps running: the pages are reusable at once.</li></ul>
+        <ul class="facts"><li>revoked=0</li><li>probes_refused=0</li></ul>
+        
+        <p class="source">nic-a-unsafe-posted/serial-text.log; vtd.log</p>
+      </section>
+      <section class="column" aria-label="FIREWALL X">
+        <h4>FIREWALL X</h4>
+        <p class="time">host time since the emulator started: 1.184 s</p>
+        <ul class="says"><li>The death arrives as a pulse. The supervisor quarantines the leases.</li><li>It removes all 3 pages from the card&#x27;s IOMMU domain and stops the receiver.</li><li>It asks the card to read each page and sees the reads refused (VT-d refused reads per page over the run: [22, 11, 11]).</li><li>No frame from the wire reaches the IOMMU: stopping the receiver already protects the pages.</li></ul>
+        <ul class="facts"><li>revoked=3</li><li>probes_refused=3</li></ul>
+        
+        <p class="source">nic-crash-posted/serial-text.log; vtd.log</p>
+      </section></div>
+      </section>
+      <section class="step" id="nic-step-3" aria-labelledby="nic-3-title">
+        <h3 id="nic-3-title">3. Driver 2 marks the reused buffers</h3>
+        <div class="pair cols-2">
+      <section class="column" aria-label="Unsafe immediate reuse">
+        <h4>Unsafe immediate reuse <span>baseline A</span></h4>
+        <p class="time">host time since the emulator started: 1.212 s</p>
+        <ul class="says"><li>Driver 2 writes its marker into every buffer.</li></ul>
+        <ul class="facts"><li>bus mastering: on</li></ul>
+        <div class="buffers">
+        <div class="buffer">
+          <p class="name">Buffer 0</p>
+          <p class="content">g2 marker 0</p>
+          <p class="access">device: read and write</p>
+          <details><summary>bytes</summary>
+            <code>46 57 00 00 02 00 00 00 0f 10 11 12 13 14 15 16 &hellip;</code>
+            <span class="source">nic-a-unsafe-posted/pages/00004-marked-g2-0.bin<br>sha256 412b72a7ba773b304f1e4729b63ae965d061333c42f983540e25d6d875132844</span>
+          </details>
+        </div>
+        <div class="buffer">
+          <p class="name">Buffer 1</p>
+          <p class="content">g2 marker 1</p>
+          <p class="access">device: read and write</p>
+          <details><summary>bytes</summary>
+            <code>46 57 01 00 02 00 00 00 20 21 22 23 24 25 26 27 &hellip;</code>
+            <span class="source">nic-a-unsafe-posted/pages/00004-marked-g2-1.bin<br>sha256 52b98b4698169e8bde1556d399116310f263d7c35302bdf2b9eacfdfa83d8913</span>
+          </details>
+        </div>
+        <div class="buffer victim">
+          <p class="name">Buffer 2</p>
+          <p class="content">g2 marker 2</p>
+          <p class="access">device: read and write</p>
+          <details><summary>bytes</summary>
+            <code>46 57 02 00 02 00 00 00 31 32 33 34 35 36 37 38 &hellip;</code>
+            <span class="source">nic-a-unsafe-posted/pages/00004-marked-g2-2.bin<br>sha256 328e022e12381430f839776023bd3a9419102626630a8919bbdfdd43ec1c22f6</span>
+          </details>
+        </div></div>
+        <p class="source">nic-a-unsafe-posted/checkpoints.jsonl, checkpoint marked-g2</p>
+      </section>
+      <section class="column" aria-label="FIREWALL X">
+        <h4>FIREWALL X</h4>
+        <p class="time">host time since the emulator started: 1.191 s</p>
+        <ul class="says"><li>Driver 2 writes its marker into every buffer.</li></ul>
+        <ul class="facts"><li>bus mastering: on</li></ul>
+        <div class="buffers">
+        <div class="buffer">
+          <p class="name">Buffer 0</p>
+          <p class="content">g2 marker 0</p>
+          <p class="access">device: read and write</p>
+          <details><summary>bytes</summary>
+            <code>46 57 00 00 02 00 00 00 0f 10 11 12 13 14 15 16 &hellip;</code>
+            <span class="source">nic-crash-posted/pages/00004-marked-g2-0.bin<br>sha256 412b72a7ba773b304f1e4729b63ae965d061333c42f983540e25d6d875132844</span>
+          </details>
+        </div>
+        <div class="buffer">
+          <p class="name">Buffer 1</p>
+          <p class="content">g2 marker 1</p>
+          <p class="access">device: read and write</p>
+          <details><summary>bytes</summary>
+            <code>46 57 01 00 02 00 00 00 20 21 22 23 24 25 26 27 &hellip;</code>
+            <span class="source">nic-crash-posted/pages/00004-marked-g2-1.bin<br>sha256 52b98b4698169e8bde1556d399116310f263d7c35302bdf2b9eacfdfa83d8913</span>
+          </details>
+        </div>
+        <div class="buffer victim">
+          <p class="name">Buffer 2</p>
+          <p class="content">g2 marker 2</p>
+          <p class="access">device: read and write</p>
+          <details><summary>bytes</summary>
+            <code>46 57 02 00 02 00 00 00 31 32 33 34 35 36 37 38 &hellip;</code>
+            <span class="source">nic-crash-posted/pages/00004-marked-g2-2.bin<br>sha256 328e022e12381430f839776023bd3a9419102626630a8919bbdfdd43ec1c22f6</span>
+          </details>
+        </div></div>
+        <p class="source">nic-crash-posted/checkpoints.jsonl, checkpoint marked-g2</p>
+      </section></div>
+      </section>
+      <section class="step" id="nic-step-4" aria-labelledby="nic-4-title">
+        <h3 id="nic-4-title">4. Moments later, the host reads the buffers again</h3>
+        <div class="pair cols-2">
+      <section class="column" aria-label="Unsafe immediate reuse">
+        <h4>Unsafe immediate reuse <span>baseline A</span></h4>
+        <p class="time">host time since the emulator started: 2.225 s</p>
+        <ul class="says"><li>Frame #4 from the wire has overwritten driver 2&#x27;s data in buffer 2.</li></ul>
+        <ul class="facts"><li>bus mastering: on</li></ul>
+        <div class="buffers">
+        <div class="buffer">
+          <p class="name">Buffer 0</p>
+          <p class="content">g2 marker 0</p>
+          <p class="access">device: read and write</p>
+          <details><summary>bytes</summary>
+            <code>46 57 00 00 02 00 00 00 0f 10 11 12 13 14 15 16 &hellip;</code>
+            <span class="source">nic-a-unsafe-posted/pages/00005-verify-g2-0.bin<br>sha256 412b72a7ba773b304f1e4729b63ae965d061333c42f983540e25d6d875132844</span>
+          </details>
+        </div>
+        <div class="buffer">
+          <p class="name">Buffer 1</p>
+          <p class="content">g2 marker 1</p>
+          <p class="access">device: read and write</p>
+          <details><summary>bytes</summary>
+            <code>46 57 01 00 02 00 00 00 20 21 22 23 24 25 26 27 &hellip;</code>
+            <span class="source">nic-a-unsafe-posted/pages/00005-verify-g2-1.bin<br>sha256 52b98b4698169e8bde1556d399116310f263d7c35302bdf2b9eacfdfa83d8913</span>
+          </details>
+        </div>
+        <div class="buffer victim stale">
+          <p class="name">Buffer 2</p>
+          <p class="content">wire frame #4</p><p class="flag">OVERWRITTEN by wire frame #4</p>
+          <p class="access">device: read and write</p>
+          <details><summary>bytes</summary>
+            <code>ff ff ff ff ff ff 52 54 00 fe 00 01 88 b5 53 54 &hellip;</code>
+            <span class="source">nic-a-unsafe-posted/pages/00005-verify-g2-2.bin<br>sha256 a1fbe48d12eba67c792b9b7252a43788f484fb39529e3027b569b2559ca08e47</span>
+          </details>
+        </div></div>
+        <p class="source">nic-a-unsafe-posted/checkpoints.jsonl, checkpoint verify-g2</p>
+      </section>
+      <section class="column" aria-label="FIREWALL X">
+        <h4>FIREWALL X</h4>
+        <p class="time">host time since the emulator started: 2.205 s</p>
+        <ul class="says"><li>Buffer 2 still holds driver 2&#x27;s data.</li></ul>
+        <ul class="facts"><li>bus mastering: on</li></ul>
+        <div class="buffers">
+        <div class="buffer">
+          <p class="name">Buffer 0</p>
+          <p class="content">g2 marker 0</p>
+          <p class="access">device: read and write</p>
+          <details><summary>bytes</summary>
+            <code>46 57 00 00 02 00 00 00 0f 10 11 12 13 14 15 16 &hellip;</code>
+            <span class="source">nic-crash-posted/pages/00005-verify-g2-0.bin<br>sha256 412b72a7ba773b304f1e4729b63ae965d061333c42f983540e25d6d875132844</span>
+          </details>
+        </div>
+        <div class="buffer">
+          <p class="name">Buffer 1</p>
+          <p class="content">g2 marker 1</p>
+          <p class="access">device: read and write</p>
+          <details><summary>bytes</summary>
+            <code>46 57 01 00 02 00 00 00 20 21 22 23 24 25 26 27 &hellip;</code>
+            <span class="source">nic-crash-posted/pages/00005-verify-g2-1.bin<br>sha256 52b98b4698169e8bde1556d399116310f263d7c35302bdf2b9eacfdfa83d8913</span>
+          </details>
+        </div>
+        <div class="buffer victim">
+          <p class="name">Buffer 2</p>
+          <p class="content">g2 marker 2</p>
+          <p class="access">device: read and write</p>
+          <details><summary>bytes</summary>
+            <code>46 57 02 00 02 00 00 00 31 32 33 34 35 36 37 38 &hellip;</code>
+            <span class="source">nic-crash-posted/pages/00005-verify-g2-2.bin<br>sha256 328e022e12381430f839776023bd3a9419102626630a8919bbdfdd43ec1c22f6</span>
+          </details>
+        </div></div>
+        <p class="source">nic-crash-posted/checkpoints.jsonl, checkpoint verify-g2</p>
+      </section></div>
+      </section>
+      <section class="step" id="nic-step-5" aria-labelledby="nic-5-title">
+        <h3 id="nic-5-title">5. The device still works</h3>
+        <div class="pair cols-2">
+      <section class="column" aria-label="Unsafe immediate reuse">
+        <h4>Unsafe immediate reuse <span>baseline A</span></h4>
+        <p class="time">host time since the emulator started: 12.997 s</p>
+        <ul class="says"><li>The last driver posts a receive and gets a live frame from the host: #30.</li></ul>
+        <ul class="facts"><li>bus mastering: on</li></ul>
+        <div class="buffers">
+        <div class="buffer">
+          <p class="name">Buffer 0</p>
+          <p class="content">g11 marker 0</p>
+          <p class="access">device: read and write</p>
+          <details><summary>bytes</summary>
+            <code>46 57 00 00 0b 00 00 00 aa ab ac ad ae af b0 b1 &hellip;</code>
+            <span class="source">nic-a-unsafe-posted/pages/00033-received-g11-0.bin<br>sha256 66da00978ac79b0e00bdc931d20a31d4c64e2c0cbc1309ad302ada38834d666d</span>
+          </details>
+        </div>
+        <div class="buffer">
+          <p class="name">Buffer 1</p>
+          <p class="content">wire frame #30</p>
+          <p class="access">device: read and write</p>
+          <details><summary>bytes</summary>
+            <code>ff ff ff ff ff ff 52 54 00 fe 00 01 88 b5 53 54 &hellip;</code>
+            <span class="source">nic-a-unsafe-posted/pages/00033-received-g11-1.bin<br>sha256 43c19ae72a5567886df5c807273cb3dc0c62f12193976399b3a008d28a7859e3</span>
+          </details>
+        </div>
+        <div class="buffer victim">
+          <p class="name">Buffer 2</p>
+          <p class="content">wire frame #28</p>
+          <p class="access">device: read and write</p>
+          <details><summary>bytes</summary>
+            <code>ff ff ff ff ff ff 52 54 00 fe 00 01 88 b5 53 54 &hellip;</code>
+            <span class="source">nic-a-unsafe-posted/pages/00033-received-g11-2.bin<br>sha256 61db332e71ed3a36404b99bbc359f88a367fff099dd4017086692988a827f8ed</span>
+          </details>
+        </div></div>
+        <p class="source">nic-a-unsafe-posted/checkpoints.jsonl, checkpoint received-g11</p>
+      </section>
+      <section class="column" aria-label="FIREWALL X">
+        <h4>FIREWALL X</h4>
+        <p class="time">host time since the emulator started: 12.743 s</p>
+        <ul class="says"><li>The last driver posts a receive and gets a live frame from the host: #30.</li></ul>
+        <ul class="facts"><li>bus mastering: on</li></ul>
+        <div class="buffers">
+        <div class="buffer">
+          <p class="name">Buffer 0</p>
+          <p class="content">g11 marker 0</p>
+          <p class="access">device: read and write</p>
+          <details><summary>bytes</summary>
+            <code>46 57 00 00 0b 00 00 00 aa ab ac ad ae af b0 b1 &hellip;</code>
+            <span class="source">nic-crash-posted/pages/00033-received-g11-0.bin<br>sha256 66da00978ac79b0e00bdc931d20a31d4c64e2c0cbc1309ad302ada38834d666d</span>
+          </details>
+        </div>
+        <div class="buffer">
+          <p class="name">Buffer 1</p>
+          <p class="content">wire frame #30</p>
+          <p class="access">device: read and write</p>
+          <details><summary>bytes</summary>
+            <code>ff ff ff ff ff ff 52 54 00 fe 00 01 88 b5 53 54 &hellip;</code>
+            <span class="source">nic-crash-posted/pages/00033-received-g11-1.bin<br>sha256 43c19ae72a5567886df5c807273cb3dc0c62f12193976399b3a008d28a7859e3</span>
+          </details>
+        </div>
+        <div class="buffer victim">
+          <p class="name">Buffer 2</p>
+          <p class="content">g11 marker 2</p>
+          <p class="access">device: read and write</p>
+          <details><summary>bytes</summary>
+            <code>46 57 02 00 0b 00 00 00 cc cd ce cf d0 d1 d2 d3 &hellip;</code>
+            <span class="source">nic-crash-posted/pages/00033-received-g11-2.bin<br>sha256 94b3a4355aac4ad73c0e2874646df047c1cd26f40eb0ba31c68a5953ea2e97af</span>
+          </details>
+        </div></div>
+        <p class="source">nic-crash-posted/checkpoints.jsonl, checkpoint received-g11</p>
+      </section></div>
+      </section>
+      <section class="step" id="nic-step-6" aria-labelledby="nic-6-title">
+        <h3 id="nic-6-title">6. All crashes in these runs</h3>
+        <div class="pair cols-2">
+      <section class="column" aria-label="Unsafe immediate reuse totals">
+        <h4>Unsafe immediate reuse</h4>
+        <ul class="facts"><li>reused buffers overwritten by a frame from the wire: 10 of 10 crashes</li><li>frames the host sent: 33</li><li>judge: 35 of 35 checks passed</li></ul>
+        <p>A negative control: passing means the judge confirmed the overwrites it expects.</p>
+        <p class="source">nic-a-unsafe-posted/verdict.json</p>
+      </section>
+      <section class="column" aria-label="FIREWALL X totals">
+        <h4>FIREWALL X</h4>
+        <ul class="facts"><li>reused buffers overwritten by a frame from the wire: 0 of 10 crashes</li><li>frames the host sent: 32</li><li>judge: 37 of 37 checks passed</li></ul>
+        <p>Passing means the judge found every reused buffer intact.</p>
+        <p class="source">nic-crash-posted/verdict.json</p>
+      </section></div>
+      </section>
+  </section>
 </main>
 <footer>
-  <p>Built by <code>make replay</code> from <code>evidence/native/qnx-matrix-full-kvm-7b2ee5c.tar.xz</code>.
-    <code>make verify-published</code> rejudges the run and checks that this page matches the archive.
-    Buffer 2 is outlined; "STALE" is decided from the bytes alone. Only the first 16 bytes
-    of each 4 KiB page are shown; the SHA-256 covers the whole page.</p>
+  <p>Built by <code>make replay</code> from <code>evidence/native/qnx-matrix-full-kvm-7b2ee5c.tar.xz</code> and
+    <code>evidence/native/nic-full-bd95a5d.tar.xz</code>. <code>make verify-published</code> rejudges
+    the full run and checks that this page matches both archives. Buffer 2 is outlined. "STALE" and
+    "OVERWRITTEN" are decided from the bytes alone; "STILL REACHABLE" from the device's IOMMU
+    mapping and command register, both read by the host. Only the first 16 bytes of each 4 KiB
+    page are shown; the SHA-256 covers the whole page.</p>
 </footer>
 <script>
 document.documentElement.classList.add('js');
-const steps = [...document.querySelectorAll('.step')];
-const back = document.getElementById('back'), next = document.getElementById('next');
-const dots = [...document.querySelectorAll('.dots button')];
-const status = document.getElementById('status');
-let current = 0;
-function show(index) {
-  current = Math.max(0, Math.min(steps.length - 1, index));
+const scenes = [...document.querySelectorAll('.scene')];
+const tabs = [...document.querySelectorAll('nav.scenes button')];
+const state = new Map();
+function showStep(scene, index) {
+  const steps = [...scene.querySelectorAll('.step')];
+  const current = Math.max(0, Math.min(steps.length - 1, index));
+  state.set(scene, current);
   steps.forEach((step, i) => { step.hidden = i !== current; });
-  dots.forEach((dot, i) => {
+  scene.querySelectorAll('.dots button').forEach((dot, i) => {
     if (i === current) dot.setAttribute('aria-current', 'step'); else dot.removeAttribute('aria-current');
   });
-  back.disabled = current === 0; next.disabled = current === steps.length - 1;
-  status.textContent = `Step ${current + 1} of ${steps.length}`;
+  scene.querySelector('.back').disabled = current === 0;
+  scene.querySelector('.next').disabled = current === steps.length - 1;
+  scene.querySelector('.status').textContent = `Step ${current + 1} of ${steps.length}`;
 }
-back.addEventListener('click', () => show(current - 1));
-next.addEventListener('click', () => show(current + 1));
-dots.forEach((dot, i) => dot.addEventListener('click', () => show(i)));
+function showScene(key) {
+  scenes.forEach((scene) => { scene.hidden = scene.dataset.scene !== key; });
+  tabs.forEach((tab) => tab.setAttribute('aria-current', String(tab.dataset.scene === key)));
+}
+scenes.forEach((scene) => {
+  scene.querySelector('nav.controls').hidden = false;
+  scene.querySelector('.back').addEventListener('click', () => showStep(scene, state.get(scene) - 1));
+  scene.querySelector('.next').addEventListener('click', () => showStep(scene, state.get(scene) + 1));
+  scene.querySelectorAll('.dots button').forEach((dot, i) => dot.addEventListener('click', () => showStep(scene, i)));
+  showStep(scene, 0);
+});
+tabs.forEach((tab) => tab.addEventListener('click', () => showScene(tab.dataset.scene)));
+document.querySelector('nav.scenes').hidden = false;
 document.addEventListener('keydown', (event) => {
   if (event.target.closest('details')) return;
-  if (event.key === 'ArrowRight') show(current + 1);
-  if (event.key === 'ArrowLeft') show(current - 1);
+  const scene = scenes.find((s) => !s.hidden);
+  if (event.key === 'ArrowRight') showStep(scene, state.get(scene) + 1);
+  if (event.key === 'ArrowLeft') showStep(scene, state.get(scene) - 1);
 });
-document.querySelector('nav.controls').hidden = false;
-// Open on a step named in the address, for example replay.html#step-6.
-const named = /^#step-(\d+)$/.exec(location.hash);
-show(named ? Number(named[1]) - 1 : 0);
+// Open on a view and step named in the address: #nic-4, #silent-2, #crash-6 (#step-6 means crash).
+function openFromAddress() {
+  const named = /^#(?:(crash|silent|nic)-|step-)(\d+)$/.exec(location.hash);
+  const key = named && named[1] ? named[1] : 'crash';
+  showScene(key);
+  if (named) showStep(scenes.find((s) => s.dataset.scene === key), Number(named[2]) - 1);
+}
+window.addEventListener('hashchange', openFromAddress);
+openFromAddress();
 </script>
 </body>
 </html>

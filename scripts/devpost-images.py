@@ -110,10 +110,10 @@ def main():
         page = OUT / "silent-failures.html"
         page.write_text(silent_failures(run), encoding="utf-8")
         render(page, OUT / "silent-failures.png", 1500, 470)
-    # Steps of docs/replay.html, which make replay builds from the published run.
-    for step in (3, 6):
-        render(ROOT / "docs/replay.html", OUT / f"replay-step{step}.png", 1500, 1000, scale=1,
-               fragment=f"#step-{step}")
+    # Views of docs/replay.html, which make replay builds from the published runs.
+    for view, step in (("crash", 6), ("crash", 3), ("silent", 3), ("nic", 4)):
+        render(ROOT / "docs/replay.html", OUT / f"replay-{view}-{step}.png", 1500, 1000, scale=1,
+               fragment=f"#{view}-{step}")
 
 
 if __name__ == "__main__":
