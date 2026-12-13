@@ -1,5 +1,5 @@
 .RECIPEPREFIX = >
-.PHONY: doctor build build-host qnx-toolchain-check qnx-supervisor-binary qnx-hardware-artifacts qnx-nuttx-edu qnx-nuttx-dropin qnx-phase0-image qnx-phase0-boot qnx-supervisor-image test-qnx-supervisor qnx-deployment-images test-qnx-deployment test-qnx-replacement-startup qemu test check-recovery test-native fault-matrix ai-eval ai-ground-truth verify-evidence check-tla report demo verify-published test-native-nic verify-published-nic test-native-rollback test-native-leased verify-published-leased verify-published-rollback test-native-dropin verify-published-dropin test-native-secpol verify-published-secpol test-native-irq replay
+.PHONY: doctor build build-host qnx-toolchain-check qnx-supervisor-binary qnx-hardware-artifacts qnx-nuttx-edu qnx-nuttx-dropin qnx-phase0-image qnx-phase0-boot qnx-supervisor-image test-qnx-supervisor qnx-deployment-images test-qnx-deployment test-qnx-replacement-startup qemu test check-recovery test-native fault-matrix ai-eval ai-ground-truth verify-evidence check-tla report demo verify-published test-native-nic verify-published-nic test-native-rollback test-native-leased verify-published-leased verify-published-rollback test-native-dropin verify-published-dropin test-native-secpol verify-published-secpol test-native-irq verify-published-irq replay
 
 PYTHON ?= python3
 HOST_BUILD ?= build/host
@@ -261,6 +261,12 @@ verify-published-rollback:
 > rm -rf "$(PUBLISHED_DIR)/$(PUBLISHED_ROLLBACK_RUN)" && mkdir -p "$(PUBLISHED_DIR)"
 > tar -xJf evidence/native/$(PUBLISHED_ROLLBACK_RUN).tar.xz -C "$(PUBLISHED_DIR)"
 > $(PYTHON) -m proof.qnx_rollback --verify "$(PUBLISHED_DIR)/$(PUBLISHED_ROLLBACK_RUN)"
+
+PUBLISHED_IRQ_RUN ?= irq
+verify-published-irq:
+> rm -rf "$(PUBLISHED_DIR)/$(PUBLISHED_IRQ_RUN)" && mkdir -p "$(PUBLISHED_DIR)"
+> tar -xJf evidence/native/$(PUBLISHED_IRQ_RUN).tar.xz -C "$(PUBLISHED_DIR)"
+> $(PYTHON) -m proof.qnx_irq --verify "$(PUBLISHED_DIR)/$(PUBLISHED_IRQ_RUN)"
 
 # Score the recorded blind predictions against recorded native ground truth (no QNX needed).
 # To execute the ground truth natively (about 90 minutes, KVM): make ai-ground-truth AI_RUN_DIR=<new dir>
