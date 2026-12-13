@@ -171,11 +171,11 @@ Each heading below is a situation the protection has to survive, and what I meas
 
 ### How I chose what to test: AI
 
-**AI ranks which driver variants to test; it never decides recovery.** On an unmodified third-party driver, a blind Claude predictor named the exact set of violated properties on 96% of judged pairs, against 68% for assuming every variant behaves like the original. Its ranking found fewer distinct bad variants per run than plain systematic order.
+**AI ranks which driver variants to test; it never decides recovery.** On an unmodified third-party driver, a blind Claude predictor caught 98% of the violating cases (pre-registered), against 9% for static analysis. Most of those violations are inherited from the original driver, and its ranking found fewer distinct bad variants per run than plain systematic order.
 
 <details><summary>Details and limits</summary>
 
-- **AI ranks what to test; it never authorizes recovery.** Blind AI evaluation of an unmodified third-party driver (Apache NuttX's EDU driver) running on QNX behind the IOMMU: 216 machine-made mutants and 12 fault scenarios, 5,208 native runs, pre-registered before any prediction. A blind Claude predictor named the exact set of violated properties on 96% of judged pairs, against 68% for assuming every variant behaves like the original; static analysis (`gcc -fanalyzer`) reached 9% recall. Most pair-level positives are inherited from the original driver, and the AI's ranking found fewer distinct bad variants per execution than plain systematic order. Limits and the one pre-registered metric that misleads are in [ai/eval/RESULTS.md](ai/eval/RESULTS.md). The AI only ranks what to run; it never authorizes recovery.
+- **AI ranks what to test; it never authorizes recovery.** Blind AI evaluation of an unmodified third-party driver (Apache NuttX's EDU driver) running on QNX behind the IOMMU: 216 machine-made mutants and 12 fault scenarios, 5,208 native runs, pre-registered before any prediction. A blind Claude predictor caught 98% of the violating pairs (pre-registered recall), against 9% for static analysis (`gcc -fanalyzer`). A check added after seeing the results: it named the exact set of violated properties on 96% of judged pairs, against 68% for assuming every variant behaves like the original. Most pair-level positives are inherited from the original driver, and the AI's ranking found fewer distinct bad variants per execution than plain systematic order. Limits and the one pre-registered metric that misleads are in [ai/eval/RESULTS.md](ai/eval/RESULTS.md). The AI only ranks what to run; it never authorizes recovery.
 
 </details>
 
