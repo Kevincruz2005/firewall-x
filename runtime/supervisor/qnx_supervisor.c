@@ -2,6 +2,7 @@
 #include "qnx_deployment.h"
 #include "qnx_backing.h"
 #include "qnx_hardware.h"
+#include "qnx_irq.h"
 #include "restart_governor.h"
 #include "supervisor.h"
 
@@ -83,6 +84,13 @@ struct qnx_supervisor {
     const char *driver_type;
     uint32_t driver_type_id;
     uint64_t driver_type_reported;
+    /* Interrupts mode (--interrupts): the current driver's completion event, and the
+     * generation that submitted the latest transfer.
+     */
+    bool subscribed;
+    rcvid_t subscriber;
+    struct sigevent subscriber_event;
+    uint64_t irq_generation;
 };
 
 extern char **environ;
@@ -241,6 +249,7 @@ static bool start_driver(struct qnx_supervisor *server, char *driver_arg)
     server->copies_read = 0;
     server->last_message_ns = now_ns();
     server->deadline_ns = 0;
+    server->subscribed = false;
     printf("FW spawn generation=%s pid=%jd\n", generation, (intmax_t)server->driver);
     return true;
 }
@@ -484,6 +493,7 @@ int fw_qnx_dma_request(struct qnx_supervisor *server, const struct _msg_info *in
             return EIO;
         }
         server->inflight_token = request->token;
+        server->irq_generation = generation;
         reply->length = request->length;
         if (fw_hw_injected(&server->device, FW_INJECT_DIE_AFTER_SUBMIT) &&
             request->operation == FW_QNX_DMA_FROM_DEVICE && index + 1 == server->device.pages) {
@@ -495,6 +505,61 @@ int fw_qnx_dma_request(struct qnx_supervisor *server, const struct _msg_info *in
     default:
         return ENOSYS;
     }
+}
+
+int fw_qnx_irq_subscribe(struct qnx_supervisor *server, const struct _msg_info *info,
+                         rcvid_t rcvid, const struct fw_qnx_irq_request *request)
+{
+    if (!fw_qnx_managed_sender(server, info))
+        return EACCES;
+    if (!server->hardware || !server->device.interrupts)
+        return ENOTSUP;
+    if (request->version != FW_QNX_PROTOCOL_VERSION)
+        return EPROTO;
+    if (request->generation != server->policy.recovery.generation)
+        return ESTALE;
+    if (server->scoid != info->scoid || server->coid != info->coid || server->finished ||
+        server->policy.recovery.phase != FW_RECOVERY_ACTIVE)
+        return EACCES;
+    if (request->reserved != 0)
+        return EINVAL;
+    server->subscriber = rcvid;
+    server->subscriber_event = request->event;
+    server->subscribed = true;
+    fw_qnx_irq_service(server);
+    return EOK;
+}
+
+/* The interrupt pulse only wakes this. What it means is decided here, from the
+ * device's status register and the record of who submitted the latest transfer.
+ */
+void fw_qnx_irq_service(struct qnx_supervisor *server)
+{
+    if (!server->hardware || !server->device.interrupts || !fw_hw_claimed(&server->device))
+        return;
+    volatile uint32_t *const registers = server->device.edu.registers;
+    if ((fw_edu_irq_status(registers) & FW_EDU_IRQ_DMA) == 0 || fw_hw_busy(&server->device))
+        return;
+    const uint64_t generation = server->policy.recovery.generation;
+    /* A completion of an older generation's transfer is never delivered. The
+     * baselines hand whatever arrives to whoever is listening.
+     */
+    if (server->device.policy == FW_POLICY_FIREWALL && server->irq_generation != generation) {
+        fw_edu_irq_ack(registers, FW_EDU_IRQ_DMA);
+        printf("FW irq_dropped generation=%" PRIu64 " submitter=%" PRIu64 "\n", generation,
+               server->irq_generation);
+        return;
+    }
+    if (!server->subscribed || server->driver <= 0 ||
+        server->policy.recovery.phase != FW_RECOVERY_ACTIVE)
+        return;
+    fw_edu_irq_ack(registers, FW_EDU_IRQ_DMA);
+    if (MsgDeliverEvent(server->subscriber, &server->subscriber_event) == -1) {
+        perror("deliver completion event");
+        return;
+    }
+    printf("FW irq_delivered generation=%" PRIu64 " submitter=%" PRIu64 "\n", generation,
+           server->irq_generation);
 }
 
 static bool recovery_event(struct qnx_supervisor *server, enum fw_recovery_event event,
@@ -668,6 +733,7 @@ static bool account_for_exit(struct qnx_supervisor *server, const char *notice)
     server->notice_ns = noticed;
     server->scoid = -1;
     server->coid = -1;
+    server->subscribed = false;
 
     struct fw_recovery_inventory inventory;
     if (!recovery_event(server, FW_RECOVERY_DRIVER_CRASHED, FW_RECOVERY_UNVERIFIED) ||
@@ -706,6 +772,10 @@ static bool account_for_exit(struct qnx_supervisor *server, const char *notice)
                generation, fw_hw_policy_name(server->device.policy), observed.outstanding ? 1 : 0,
                inventory.count, observed.revoked, observed.rejected_probes, observed.reason);
         server->inflight_token = 0;
+        if (server->device.interrupts)
+            printf("FW irq_retired generation=%" PRIu64 " masked=%d pending=%d\n", generation,
+                   server->device.policy == FW_POLICY_FIREWALL ? 1 : 0,
+                   observed.stale_interrupt ? 1 : 0);
     } else {
         observed = (struct fw_hw_retirement) {
             .revocation = server->simulation == SIM_REVOCATION_UNVERIFIED ?
@@ -820,6 +890,21 @@ bool fw_qnx_deadline(struct qnx_supervisor *server)
     return false;
 }
 
+/* Interrupts mode: set up MSI and the interrupt thread while still privileged. */
+static bool start_interrupts(struct qnx_supervisor *server, int coid, int pulse_code)
+{
+    if (!server->hardware || !server->device.interrupts)
+        return true;
+    int line = -1;
+    if (!fw_edu_irq_enable(&server->device.edu, &line) ||
+        !fw_qnx_irq_start(line, coid, pulse_code)) {
+        perror("start device interrupts");
+        return false;
+    }
+    printf("FW irq line=%d delivery=msi\n", line);
+    return true;
+}
+
 static void serve(struct qnx_supervisor *server)
 {
     for (;;) {
@@ -886,7 +971,7 @@ static bool parse_count(const char *text, unsigned limit, unsigned *value)
 
 /* --hardware [--policy P] [--inject I] [--pages N] [--cycles N] [--device N]
  *            [--leased-pages [--lease-deadline-ms N]] [--driver-type NAME]
- *            [--restart-limit N] [--restart-backoff BASE_MS:CAP_MS]
+ *            [--interrupts] [--restart-limit N] [--restart-backoff BASE_MS:CAP_MS]
  *            [--fallback-driver /driver --fallback-arg ARG] [--diagnostics] /driver ARG
  */
 static bool parse_hardware(struct qnx_supervisor *server, int argc, char **argv)
@@ -908,6 +993,10 @@ static bool parse_hardware(struct qnx_supervisor *server, int argc, char **argv)
         }
         if (strcmp(option, "--leased-pages") == 0) {
             server->device.leased = true;
+            continue;
+        }
+        if (strcmp(option, "--interrupts") == 0) {
+            server->device.interrupts = true;
             continue;
         }
         if (next >= argc)
@@ -961,7 +1050,9 @@ static bool parse_hardware(struct qnx_supervisor *server, int argc, char **argv)
     if (argc - next != 2 || argv[next][0] != '/' ||
         (server->fallback_path == NULL) != (server->fallback_arg == NULL) ||
         (server->device.leased && server->device.kind != FW_HW_EDU) ||
-        (server->deadline_ms != 0 && !server->device.leased))
+        (server->deadline_ms != 0 && !server->device.leased) ||
+        (server->device.interrupts &&
+         (server->device.kind != FW_HW_EDU || server->device.leased)))
         return false;
     server->driver_path = argv[next];
     server->replacement_arg = argv[next + 1];
@@ -993,7 +1084,8 @@ int main(int argc, char **argv)
                     "[--inject NAME] [--pages N] [--cycles N] [--device N] [--restart-limit N] "
                     "[--restart-backoff BASE_MS:CAP_MS] "
                     "[--fallback-driver /driver --fallback-arg ARG] "
-                    "[--leased-pages [--lease-deadline-ms N]] [--driver-type NAME] [--diagnostics] "
+                    "[--leased-pages [--lease-deadline-ms N]] [--interrupts] "
+                    "[--driver-type NAME] [--diagnostics] "
                     "/driver ARG\n", program);
             return EXIT_FAILURE;
         }
@@ -1066,6 +1158,8 @@ int main(int argc, char **argv)
             printf("FW backend=simulated verification=%s\n", verification);
         /* The PCI function is claimed while privileged; everything after it is not. */
         bool ready = resolve_driver_type(&server) && (!hardware || fw_hw_claim(&server.device)) &&
+                     (!deployment || start_interrupts(&server, coid,
+                                                      fw_qnx_deployment_irq_pulse(service))) &&
                      (!deployment || fw_qnx_deployment_constrain(hardware)) &&
                      initialize_pool(&server);
         if (ready && hardware && server.device.policy == FW_POLICY_FIREWALL &&

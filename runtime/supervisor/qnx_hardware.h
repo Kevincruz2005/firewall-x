@@ -73,6 +73,8 @@ struct fw_hardware {
     unsigned device_index;
     /* Leased mode: the pool is a revocable shared-memory object (EDU only). */
     bool leased;
+    /* Drivers learn of completions by the device's interrupt (EDU only). */
+    bool interrupts;
 };
 
 struct fw_hw_retirement {
@@ -84,6 +86,10 @@ struct fw_hw_retirement {
     unsigned revoked;
     unsigned rejected_probes;
     const char *reason;
+    /* Interrupts mode under FIREWALL X: a completion of the retired driver's
+     * transfer was still unconsumed and was acknowledged here.
+     */
+    bool stale_interrupt;
 };
 
 const char *fw_hw_policy_name(enum fw_hw_policy policy);

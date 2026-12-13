@@ -25,6 +25,7 @@ struct fw_qnx_deployment {
     int registration;
     int status_registration;
     int death_pulse;
+    int irq_pulse;
     bool done;
 };
 
@@ -80,6 +81,24 @@ static int service_dma(resmgr_context_t *ctp, io_devctl_t *message,
     return _RESMGR_PTR(ctp, message, sizeof(message->o) + sizeof(reply));
 }
 
+static int service_subscribe(resmgr_context_t *ctp, io_devctl_t *message,
+                             struct fw_qnx_deployment *service)
+{
+    const ssize_t wire_bytes = (ssize_t)(sizeof(message->i) + sizeof(struct fw_qnx_irq_request));
+    if (message->i.nbytes != sizeof(struct fw_qnx_irq_request) ||
+        ctp->info.srcmsglen != wire_bytes || ctp->info.msglen != wire_bytes)
+        return EPROTO;
+
+    struct fw_qnx_irq_request request;
+    memcpy(&request, _DEVCTL_DATA(message->i), sizeof(request));
+    const int error = fw_qnx_irq_subscribe(service->server, &ctp->info, ctp->rcvid, &request);
+    if (error != EOK)
+        return error;
+
+    memset(&message->o, 0, sizeof(message->o));
+    return _RESMGR_PTR(ctp, message, sizeof(message->o));
+}
+
 static int service_control(resmgr_context_t *ctp, io_devctl_t *message, iofunc_ocb_t *ocb)
 {
     struct fw_qnx_deployment *service = (struct fw_qnx_deployment *)ocb->attr;
@@ -90,6 +109,8 @@ static int service_control(resmgr_context_t *ctp, io_devctl_t *message, iofunc_o
         return EPROTO;
     if (message->i.dcmd == FW_QNX_DCMD_DMA)
         return service_dma(ctp, message, service);
+    if ((unsigned)message->i.dcmd == (unsigned)FW_QNX_DCMD_IRQ)
+        return service_subscribe(ctp, message, service);
     if (message->i.dcmd != FW_QNX_DCMD_CONTROL)
         return ENOTTY;
     const ssize_t wire_bytes = (ssize_t)(sizeof(message->i) + sizeof(union fw_qnx_control));
@@ -118,6 +139,15 @@ static int service_death(message_context_t *ctp, int code, unsigned flags, void 
     (void)flags;
     struct fw_qnx_deployment *service = handle;
     service->done = fw_qnx_driver_exited(service->server, ctp->msg->pulse.value.sival_int, "pulse");
+    return 0;
+}
+
+static int service_irq(message_context_t *ctp, int code, unsigned flags, void *handle)
+{
+    (void)ctp;
+    (void)code;
+    (void)flags;
+    fw_qnx_irq_service(((struct fw_qnx_deployment *)handle)->server);
     return 0;
 }
 
@@ -263,9 +293,10 @@ struct fw_qnx_deployment *fw_qnx_deployment_open(struct qnx_supervisor *server, 
         goto fail;
     }
     service->death_pulse = pulse_attach(service->dispatch, MSG_FLAG_ALLOC_PULSE, 0, service_death, service);
+    service->irq_pulse = pulse_attach(service->dispatch, MSG_FLAG_ALLOC_PULSE, 0, service_irq, service);
     message_attr_t timeout_handler = { .flags = MSG_FLAG_TIMEOUT_FUNC };
     struct timespec timeout = { .tv_nsec = 500000000 };
-    if (service->death_pulse == -1 ||
+    if (service->death_pulse == -1 || service->irq_pulse == -1 ||
         message_attach(service->dispatch, &timeout_handler, 0, 0, service_timeout, service) == -1 ||
         dispatch_timeout(service->dispatch, &timeout) == -1) {
         perror("attach QNX deployment notifications");
@@ -286,6 +317,11 @@ fail:
 int fw_qnx_deployment_pulse(const struct fw_qnx_deployment *service)
 {
     return service->death_pulse;
+}
+
+int fw_qnx_deployment_irq_pulse(const struct fw_qnx_deployment *service)
+{
+    return service->irq_pulse;
 }
 
 bool fw_qnx_deployment_constrain(bool hardware)

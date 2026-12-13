@@ -11,6 +11,10 @@
  * its data there instead of through 64-byte copies. Transfers are still
  * submitted to the supervisor. Plan "leased-stuck" stops talking to the
  * supervisor in every generation but the last and keeps writing its page.
+ *
+ * A plan prefixed "irq-" runs with the supervisor's --interrupts: the driver
+ * registers a completion event once, as it would attach an interrupt handler,
+ * and waits for that event instead of polling the engine.
  */
 #include <devctl.h>
 #include <errno.h>
@@ -23,6 +27,7 @@
 #include <string.h>
 #include <sched.h>
 #include <sys/mman.h>
+#include <sys/neutrino.h>
 #include <time.h>
 #include <unistd.h>
 
@@ -30,7 +35,8 @@
 #include "qnx_deployment.h"
 #include "qnx_protocol.h"
 
-enum { LEASES = 3, TX = 0, RX = 1, VICTIM = 2, POLL_LIMIT = 3000, SETTLE_MS = 200 };
+enum { LEASES = 3, TX = 0, RX = 1, VICTIM = 2, POLL_LIMIT = 3000, SETTLE_MS = 200,
+       COMPLETION_PULSE = _PULSE_CODE_MINAVAIL, COMPLETION_MS = 2000 };
 
 enum crash_point { CRASH_BEFORE_SUBMIT, CRASH_OUTSTANDING, CRASH_AFTER_TRANSFER,
                    CRASH_AFTER_COMPLETE, EXIT_NORMALLY, CRASH_POINTS };
@@ -47,6 +53,9 @@ static uint64_t generation;
 /* Leased mode: this generation's mapped pages, indexed by lease slot. */
 static bool leased;
 static uint8_t *pages[LEASES];
+/* Interrupts mode: the channel that completion events arrive on. */
+static bool interrupts;
+static int completions = -1;
 
 #define REQUIRE(condition) \
     do { \
@@ -129,6 +138,43 @@ static bool complete(uint64_t token)
         pause_ms(1);
     }
     REQUIRE(false);
+}
+
+static bool subscribe(void)
+{
+    completions = ChannelCreate(_NTO_CHF_PRIVATE);
+    REQUIRE(completions != -1);
+    const int coid = ConnectAttach(0, 0, completions, _NTO_SIDE_CHANNEL, 0);
+    REQUIRE(coid != -1);
+    struct fw_qnx_irq_request message = { .version = FW_QNX_PROTOCOL_VERSION,
+                                          .generation = generation };
+    SIGEV_PULSE_INIT(&message.event, coid, SIGEV_PULSE_PRIO_INHERIT, COMPLETION_PULSE, 0);
+    /* Only the supervisor behind this descriptor may deliver it. */
+    REQUIRE(MsgRegisterEvent(&message.event, service) != -1);
+    REQUIRE(devctl(service, FW_QNX_DCMD_IRQ, &message, sizeof(message), NULL) == EOK);
+    return true;
+}
+
+/* One completion event, or false when none arrives within the bound. */
+static bool completion(unsigned milliseconds)
+{
+    const uint64_t bound = (uint64_t)milliseconds * UINT64_C(1000000);
+    struct _pulse pulse;
+    if (TimerTimeout(CLOCK_MONOTONIC, _NTO_TIMEOUT_RECEIVE, NULL, &bound, NULL) == -1)
+        return false;
+    return MsgReceivePulse(completions, &pulse, sizeof(pulse), NULL) == 0 &&
+           pulse.code == COMPLETION_PULSE;
+}
+
+/* Finish a submitted transfer: wait for its event, or poll without interrupts. */
+static bool finish_transfer(uint64_t token)
+{
+    if (!interrupts)
+        return complete(token);
+    REQUIRE(completion(COMPLETION_MS));
+    printf("FW_DRV irq_completion generation=%" PRIu64 "\n", generation);
+    REQUIRE(control(FW_QNX_COMPLETE, generation, token, NULL) == EOK);
+    return true;
 }
 
 static bool reject_stale(void)
@@ -221,6 +267,13 @@ static bool reuse_and_inspect(uint64_t *tokens)
     REQUIRE(checkpoint("marked"));
     pause_ms(SETTLE_MS);
     REQUIRE(checkpoint("verify"));
+    if (interrupts) {
+        /* Nothing has been submitted yet: any completion here is someone else's. */
+        unsigned early = 0;
+        while (early < LEASES && completion(0))
+            ++early;
+        printf("FW_DRV irq_early generation=%" PRIu64 " count=%u\n", generation, early);
+    }
     return true;
 }
 
@@ -235,12 +288,12 @@ static bool round_trip(const uint64_t *tokens)
         REQUIRE(dma(FW_QNX_DMA_WRITE, generation, tokens[TX], sizeof(payload), payload,
                     NULL) == EOK);
     REQUIRE(dma(FW_QNX_DMA_TO_DEVICE, generation, tokens[TX], sizeof(payload), NULL, NULL) == EOK);
-    REQUIRE(complete(tokens[TX]));
+    REQUIRE(finish_transfer(tokens[TX]));
     REQUIRE(control(FW_QNX_COMPLETE, generation, tokens[TX], NULL) == EINVAL);
     REQUIRE(dma(FW_QNX_DMA_TO_DEVICE, generation, tokens[TX], 8, NULL, NULL) == EINVAL);
     REQUIRE(dma(FW_QNX_DMA_FROM_DEVICE, generation, tokens[RX], sizeof(payload), NULL,
                 NULL) == EOK);
-    REQUIRE(complete(tokens[RX]));
+    REQUIRE(finish_transfer(tokens[RX]));
     struct fw_qnx_dma_reply reply;
     if (leased)
         memcpy(reply.data, pages[RX], sizeof(payload));
@@ -308,9 +361,14 @@ static bool run(const char *plan, uint64_t generations, uint64_t seed)
     if (strncmp(plan, "leased-", 7) == 0) {
         leased = true;
         plan += 7;
+    } else if (strncmp(plan, "irq-", 4) == 0) {
+        interrupts = true;
+        plan += 4;
     }
     REQUIRE(control(FW_QNX_ACQUIRE, generation, 0, NULL) == EACCES);
     REQUIRE(control(FW_QNX_ATTACH, generation, 0, NULL) == EOK);
+    if (interrupts)
+        REQUIRE(subscribe());
     if (strcmp(plan, "gate") == 0)
         REQUIRE(wait_for_outsiders());
     uint64_t tokens[LEASES] = { 0 };

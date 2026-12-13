@@ -16,7 +16,9 @@ enum {
     FW_EDU_BAR_BYTES = 1024 * 1024,
     FW_EDU_REGISTER_BYTES = 4096,
     FW_EDU_BUFFER_BYTES = 4096,
-    FW_EDU_ADDRESS_BITS = 28
+    FW_EDU_ADDRESS_BITS = 28,
+    /* Interrupt status bit of a finished DMA transfer. */
+    FW_EDU_IRQ_DMA = 0x100
 };
 
 /* The device owner. Initialize to zero before first use. */
@@ -27,6 +29,8 @@ struct fw_edu {
     uint64_t bar;
     pci_cmd_t original_command;
     bool command_changed;
+    /* MSI capability, held only after fw_edu_irq_enable. */
+    pci_cap_t msi;
 };
 
 pci_bdf_t fw_edu_find(void);
@@ -36,6 +40,15 @@ pci_bdf_t fw_edu_find(void);
  */
 bool fw_edu_open(struct fw_edu *edu, pci_bdf_t bdf);
 bool fw_edu_set_bus_master(struct fw_edu *edu, bool enabled);
+
+/* Route the device's interrupt by MSI and report its interrupt number. From
+ * here on the legacy INTx line stays disabled, so a masked MSI raises nothing.
+ * The device has no per-vector mask; masking clears MSI Enable.
+ */
+bool fw_edu_irq_enable(struct fw_edu *edu, int *line);
+bool fw_edu_irq_mask(struct fw_edu *edu, bool masked);
+uint32_t fw_edu_irq_status(const volatile uint32_t *registers);
+void fw_edu_irq_ack(volatile uint32_t *registers, uint32_t bits);
 
 /* Restore the original command register. Refuses while a transfer is running. */
 bool fw_edu_close(struct fw_edu *edu);
@@ -51,6 +64,12 @@ bool fw_edu_running(const volatile uint32_t *registers);
  */
 bool fw_edu_start(volatile uint32_t *registers, uint64_t device_address,
                   uint32_t buffer_offset, uint32_t bytes, bool to_memory);
+
+/* As fw_edu_start, but the device raises its interrupt when the engine stops.
+ * It does so whether or not the IOMMU allowed the transfer.
+ */
+bool fw_edu_start_notify(volatile uint32_t *registers, uint64_t device_address,
+                         uint32_t buffer_offset, uint32_t bytes, bool to_memory);
 
 /* Observe RUN clear within a bound. Elapsed time alone never succeeds. */
 bool fw_edu_wait_idle(const volatile uint32_t *registers, unsigned timeout_ms);

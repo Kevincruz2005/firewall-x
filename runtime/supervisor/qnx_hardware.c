@@ -229,8 +229,9 @@ bool fw_hw_transfer(struct fw_hardware *hardware, unsigned index, uint32_t bytes
     }
     if (hardware->kind == FW_HW_E1000)
         return fw_nic_transfer(hardware, index, bytes, to_memory);
-    return fw_edu_start(hardware->edu.registers, fw_hw_page_address(hardware, index), 0, bytes,
-                        to_memory);
+    /* Only a driver's own transfers ask for the interrupt, never probes or the scrub. */
+    return (hardware->interrupts ? fw_edu_start_notify : fw_edu_start)(
+        hardware->edu.registers, fw_hw_page_address(hardware, index), 0, bytes, to_memory);
 }
 
 static bool page_of(const struct fw_hardware *hardware, const struct fw_dma_slot *slot,
@@ -359,6 +360,15 @@ void fw_hw_retire(struct fw_hardware *hardware, const struct fw_recovery_invento
         fw_nic_retire(hardware, inventory, result);
         return;
     }
+    /* Silence the dead driver's device before anything else: its transfer may still
+     * finish, and the device raises its interrupt whether or not the write was refused.
+     * The baselines do not.
+     */
+    const bool silenced = hardware->interrupts && hardware->policy == FW_POLICY_FIREWALL;
+    if (silenced && !fw_edu_irq_mask(&hardware->edu, true)) {
+        result->reason = "interrupt-mask";
+        return;
+    }
     switch (hardware->policy) {
     case FW_POLICY_FIREWALL:
         retire_firewall(hardware, inventory, result);
@@ -374,13 +384,27 @@ void fw_hw_retire(struct fw_hardware *hardware, const struct fw_recovery_invento
         result->reclamation = FW_RECOVERY_VERIFIED;
         break;
     }
+    /* Unmask only after a verified retirement; a hold stays silent. */
+    if (!silenced || result->reclamation != FW_RECOVERY_VERIFIED)
+        return;
+    result->stale_interrupt =
+        (fw_edu_irq_status(hardware->edu.registers) & FW_EDU_IRQ_DMA) != 0;
+    fw_edu_irq_ack(hardware->edu.registers, FW_EDU_IRQ_DMA);
+    if ((fw_edu_irq_status(hardware->edu.registers) & FW_EDU_IRQ_DMA) != 0 ||
+        !fw_edu_irq_mask(&hardware->edu, false)) {
+        result->reclamation = FW_RECOVERY_UNVERIFIED;
+        result->reason = "interrupt-unmask";
+    }
 }
 
 bool fw_hw_contain(struct fw_hardware *hardware)
 {
     if (hardware->kind == FW_HW_E1000)
         return fw_nic_contain(hardware);
-    return hardware->edu.handle != NULL && fw_edu_set_bus_master(&hardware->edu, false);
+    if (hardware->edu.handle == NULL)
+        return false;
+    const bool masked = hardware->edu.msi == NULL || fw_edu_irq_mask(&hardware->edu, true);
+    return fw_edu_set_bus_master(&hardware->edu, false) && masked;
 }
 
 bool fw_hw_release(struct fw_hardware *hardware)

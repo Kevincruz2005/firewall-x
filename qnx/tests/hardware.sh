@@ -47,6 +47,11 @@ case "$kind" in
     leased) leased=--leased-pages ;;
     leased-stuck) leased="--leased-pages --lease-deadline-ms 1000" ;;
 esac
+# The interrupt scenarios: drivers wait for the device's interrupt, not by polling.
+interrupts=
+case "$kind" in
+    irq) interrupts=--interrupts ;;
+esac
 case "$kind" in
     nic|nic-hold)
         device=--nic
@@ -67,11 +72,11 @@ esac
 
 service() {
     $guard $typed fw-qnx-supervisor --service --hardware $device --policy "$policy" --inject "$inject" \
-        --pages 3 --cycles "$cycles" $pacing $fallback $leased $drivertype --diagnostics "$driver" "$plan"
+        --pages 3 --cycles "$cycles" $pacing $fallback $leased $interrupts $drivertype --diagnostics "$driver" "$plan"
 }
 
 case "$kind" in
-    run|nic|rollback|leased)
+    run|nic|rollback|leased|irq)
         service
         echo "FW_TEST supervisor_exit=$?"
         ;;

@@ -79,8 +79,21 @@ union fw_qnx_dma_control {
 
 #ifdef __QNXNTO__
 #include <devctl.h>
+#include <sys/siginfo.h>
 #define FW_QNX_DCMD_CONTROL __DIOTF(_DCMD_MISC, 0x46, union fw_qnx_control)
 #define FW_QNX_DCMD_DMA __DIOTF(_DCMD_MISC, 0x47, union fw_qnx_dma_control)
+
+/* Interrupts mode only (--interrupts): the driver registers an event with
+ * MsgRegisterEvent and the supervisor delivers it for each completion that
+ * belongs to the driver's generation.
+ */
+struct fw_qnx_irq_request {
+    uint32_t version;
+    uint32_t reserved;
+    uint64_t generation;
+    struct sigevent event;
+};
+#define FW_QNX_DCMD_IRQ __DIOT(_DCMD_MISC, 0x48, struct fw_qnx_irq_request)
 #endif
 
 _Static_assert(sizeof(struct fw_qnx_request) == 24, "unexpected request layout");
