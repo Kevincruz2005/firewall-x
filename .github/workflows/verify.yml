@@ -1,0 +1,32 @@
+# Checks every published result without QNX: the portable tests, then each
+# published native run judged again from its recorded evidence.
+name: verify
+
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Portable tests
+        run: make test
+      - name: Published native runs, judged again
+        run: |
+          for target in verify-published verify-published-nic verify-published-rollback \
+                        verify-published-leased verify-published-dropin verify-published-secpol \
+                        verify-published-irq verify-published-netstack verify-published-combined; do
+            echo "::group::$target"
+            make "$target" | tee "build-$target.log"
+            grep -qx VERIFIED "build-$target.log"
+            echo "::endgroup::"
+          done
