@@ -32,6 +32,12 @@ CHECKPOINT = re.compile(
     r"bar=0x([0-9a-f]{1,16}) pages=(none|pool|0x[0-9a-f]{1,16}(?:,0x[0-9a-f]{1,16}){0,3})"
 )
 # Announced by the trusted supervisor; lets other participants checkpoint the pool.
+# A device's message-signalled interrupt as QEMU's IOMMU receives it (traced only
+# for the interrupt scenarios). "cpu -1" marks a write made by a device.
+MSI_WRITE = re.compile(r"memory_region_ops_write cpu -1 mr 0x[0-9a-f]+ addr 0xfee[0-9a-f]{5} "
+                       r"value 0x([0-9a-f]+) size 4 name 'vtd-ir'")
+EDU_IRQ_STATUS = 0x24
+CAPABILITY_MSI = 0x05
 POOL = re.compile(r"FW pool devfn=0x([0-9a-f]{2}) bar=0x([0-9a-f]{1,16}) "
                   r"base=0x([0-9a-f]{1,16}) pages=([1-8])")
 
@@ -120,6 +126,42 @@ def pci_function(qmp, devfn):
             "command": command, "bus_master": bool(command & 0x4)}
 
 
+def interrupt_state(qmp, devfn, bar, trace):
+    """EDU's interrupt status, its MSI and INTx settings, and the number of its
+    interrupt messages seen so far, all read from outside the guest.
+    """
+    base = PCIE_ECAM + devfn * 4096
+    command = qmp.words(base + 4, 1, 4)[0] & 0xFFFF
+    state = {"status": qmp.words(bar + EDU_IRQ_STATUS, 1, 4)[0],
+             "intx_disabled": bool(command & 0x400), "msi_enabled": False, "msi_writes": 0}
+    pointer = qmp.words(base + 0x34, 1, 4)[0] & 0xFC
+    for _ in range(48):
+        if not pointer:
+            break
+        header = qmp.words(base + pointer, 1, 4)[0]
+        if header & 0xFF == CAPABILITY_MSI:
+            control = header >> 16
+            data = qmp.words(base + pointer + (12 if control & 0x80 else 8), 1, 4)[0] & 0xFFFF
+            state["msi_enabled"] = bool(control & 1)
+            with open(trace, encoding="ascii", errors="replace") as lines:
+                state["msi_writes"] = sum(
+                    1 for found in map(MSI_WRITE.match, lines)
+                    if found and int(found.group(1), 16) == data)
+            break
+        pointer = (header >> 8) & 0xFC
+    return state
+
+
+def keep_interrupt_lines(trace):
+    """The MSI trace event logs every device write; keep only the interrupt ones."""
+    kept = trace.with_name(trace.name + ".kept")
+    with open(trace, encoding="ascii", errors="replace") as source, \
+         open(kept, "x", encoding="ascii", errors="replace") as target:
+        target.writelines(line for line in source
+                          if not line.startswith("memory_region_ops_write") or MSI_WRITE.match(line))
+    kept.replace(trace)
+
+
 def page_access(qmp, context, address):
     """Return what the device page tables currently permit at one device address."""
     if not context.get("translation_enabled") or context.get("translation_type") == 2:
@@ -142,7 +184,7 @@ def page_access(qmp, context, address):
     return {1: "r", 2: "w", 3: "rw"}[permitted]
 
 
-def inspect(qmp, match, pages_dir, ordinal, pool):
+def inspect(qmp, match, pages_dir, ordinal, pool, trace=None):
     sequence, name, devfn, bar, pages = match.groups()
     record = {"seq": int(sequence), "ordinal": ordinal, "name": name,
               "devfn": int(devfn, 16), "bar": int(bar, 16), "pages": []}
@@ -161,6 +203,8 @@ def inspect(qmp, match, pages_dir, ordinal, pool):
         if record["bar"]:
             command = qmp.words(record["bar"] + EDU_COMMAND, 1, 4)[0]
             record["engine_running"] = bool(command & 1)
+        if trace is not None and record["bar"]:
+            record["interrupt"] = interrupt_state(qmp, record["devfn"], record["bar"], trace)
         if pages == "pool":
             record["access"] = [page_access(qmp, record["context"], address)
                                 for address in addresses]
@@ -176,11 +220,14 @@ def inspect(qmp, match, pages_dir, ordinal, pool):
     return record
 
 
-def run(image, run_dir, accel, seconds, abort_pattern=None, edu_count=1, wire=False):
+def run(image, run_dir, accel, seconds, abort_pattern=None, edu_count=1, wire=False,
+        interrupts=False):
     """Return the emulator exit status. Evidence is written below run_dir.
 
     With wire, the guest gets an e1000 and the host sends it numbered frames from
-    the moment the scenario starts (proof/qnx_wire.py).
+    the moment the scenario starts (proof/qnx_wire.py). With interrupts, the
+    device's interrupt messages are traced and its interrupt state is recorded at
+    each checkpoint.
     """
     run_dir = run_dir.resolve()
     pages_dir = run_dir / "pages"
@@ -192,6 +239,9 @@ def run(image, run_dir, accel, seconds, abort_pattern=None, edu_count=1, wire=Fa
         QNX_ACCEL=accel, QNX_TIMEOUT_SECONDS=str(seconds), QNX_QMP_SOCKET=socket_path,
         QNX_VTD_TRACE=str(run_dir / "vtd.log"), QNX_EDU_COUNT=str(edu_count),
     )
+    trace = run_dir / "vtd.log" if interrupts else None
+    if interrupts:
+        environment["QNX_MSI_TRACE"] = "1"
     sender = WireSender(run_dir / "wire.log") if wire else None
     if sender is not None:
         environment["QNX_NIC_PORTS"] = sender.ports
@@ -236,7 +286,7 @@ def run(image, run_dir, accel, seconds, abort_pattern=None, edu_count=1, wire=Fa
                         raise RuntimeError("checkpoint limit exceeded")
                     if qmp is None:
                         qmp = Qmp(socket_path)
-                    record = inspect(qmp, match, pages_dir, count, pool)
+                    record = inspect(qmp, match, pages_dir, count, pool, trace)
                     records.write(json.dumps(record, sort_keys=True) + "\n")
                     records.flush()
                     process.stdin.write(f"FW_GO {record['seq']}\n".encode())
@@ -251,6 +301,8 @@ def run(image, run_dir, accel, seconds, abort_pattern=None, edu_count=1, wire=Fa
         if process.poll() is None:
             process.kill()
             process.wait()
+        if trace is not None and trace.exists():
+            keep_interrupt_lines(trace)
         if qmp is not None:
             qmp.socket.close()
         if os.path.exists(socket_path):

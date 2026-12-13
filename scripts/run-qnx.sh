@@ -80,6 +80,12 @@ fi
 if [[ -n ${QNX_VTD_TRACE:-} ]]; then
     [[ "$QNX_VTD_TRACE" == /* && "$QNX_VTD_TRACE" != *[,$'\n']* && ! -e "$QNX_VTD_TRACE" && ! -L "$QNX_VTD_TRACE" ]] ||
         fail 'QNX_VTD_TRACE must be a new absolute path without commas or newlines'
+    # The interrupt scenarios also need each device's interrupt message. There is
+    # no narrower trace event; the harness keeps only the interrupt lines. This
+    # must stay before the options below: the last -trace decides the log file.
+    if [[ -n ${QNX_MSI_TRACE:-} ]]; then
+        args+=(-trace enable=memory_region_ops_write)
+    fi
     args+=(
         -trace 'enable=vtd_iotlb_page_*'
         -trace 'enable=vtd_inv_desc_iotlb_*'

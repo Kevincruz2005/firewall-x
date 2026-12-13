@@ -1,5 +1,5 @@
 .RECIPEPREFIX = >
-.PHONY: doctor build build-host qnx-toolchain-check qnx-supervisor-binary qnx-hardware-artifacts qnx-nuttx-edu qnx-nuttx-dropin qnx-phase0-image qnx-phase0-boot qnx-supervisor-image test-qnx-supervisor qnx-deployment-images test-qnx-deployment test-qnx-replacement-startup qemu test check-recovery test-native fault-matrix ai-eval ai-ground-truth verify-evidence check-tla report demo verify-published test-native-nic verify-published-nic test-native-rollback test-native-leased verify-published-leased verify-published-rollback test-native-dropin verify-published-dropin test-native-secpol verify-published-secpol replay
+.PHONY: doctor build build-host qnx-toolchain-check qnx-supervisor-binary qnx-hardware-artifacts qnx-nuttx-edu qnx-nuttx-dropin qnx-phase0-image qnx-phase0-boot qnx-supervisor-image test-qnx-supervisor qnx-deployment-images test-qnx-deployment test-qnx-replacement-startup qemu test check-recovery test-native fault-matrix ai-eval ai-ground-truth verify-evidence check-tla report demo verify-published test-native-nic verify-published-nic test-native-rollback test-native-leased verify-published-leased verify-published-rollback test-native-dropin verify-published-dropin test-native-secpol verify-published-secpol test-native-irq replay
 
 PYTHON ?= python3
 HOST_BUILD ?= build/host
@@ -66,7 +66,7 @@ qnx-phase0-boot: qnx-phase0-image
 > bash scripts/test-qnx-phase0.sh "$(abspath $(QNX_BUILD))/phase0.ifs"
 
 qnx-supervisor-binary: qnx-toolchain-check
-> qcc -Vgcc_ntox86_64 -D_QNX_SOURCE $(HOST_WARNINGS) $(NATIVE_INCLUDES) $(filter %.c,$(RECOVERY_CORE) $(GOVERNOR_CORE) $(MEMORY_CORE) $(SUPERVISOR_CORE)) $(MEMORY_DIR)/qnx_backing.c $(NATIVE_CORE) $(SUPERVISOR_DIR)/qnx_supervisor.c $(SUPERVISOR_DIR)/qnx_deployment.c $(SUPERVISOR_DIR)/qnx_hardware.c $(SUPERVISOR_DIR)/qnx_nic.c runtime/drivers/qnx_e1000.c -lsmmu -lpci -lsecpol -o "$(QNX_BUILD)/fw-qnx-supervisor"
+> qcc -Vgcc_ntox86_64 -D_QNX_SOURCE $(HOST_WARNINGS) $(NATIVE_INCLUDES) $(filter %.c,$(RECOVERY_CORE) $(GOVERNOR_CORE) $(MEMORY_CORE) $(SUPERVISOR_CORE)) $(MEMORY_DIR)/qnx_backing.c $(NATIVE_CORE) $(SUPERVISOR_DIR)/qnx_supervisor.c $(SUPERVISOR_DIR)/qnx_deployment.c $(SUPERVISOR_DIR)/qnx_irq.c $(SUPERVISOR_DIR)/qnx_hardware.c $(SUPERVISOR_DIR)/qnx_nic.c runtime/drivers/qnx_e1000.c -lsmmu -lpci -lsecpol -o "$(QNX_BUILD)/fw-qnx-supervisor"
 
 # The driver stays a static ELF: the confined supervisor allows executable maps only there.
 qnx-hardware-artifacts: qnx-supervisor-binary
@@ -202,6 +202,11 @@ test-native-leased: qnx-hardware-artifacts
 # The unmodified NuttX EDU driver killed in a transfer, with and without fw-qnx-guardian.
 test-native-dropin: qnx-hardware-artifacts qnx-nuttx-dropin
 > $(PYTHON) -m proof.qnx_dropin --accel "$(NATIVE_ACCEL)"
+
+# Drivers wait for the device's interrupt; a dead driver's interrupt is kept from
+# its replacement, with unsafe reuse as the negative control (opt-in mode).
+test-native-irq: qnx-hardware-artifacts
+> $(PYTHON) -m proof.qnx_irq --accel "$(NATIVE_ACCEL)"
 
 # The full matrix and a device probe under the security policy (qnx/secpol/firewall.te).
 test-native-secpol: qnx-hardware-artifacts
