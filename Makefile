@@ -216,7 +216,7 @@ test-native-secpol: qnx-hardware-artifacts
 test-native-nic: qnx-hardware-artifacts
 > $(PYTHON) -m proof.qnx_nic --accel "$(NATIVE_ACCEL)"
 
-PUBLISHED_RUN ?= qnx-matrix-full-kvm-7b2ee5c
+PUBLISHED_RUN ?= qnx-matrix-full-kvm-4a446ea
 PUBLISHED_DIR ?= build/published
 verify-published:
 > rm -rf "$(PUBLISHED_DIR)" && mkdir -p "$(PUBLISHED_DIR)"
@@ -232,16 +232,16 @@ replay:
 > for run in $(PUBLISHED_RUN) $(PUBLISHED_NIC_RUN) $(PUBLISHED_DROPIN_RUN) $(PUBLISHED_LEASED_RUN) $(PUBLISHED_SECPOL_RUN); do rm -rf "$(PUBLISHED_DIR)/$$run" && tar -xJf evidence/native/$$run.tar.xz -C "$(PUBLISHED_DIR)" || exit 1; done
 > $(PYTHON) -m dashboard.replay "$(PUBLISHED_DIR)/$(PUBLISHED_RUN)" "$(PUBLISHED_DIR)/$(PUBLISHED_NIC_RUN)" "$(PUBLISHED_DIR)/$(PUBLISHED_DROPIN_RUN)" "$(PUBLISHED_DIR)/$(PUBLISHED_LEASED_RUN)" "$(PUBLISHED_DIR)/$(PUBLISHED_SECPOL_RUN)"
 
-PUBLISHED_NIC_RUN ?= nic-full-bd95a5d
-PUBLISHED_ROLLBACK_RUN ?= rollback-f569886
+PUBLISHED_NIC_RUN ?= nic-full-4a446ea
+PUBLISHED_ROLLBACK_RUN ?= rollback-4a446ea
 verify-published-nic:
 > rm -rf "$(PUBLISHED_DIR)/$(PUBLISHED_NIC_RUN)" && mkdir -p "$(PUBLISHED_DIR)"
 > tar -xJf evidence/native/$(PUBLISHED_NIC_RUN).tar.xz -C "$(PUBLISHED_DIR)"
 > $(PYTHON) -m proof.qnx_nic --verify "$(PUBLISHED_DIR)/$(PUBLISHED_NIC_RUN)"
 
-PUBLISHED_LEASED_RUN ?= leased-afac511
-PUBLISHED_DROPIN_RUN ?= dropin-7f8f989
-PUBLISHED_SECPOL_RUN ?= secpol-3d770ec
+PUBLISHED_LEASED_RUN ?= leased-4a446ea
+PUBLISHED_DROPIN_RUN ?= dropin-4a446ea
+PUBLISHED_SECPOL_RUN ?= secpol-4a446ea
 verify-published-leased:
 > rm -rf "$(PUBLISHED_DIR)/$(PUBLISHED_LEASED_RUN)" && mkdir -p "$(PUBLISHED_DIR)"
 > tar -xJf evidence/native/$(PUBLISHED_LEASED_RUN).tar.xz -C "$(PUBLISHED_DIR)"
@@ -262,7 +262,7 @@ verify-published-rollback:
 > tar -xJf evidence/native/$(PUBLISHED_ROLLBACK_RUN).tar.xz -C "$(PUBLISHED_DIR)"
 > $(PYTHON) -m proof.qnx_rollback --verify "$(PUBLISHED_DIR)/$(PUBLISHED_ROLLBACK_RUN)"
 
-PUBLISHED_IRQ_RUN ?= irq
+PUBLISHED_IRQ_RUN ?= irq-4a446ea
 verify-published-irq:
 > rm -rf "$(PUBLISHED_DIR)/$(PUBLISHED_IRQ_RUN)" && mkdir -p "$(PUBLISHED_DIR)"
 > tar -xJf evidence/native/$(PUBLISHED_IRQ_RUN).tar.xz -C "$(PUBLISHED_DIR)"

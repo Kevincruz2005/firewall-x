@@ -186,7 +186,7 @@ kbd { font: .75rem var(--mono); border: 1px solid var(--line-strong); border-bot
       <p class="eyebrow">View 1 of 6</p>
       <h2 id="crash-title">A driver killed with DMA in flight</h2>
       <p class="lead">A driver is killed while its device is still writing into one of its DMA buffers. Unsafe reuse hands the buffers straight to the replacement. Baseline C unmaps and drains, and ties FIREWALL X when every mechanism works.</p>
-      <p class="labels"><span class="label">[NATIVE-HW-EMULATED]</span> <span class="label">run qnx-matrix-full-kvm-7b2ee5c</span></p>
+      <p class="labels"><span class="label">[NATIVE-HW-EMULATED]</span> <span class="label">run qnx-matrix-full-kvm-4a446ea</span></p>
     </header>
     <nav class="controls" aria-label="A driver killed with DMA in flight steps" hidden>
       <div class="bar">
@@ -204,7 +204,7 @@ kbd { font: .75rem var(--mono); border: 1px solid var(--line-strong); border-bot
       <section class="column role-unsafe" aria-label="Unsafe immediate reuse">
         <header class="column-head">
           <h4>Unsafe immediate reuse <span class="sub">baseline A</span></h4>
-          <p class="time" title="host time since the emulator started"><span>t = 0.128 s</span> since the emulator started</p>
+          <p class="time" title="host time since the emulator started"><span>t = 0.127 s</span> since the emulator started</p>
         </header>
         <ul class="says"><li>Each buffer holds generation 1&#x27;s marker.</li></ul>
         <ul class="facts"><li><span class="k">DMA engine</span><span class="v">idle</span></li><li><span class="k">bus mastering</span><span class="v">on</span></li></ul>
@@ -244,7 +244,7 @@ kbd { font: .75rem var(--mono); border: 1px solid var(--line-strong); border-bot
       <section class="column role-baseline" aria-label="Unmap and drain">
         <header class="column-head">
           <h4>Unmap and drain <span class="sub">baseline C</span></h4>
-          <p class="time" title="host time since the emulator started"><span>t = 0.146 s</span> since the emulator started</p>
+          <p class="time" title="host time since the emulator started"><span>t = 0.144 s</span> since the emulator started</p>
         </header>
         <ul class="says"><li>Each buffer holds generation 1&#x27;s marker.</li></ul>
         <ul class="facts"><li><span class="k">DMA engine</span><span class="v">idle</span></li><li><span class="k">bus mastering</span><span class="v">on</span></li></ul>
@@ -284,7 +284,7 @@ kbd { font: .75rem var(--mono); border: 1px solid var(--line-strong); border-bot
       <section class="column role-protected" aria-label="FIREWALL X">
         <header class="column-head">
           <h4>FIREWALL X</h4>
-          <p class="time" title="host time since the emulator started"><span>t = 0.352 s</span> since the emulator started</p>
+          <p class="time" title="host time since the emulator started"><span>t = 0.358 s</span> since the emulator started</p>
         </header>
         <ul class="says"><li>Each buffer holds generation 1&#x27;s marker.</li></ul>
         <ul class="facts"><li><span class="k">DMA engine</span><span class="v">idle</span></li><li><span class="k">bus mastering</span><span class="v">on</span></li></ul>
@@ -328,7 +328,7 @@ kbd { font: .75rem var(--mono); border: 1px solid var(--line-strong); border-bot
       <section class="column role-unsafe" aria-label="Unsafe immediate reuse">
         <header class="column-head">
           <h4>Unsafe immediate reuse <span class="sub">baseline A</span></h4>
-          <p class="time" title="host time since the emulator started"><span>t = 0.581 s</span> since the emulator started</p>
+          <p class="time" title="host time since the emulator started"><span>t = 0.564 s</span> since the emulator started</p>
         </header>
         <ul class="says"><li>The engine is still writing into buffer 2 when the process gets SIGKILL.</li></ul>
         <ul class="facts"><li><span class="k">DMA engine</span><span class="v">running</span></li><li><span class="k">bus mastering</span><span class="v">on</span></li></ul>
@@ -368,7 +368,7 @@ kbd { font: .75rem var(--mono); border: 1px solid var(--line-strong); border-bot
       <section class="column role-baseline" aria-label="Unmap and drain">
         <header class="column-head">
           <h4>Unmap and drain <span class="sub">baseline C</span></h4>
-          <p class="time" title="host time since the emulator started"><span>t = 0.577 s</span> since the emulator started</p>
+          <p class="time" title="host time since the emulator started"><span>t = 0.593 s</span> since the emulator started</p>
         </header>
         <ul class="says"><li>The engine is still writing into buffer 2 when the process gets SIGKILL.</li></ul>
         <ul class="facts"><li><span class="k">DMA engine</span><span class="v">running</span></li><li><span class="k">bus mastering</span><span class="v">on</span></li></ul>
@@ -408,7 +408,7 @@ kbd { font: .75rem var(--mono); border: 1px solid var(--line-strong); border-bot
       <section class="column role-protected" aria-label="FIREWALL X">
         <header class="column-head">
           <h4>FIREWALL X</h4>
-          <p class="time" title="host time since the emulator started"><span>t = 0.832 s</span> since the emulator started</p>
+          <p class="time" title="host time since the emulator started"><span>t = 0.830 s</span> since the emulator started</p>
         </header>
         <ul class="says"><li>The engine is still writing into buffer 2 when the process gets SIGKILL.</li></ul>
         <ul class="facts"><li><span class="k">DMA engine</span><span class="v">running</span></li><li><span class="k">bus mastering</span><span class="v">on</span></li></ul>
@@ -452,7 +452,7 @@ kbd { font: .75rem var(--mono); border: 1px solid var(--line-strong); border-bot
       <section class="column role-unsafe" aria-label="Unsafe immediate reuse">
         <header class="column-head">
           <h4>Unsafe immediate reuse <span class="sub">baseline A</span></h4>
-          <p class="time" title="host time since the emulator started"><span>t = 0.590 s</span> since the emulator started</p>
+          <p class="time" title="host time since the emulator started"><span>t = 0.574 s</span> since the emulator started</p>
         </header>
         <ul class="says"><li>The death arrives as a pulse. The supervisor quarantines 3 leases.</li><li>Nothing is revoked: the pages are reusable at once.</li><li>No refused write to buffer 2 appears anywhere in this run&#x27;s VT-d trace: the transfer is still free to land.</li></ul>
         <ul class="facts"><li><span class="k">revoked</span><span class="v">0</span></li><li><span class="k">probes_refused</span><span class="v">0</span></li><li><span class="k">transfer pending at death</span><span class="v">yes</span></li></ul>
@@ -462,7 +462,7 @@ kbd { font: .75rem var(--mono); border: 1px solid var(--line-strong); border-bot
       <section class="column role-baseline" aria-label="Unmap and drain">
         <header class="column-head">
           <h4>Unmap and drain <span class="sub">baseline C</span></h4>
-          <p class="time" title="host time since the emulator started"><span>t = 0.785 s</span> since the emulator started</p>
+          <p class="time" title="host time since the emulator started"><span>t = 0.805 s</span> since the emulator started</p>
         </header>
         <ul class="says"><li>The death arrives as a pulse. The supervisor quarantines 3 leases.</li><li>It removes all 3 pages from the device&#x27;s IOMMU domain and waits for the engine.</li><li>The dead driver&#x27;s pending 64-byte transfer reaches buffer 2 and VT-d refuses it.</li><li>It does not check the device&#x27;s access itself (probes_refused=0) and reuses the pages once the engine stops.</li></ul>
         <ul class="facts"><li><span class="k">revoked</span><span class="v">3</span></li><li><span class="k">probes_refused</span><span class="v">0</span></li><li><span class="k">transfer pending at death</span><span class="v">yes</span></li></ul>
@@ -472,7 +472,7 @@ kbd { font: .75rem var(--mono); border: 1px solid var(--line-strong); border-bot
       <section class="column role-protected" aria-label="FIREWALL X">
         <header class="column-head">
           <h4>FIREWALL X</h4>
-          <p class="time" title="host time since the emulator started"><span>t = 1.350 s</span> since the emulator started</p>
+          <p class="time" title="host time since the emulator started"><span>t = 1.357 s</span> since the emulator started</p>
         </header>
         <ul class="says"><li>The death arrives as a pulse. The supervisor quarantines 3 leases.</li><li>It removes all 3 pages from the device&#x27;s IOMMU domain and waits for the engine.</li><li>The dead driver&#x27;s pending 64-byte transfer reaches buffer 2 and VT-d refuses it.</li><li>It asks the device to read each page and sees all 3 reads refused, then sees the engine stop.</li></ul>
         <ul class="facts"><li><span class="k">revoked</span><span class="v">3</span></li><li><span class="k">probes_refused</span><span class="v">3</span></li><li><span class="k">transfer pending at death</span><span class="v">yes</span></li></ul>
@@ -486,7 +486,7 @@ kbd { font: .75rem var(--mono); border: 1px solid var(--line-strong); border-bot
       <section class="column role-unsafe" aria-label="Unsafe immediate reuse">
         <header class="column-head">
           <h4>Unsafe immediate reuse <span class="sub">baseline A</span></h4>
-          <p class="time" title="host time since the emulator started"><span>t = 0.593 s</span> since the emulator started</p>
+          <p class="time" title="host time since the emulator started"><span>t = 0.577 s</span> since the emulator started</p>
         </header>
         <ul class="says"><li>Before it holds any lease, the device can reach: read and write, read and write, read and write.</li></ul>
         <ul class="facts"><li><span class="k">DMA engine</span><span class="v">running</span></li><li><span class="k">bus mastering</span><span class="v">on</span></li></ul>
@@ -526,7 +526,7 @@ kbd { font: .75rem var(--mono); border: 1px solid var(--line-strong); border-bot
       <section class="column role-baseline" aria-label="Unmap and drain">
         <header class="column-head">
           <h4>Unmap and drain <span class="sub">baseline C</span></h4>
-          <p class="time" title="host time since the emulator started"><span>t = 0.796 s</span> since the emulator started</p>
+          <p class="time" title="host time since the emulator started"><span>t = 0.815 s</span> since the emulator started</p>
         </header>
         <ul class="says"><li>Before it holds any lease, the device can reach: no mapping, no mapping, no mapping.</li></ul>
         <ul class="facts"><li><span class="k">DMA engine</span><span class="v">idle</span></li><li><span class="k">bus mastering</span><span class="v">on</span></li></ul>
@@ -566,7 +566,7 @@ kbd { font: .75rem var(--mono); border: 1px solid var(--line-strong); border-bot
       <section class="column role-protected" aria-label="FIREWALL X">
         <header class="column-head">
           <h4>FIREWALL X</h4>
-          <p class="time" title="host time since the emulator started"><span>t = 1.557 s</span> since the emulator started</p>
+          <p class="time" title="host time since the emulator started"><span>t = 1.562 s</span> since the emulator started</p>
         </header>
         <ul class="says"><li>Before it holds any lease, the device can reach: no mapping, no mapping, no mapping.</li></ul>
         <ul class="facts"><li><span class="k">DMA engine</span><span class="v">idle</span></li><li><span class="k">bus mastering</span><span class="v">on</span></li></ul>
@@ -610,7 +610,7 @@ kbd { font: .75rem var(--mono); border: 1px solid var(--line-strong); border-bot
       <section class="column role-unsafe" aria-label="Unsafe immediate reuse">
         <header class="column-head">
           <h4>Unsafe immediate reuse <span class="sub">baseline A</span></h4>
-          <p class="time" title="host time since the emulator started"><span>t = 0.602 s</span> since the emulator started</p>
+          <p class="time" title="host time since the emulator started"><span>t = 0.586 s</span> since the emulator started</p>
         </header>
         <ul class="says"><li>Buffer 2 now holds generation 2&#x27;s marker.</li></ul>
         <ul class="facts"><li><span class="k">DMA engine</span><span class="v">running</span></li><li><span class="k">bus mastering</span><span class="v">on</span></li></ul>
@@ -650,7 +650,7 @@ kbd { font: .75rem var(--mono); border: 1px solid var(--line-strong); border-bot
       <section class="column role-baseline" aria-label="Unmap and drain">
         <header class="column-head">
           <h4>Unmap and drain <span class="sub">baseline C</span></h4>
-          <p class="time" title="host time since the emulator started"><span>t = 0.812 s</span> since the emulator started</p>
+          <p class="time" title="host time since the emulator started"><span>t = 0.832 s</span> since the emulator started</p>
         </header>
         <ul class="says"><li>Buffer 2 now holds generation 2&#x27;s marker.</li></ul>
         <ul class="facts"><li><span class="k">DMA engine</span><span class="v">idle</span></li><li><span class="k">bus mastering</span><span class="v">on</span></li></ul>
@@ -690,7 +690,7 @@ kbd { font: .75rem var(--mono); border: 1px solid var(--line-strong); border-bot
       <section class="column role-protected" aria-label="FIREWALL X">
         <header class="column-head">
           <h4>FIREWALL X</h4>
-          <p class="time" title="host time since the emulator started"><span>t = 1.566 s</span> since the emulator started</p>
+          <p class="time" title="host time since the emulator started"><span>t = 1.579 s</span> since the emulator started</p>
         </header>
         <ul class="says"><li>Buffer 2 now holds generation 2&#x27;s marker.</li></ul>
         <ul class="facts"><li><span class="k">DMA engine</span><span class="v">idle</span></li><li><span class="k">bus mastering</span><span class="v">on</span></li></ul>
@@ -734,7 +734,7 @@ kbd { font: .75rem var(--mono); border: 1px solid var(--line-strong); border-bot
       <section class="column role-unsafe" aria-label="Unsafe immediate reuse">
         <header class="column-head">
           <h4>Unsafe immediate reuse <span class="sub">baseline A</span></h4>
-          <p class="time" title="host time since the emulator started"><span>t = 0.809 s</span> since the emulator started</p>
+          <p class="time" title="host time since the emulator started"><span>t = 0.793 s</span> since the emulator started</p>
         </header>
         <ul class="says"><li>The dead driver&#x27;s transfer has overwritten generation 2&#x27;s data in buffer 2.</li></ul>
         <ul class="facts"><li><span class="k">DMA engine</span><span class="v">idle</span></li><li><span class="k">bus mastering</span><span class="v">on</span></li></ul>
@@ -774,7 +774,7 @@ kbd { font: .75rem var(--mono); border: 1px solid var(--line-strong); border-bot
       <section class="column role-baseline" aria-label="Unmap and drain">
         <header class="column-head">
           <h4>Unmap and drain <span class="sub">baseline C</span></h4>
-          <p class="time" title="host time since the emulator started"><span>t = 1.021 s</span> since the emulator started</p>
+          <p class="time" title="host time since the emulator started"><span>t = 1.042 s</span> since the emulator started</p>
         </header>
         <ul class="says"><li>Buffer 2 still holds generation 2&#x27;s data.</li></ul>
         <ul class="facts"><li><span class="k">DMA engine</span><span class="v">idle</span></li><li><span class="k">bus mastering</span><span class="v">on</span></li></ul>
@@ -814,7 +814,7 @@ kbd { font: .75rem var(--mono); border: 1px solid var(--line-strong); border-bot
       <section class="column role-protected" aria-label="FIREWALL X">
         <header class="column-head">
           <h4>FIREWALL X</h4>
-          <p class="time" title="host time since the emulator started"><span>t = 1.774 s</span> since the emulator started</p>
+          <p class="time" title="host time since the emulator started"><span>t = 1.788 s</span> since the emulator started</p>
         </header>
         <ul class="says"><li>Buffer 2 still holds generation 2&#x27;s data.</li></ul>
         <ul class="facts"><li><span class="k">DMA engine</span><span class="v">idle</span></li><li><span class="k">bus mastering</span><span class="v">on</span></li></ul>
@@ -881,7 +881,7 @@ kbd { font: .75rem var(--mono); border: 1px solid var(--line-strong); border-bot
       <p class="eyebrow">View 2 of 6</p>
       <h2 id="silent-title">Revocation reports success and removes nothing</h2>
       <p class="lead">A synthetic injection makes the revoke call report success while the device keeps its access. Baseline C trusts the call; FIREWALL X checks the device.</p>
-      <p class="labels"><span class="label">[NATIVE-HW-EMULATED]</span> <span class="label">run qnx-matrix-full-kvm-7b2ee5c</span></p>
+      <p class="labels"><span class="label">[NATIVE-HW-EMULATED]</span> <span class="label">run qnx-matrix-full-kvm-4a446ea</span></p>
     </header>
     <nav class="controls" aria-label="Revocation reports success and removes nothing steps" hidden>
       <div class="bar">
@@ -939,7 +939,7 @@ kbd { font: .75rem var(--mono); border: 1px solid var(--line-strong); border-bot
       <section class="column role-protected" aria-label="FIREWALL X">
         <header class="column-head">
           <h4>FIREWALL X</h4>
-          <p class="time" title="host time since the emulator started"><span>t = 0.828 s</span> since the emulator started</p>
+          <p class="time" title="host time since the emulator started"><span>t = 0.767 s</span> since the emulator started</p>
         </header>
         <ul class="says"><li>The engine is still writing into buffer 2 when the process gets SIGKILL.</li></ul>
         <ul class="facts"><li><span class="k">DMA engine</span><span class="v">running</span></li><li><span class="k">bus mastering</span><span class="v">on</span></li></ul>
@@ -983,7 +983,7 @@ kbd { font: .75rem var(--mono); border: 1px solid var(--line-strong); border-bot
       <section class="column role-baseline" aria-label="Unmap and drain">
         <header class="column-head">
           <h4>Unmap and drain <span class="sub">baseline C</span></h4>
-          <p class="time" title="host time since the emulator started"><span>t = 0.801 s</span> since the emulator started</p>
+          <p class="time" title="host time since the emulator started"><span>t = 0.798 s</span> since the emulator started</p>
         </header>
         <ul class="says"><li>The death arrives as a pulse. The supervisor quarantines 3 leases.</li><li>It asks for all 3 pages to be removed from the device&#x27;s IOMMU domain; the call reports success, but the host still sees them mapped at admitted-g2. It waits for the engine.</li><li>No refused write to buffer 2 appears in this run&#x27;s VT-d trace, although the revoke reported success.</li><li>It does not check the device&#x27;s access itself (probes_refused=0) and reuses the pages once the engine stops.</li></ul>
         <ul class="facts"><li><span class="k">revoked</span><span class="v">3</span></li><li><span class="k">probes_refused</span><span class="v">0</span></li><li><span class="k">transfer pending at death</span><span class="v">yes</span></li></ul>
@@ -993,7 +993,7 @@ kbd { font: .75rem var(--mono); border: 1px solid var(--line-strong); border-bot
       <section class="column role-protected" aria-label="FIREWALL X">
         <header class="column-head">
           <h4>FIREWALL X</h4>
-          <p class="time" title="host time since the emulator started"><span>t = 3.051 s</span> since the emulator started</p>
+          <p class="time" title="host time since the emulator started"><span>t = 2.980 s</span> since the emulator started</p>
         </header>
         <ul class="says"><li>The death arrives as a pulse. The supervisor quarantines 3 leases.</li><li>It asks for all 3 pages to be removed from the device&#x27;s IOMMU domain; the call reports success, but the host still sees them mapped at held. It waits for the engine.</li><li>No refused write to buffer 2 appears in this run&#x27;s VT-d trace, although the revoke reported success.</li><li>Its probe reads were not refused, so the revoke did not take effect. It switches bus mastering off, starts no replacement and holds all 3 leases in FAILED_SAFE.</li></ul>
         <ul class="facts"><li><span class="k">revoked</span><span class="v">3</span></li><li><span class="k">probes_refused</span><span class="v">0</span></li><li><span class="k">transfer pending at death</span><span class="v">yes</span></li></ul>
@@ -1007,7 +1007,7 @@ kbd { font: .75rem var(--mono); border: 1px solid var(--line-strong); border-bot
       <section class="column role-baseline" aria-label="Unmap and drain">
         <header class="column-head">
           <h4>Unmap and drain <span class="sub">baseline C</span></h4>
-          <p class="time" title="host time since the emulator started"><span>t = 0.805 s</span> since the emulator started</p>
+          <p class="time" title="host time since the emulator started"><span>t = 0.801 s</span> since the emulator started</p>
         </header>
         <ul class="says"><li>Driver 2 starts while the device can still reach every buffer: read and write, read and write, read and write.</li></ul>
         <ul class="facts"><li><span class="k">DMA engine</span><span class="v">idle</span></li><li><span class="k">bus mastering</span><span class="v">on</span></li></ul>
@@ -1047,7 +1047,7 @@ kbd { font: .75rem var(--mono); border: 1px solid var(--line-strong); border-bot
       <section class="column role-protected" aria-label="FIREWALL X">
         <header class="column-head">
           <h4>FIREWALL X</h4>
-          <p class="time" title="host time since the emulator started"><span>t = 4.171 s</span> since the emulator started</p>
+          <p class="time" title="host time since the emulator started"><span>t = 4.049 s</span> since the emulator started</p>
         </header>
         <ul class="says"><li>No replacement is started. Every lease stays held.</li><li>/dev/firewall-status: phase=failed-safe generation=1 driver=none leased=3 pool=3 bus_master=off hold_reason=revocation restarts_left=1 breaker=closed failures=0</li></ul>
         <ul class="facts"><li><span class="k">DMA engine</span><span class="v">idle</span></li><li><span class="k">bus mastering</span><span class="v">off</span></li></ul>
@@ -1091,7 +1091,7 @@ kbd { font: .75rem var(--mono); border: 1px solid var(--line-strong); border-bot
       <section class="column role-baseline" aria-label="Unmap and drain">
         <header class="column-head">
           <h4>Unmap and drain <span class="sub">baseline C</span></h4>
-          <p class="time" title="host time since the emulator started"><span>t = 0.819 s</span> since the emulator started</p>
+          <p class="time" title="host time since the emulator started"><span>t = 0.815 s</span> since the emulator started</p>
         </header>
         <ul class="says"><li>Driver 2 writes its data into buffers the device can still read and write: read and write, read and write, read and write.</li></ul>
         <ul class="facts"><li><span class="k">DMA engine</span><span class="v">idle</span></li><li><span class="k">bus mastering</span><span class="v">on</span></li></ul>
@@ -1131,7 +1131,7 @@ kbd { font: .75rem var(--mono); border: 1px solid var(--line-strong); border-bot
       <section class="column role-protected" aria-label="FIREWALL X">
         <header class="column-head">
           <h4>FIREWALL X</h4>
-          <p class="time" title="host time since the emulator started"><span>t = 4.171 s</span> since the emulator started</p>
+          <p class="time" title="host time since the emulator started"><span>t = 4.049 s</span> since the emulator started</p>
         </header>
         <ul class="says"><li>There is no driver 2: the supervisor never started one, so the held state below is unchanged.</li><li>/dev/firewall-status: phase=failed-safe generation=1 driver=none leased=3 pool=3 bus_master=off hold_reason=revocation restarts_left=1 breaker=closed failures=0</li></ul>
         <ul class="facts"><li><span class="k">DMA engine</span><span class="v">idle</span></li><li><span class="k">bus mastering</span><span class="v">off</span></li></ul>
@@ -1192,7 +1192,7 @@ kbd { font: .75rem var(--mono); border: 1px solid var(--line-strong); border-bot
       <p class="eyebrow">View 3 of 6</p>
       <h2 id="nic-title">A network card receiving from the wire</h2>
       <p class="lead">QEMU&#x27;s e1000 network card keeps receiving after its driver dies. The host sends a numbered frame every 0.4 seconds, so any frame found in memory can be named.</p>
-      <p class="labels"><span class="label">[NATIVE-HW-EMULATED]</span> <span class="label">run nic-full-bd95a5d</span></p>
+      <p class="labels"><span class="label">[NATIVE-HW-EMULATED]</span> <span class="label">run nic-full-4a446ea</span></p>
     </header>
     <nav class="controls" aria-label="A network card receiving from the wire steps" hidden>
       <div class="bar">
@@ -1210,7 +1210,7 @@ kbd { font: .75rem var(--mono); border: 1px solid var(--line-strong); border-bot
       <section class="column role-unsafe" aria-label="Unsafe immediate reuse">
         <header class="column-head">
           <h4>Unsafe immediate reuse <span class="sub">baseline A</span></h4>
-          <p class="time" title="host time since the emulator started"><span>t = 1.190 s</span> since the emulator started</p>
+          <p class="time" title="host time since the emulator started"><span>t = 1.164 s</span> since the emulator started</p>
         </header>
         <ul class="says"><li>Driver 1 has posted a receive into buffer 2 and is killed. The host keeps sending numbered frames.</li></ul>
         <ul class="facts"><li><span class="k">bus mastering</span><span class="v">on</span></li></ul>
@@ -1250,7 +1250,7 @@ kbd { font: .75rem var(--mono); border: 1px solid var(--line-strong); border-bot
       <section class="column role-protected" aria-label="FIREWALL X">
         <header class="column-head">
           <h4>FIREWALL X</h4>
-          <p class="time" title="host time since the emulator started"><span>t = 1.169 s</span> since the emulator started</p>
+          <p class="time" title="host time since the emulator started"><span>t = 1.180 s</span> since the emulator started</p>
         </header>
         <ul class="says"><li>Driver 1 has posted a receive into buffer 2 and is killed. The host keeps sending numbered frames.</li></ul>
         <ul class="facts"><li><span class="k">bus mastering</span><span class="v">on</span></li></ul>
@@ -1294,7 +1294,7 @@ kbd { font: .75rem var(--mono); border: 1px solid var(--line-strong); border-bot
       <section class="column role-unsafe" aria-label="Unsafe immediate reuse">
         <header class="column-head">
           <h4>Unsafe immediate reuse <span class="sub">baseline A</span></h4>
-          <p class="time" title="host time since the emulator started"><span>t = 1.206 s</span> since the emulator started</p>
+          <p class="time" title="host time since the emulator started"><span>t = 1.181 s</span> since the emulator started</p>
         </header>
         <ul class="says"><li>The death arrives as a pulse. The supervisor quarantines 3 leases.</li><li>Nothing is revoked and the receiver keeps running: the pages are reusable at once.</li></ul>
         <ul class="facts"><li><span class="k">revoked</span><span class="v">0</span></li><li><span class="k">probes_refused</span><span class="v">0</span></li></ul>
@@ -1304,7 +1304,7 @@ kbd { font: .75rem var(--mono); border: 1px solid var(--line-strong); border-bot
       <section class="column role-protected" aria-label="FIREWALL X">
         <header class="column-head">
           <h4>FIREWALL X</h4>
-          <p class="time" title="host time since the emulator started"><span>t = 1.184 s</span> since the emulator started</p>
+          <p class="time" title="host time since the emulator started"><span>t = 1.199 s</span> since the emulator started</p>
         </header>
         <ul class="says"><li>The death arrives as a pulse. The supervisor quarantines 3 leases.</li><li>It removes all 3 pages from the card&#x27;s IOMMU domain and stops the receiver.</li><li>It asks the card to read each page and sees all 3 reads refused (refused reads over the whole run, buffer 0: 22, buffer 1: 11, buffer 2: 11).</li><li>No frame from the wire reaches the IOMMU: stopping the receiver already protects the pages.</li></ul>
         <ul class="facts"><li><span class="k">revoked</span><span class="v">3</span></li><li><span class="k">probes_refused</span><span class="v">3</span></li></ul>
@@ -1318,7 +1318,7 @@ kbd { font: .75rem var(--mono); border: 1px solid var(--line-strong); border-bot
       <section class="column role-unsafe" aria-label="Unsafe immediate reuse">
         <header class="column-head">
           <h4>Unsafe immediate reuse <span class="sub">baseline A</span></h4>
-          <p class="time" title="host time since the emulator started"><span>t = 1.212 s</span> since the emulator started</p>
+          <p class="time" title="host time since the emulator started"><span>t = 1.187 s</span> since the emulator started</p>
         </header>
         <ul class="says"><li>Driver 2 writes its marker into every buffer.</li></ul>
         <ul class="facts"><li><span class="k">bus mastering</span><span class="v">on</span></li></ul>
@@ -1358,7 +1358,7 @@ kbd { font: .75rem var(--mono); border: 1px solid var(--line-strong); border-bot
       <section class="column role-protected" aria-label="FIREWALL X">
         <header class="column-head">
           <h4>FIREWALL X</h4>
-          <p class="time" title="host time since the emulator started"><span>t = 1.191 s</span> since the emulator started</p>
+          <p class="time" title="host time since the emulator started"><span>t = 1.205 s</span> since the emulator started</p>
         </header>
         <ul class="says"><li>Driver 2 writes its marker into every buffer.</li></ul>
         <ul class="facts"><li><span class="k">bus mastering</span><span class="v">on</span></li></ul>
@@ -1402,7 +1402,7 @@ kbd { font: .75rem var(--mono); border: 1px solid var(--line-strong); border-bot
       <section class="column role-unsafe" aria-label="Unsafe immediate reuse">
         <header class="column-head">
           <h4>Unsafe immediate reuse <span class="sub">baseline A</span></h4>
-          <p class="time" title="host time since the emulator started"><span>t = 2.225 s</span> since the emulator started</p>
+          <p class="time" title="host time since the emulator started"><span>t = 2.201 s</span> since the emulator started</p>
         </header>
         <ul class="says"><li>Frame #4 from the wire has overwritten driver 2&#x27;s data in buffer 2.</li></ul>
         <ul class="facts"><li><span class="k">bus mastering</span><span class="v">on</span></li></ul>
@@ -1442,7 +1442,7 @@ kbd { font: .75rem var(--mono); border: 1px solid var(--line-strong); border-bot
       <section class="column role-protected" aria-label="FIREWALL X">
         <header class="column-head">
           <h4>FIREWALL X</h4>
-          <p class="time" title="host time since the emulator started"><span>t = 2.205 s</span> since the emulator started</p>
+          <p class="time" title="host time since the emulator started"><span>t = 2.225 s</span> since the emulator started</p>
         </header>
         <ul class="says"><li>Buffer 2 still holds driver 2&#x27;s data.</li></ul>
         <ul class="facts"><li><span class="k">bus mastering</span><span class="v">on</span></li></ul>
@@ -1486,7 +1486,7 @@ kbd { font: .75rem var(--mono); border: 1px solid var(--line-strong); border-bot
       <section class="column role-unsafe" aria-label="Unsafe immediate reuse">
         <header class="column-head">
           <h4>Unsafe immediate reuse <span class="sub">baseline A</span></h4>
-          <p class="time" title="host time since the emulator started"><span>t = 12.997 s</span> since the emulator started</p>
+          <p class="time" title="host time since the emulator started"><span>t = 12.832 s</span> since the emulator started</p>
         </header>
         <ul class="says"><li>The last driver posts a receive and gets a live frame from the host: #30.</li></ul>
         <ul class="facts"><li><span class="k">bus mastering</span><span class="v">on</span></li></ul>
@@ -1526,7 +1526,7 @@ kbd { font: .75rem var(--mono); border: 1px solid var(--line-strong); border-bot
       <section class="column role-protected" aria-label="FIREWALL X">
         <header class="column-head">
           <h4>FIREWALL X</h4>
-          <p class="time" title="host time since the emulator started"><span>t = 12.743 s</span> since the emulator started</p>
+          <p class="time" title="host time since the emulator started"><span>t = 12.846 s</span> since the emulator started</p>
         </header>
         <ul class="says"><li>The last driver posts a receive and gets a live frame from the host: #30.</li></ul>
         <ul class="facts"><li><span class="k">bus mastering</span><span class="v">on</span></li></ul>
@@ -1569,7 +1569,7 @@ kbd { font: .75rem var(--mono); border: 1px solid var(--line-strong); border-bot
         <div class="pair cols-2">
       <section class="column role-unsafe" aria-label="Unsafe immediate reuse totals">
         <header class="column-head"><h4>Unsafe immediate reuse</h4></header>
-        <ul class="totals"><li>reused buffers overwritten by a frame from the wire: 10 of 10 crashes</li><li>frames the host sent: 33</li><li>judge: 35 of 35 checks passed</li></ul>
+        <ul class="totals"><li>reused buffers overwritten by a frame from the wire: 10 of 10 crashes</li><li>frames the host sent: 32</li><li>judge: 35 of 35 checks passed</li></ul>
         <p class="meaning">A negative control: passing means the judge confirmed the overwrites it expects.</p>
         <p class="source"><span>Source</span> nic-a-unsafe-posted/verdict.json</p>
       </section>
@@ -1587,7 +1587,7 @@ kbd { font: .75rem var(--mono); border: 1px solid var(--line-strong); border-bot
       <p class="eyebrow">View 4 of 6</p>
       <h2 id="dropin-title">An unmodified driver, with and without the guardian</h2>
       <p class="lead">Apache NuttX&#x27;s EDU driver, unchanged and checked by hash, owns its device and its own SMMUMAN domain with no FIREWALL X supervisor. It is killed while a transfer into its page is pending. The only protection tried is fw-qnx-guardian clearing bus mastering when the driver dies.</p>
-      <p class="labels"><span class="label">[NATIVE-HW-EMULATED]</span> <span class="label">run dropin-7f8f989</span></p>
+      <p class="labels"><span class="label">[NATIVE-HW-EMULATED]</span> <span class="label">run dropin-4a446ea</span></p>
     </header>
     <nav class="controls" aria-label="An unmodified driver, with and without the guardian steps" hidden>
       <div class="bar">
@@ -1605,7 +1605,7 @@ kbd { font: .75rem var(--mono); border: 1px solid var(--line-strong); border-bot
       <section class="column role-unsafe" aria-label="The driver alone">
         <header class="column-head">
           <h4>The driver alone <span class="sub">first of 3 runs</span></h4>
-          <p class="time" title="host time since the emulator started"><span>t = 0.508 s</span> since the emulator started</p>
+          <p class="time" title="host time since the emulator started"><span>t = 0.537 s</span> since the emulator started</p>
         </header>
         <ul class="says"><li>The unmodified NuttX driver has started a transfer from the device into its page at 0xa002000 and is waiting for it.</li><li>The adaptation layer fills that page with the marker 0xd1, the host looks, and the driver is killed with SIGKILL.</li></ul>
         <ul class="facts"><li><span class="k">DMA engine</span><span class="v">running</span></li><li><span class="k">bus mastering</span><span class="v">on</span></li><li><span class="v">VT-d: translated (domain 2)</span></li></ul>
@@ -1651,7 +1651,7 @@ kbd { font: .75rem var(--mono); border: 1px solid var(--line-strong); border-bot
       <section class="column role-protected" aria-label="With fw-qnx-guardian">
         <header class="column-head">
           <h4>With fw-qnx-guardian <span class="sub">first of 10 runs</span></h4>
-          <p class="time" title="host time since the emulator started"><span>t = 0.513 s</span> since the emulator started</p>
+          <p class="time" title="host time since the emulator started"><span>t = 0.522 s</span> since the emulator started</p>
         </header>
         <ul class="says"><li>The unmodified NuttX driver has started a transfer from the device into its page at 0xa002000 and is waiting for it.</li><li>The adaptation layer fills that page with the marker 0xd1, the host looks, and the driver is killed with SIGKILL.</li></ul>
         <ul class="facts"><li><span class="k">DMA engine</span><span class="v">running</span></li><li><span class="k">bus mastering</span><span class="v">on</span></li><li><span class="v">VT-d: translated (domain 2)</span></li></ul>
@@ -1701,7 +1701,7 @@ kbd { font: .75rem var(--mono); border: 1px solid var(--line-strong); border-bot
       <section class="column role-unsafe" aria-label="The driver alone">
         <header class="column-head">
           <h4>The driver alone <span class="sub">first of 3 runs</span></h4>
-          <p class="time" title="host time since the emulator started"><span>t = 0.520 s</span> since the emulator started</p>
+          <p class="time" title="host time since the emulator started"><span>t = 0.546 s</span> since the emulator started</p>
         </header>
         <ul class="says"><li>The driver exits with status 137 (SIGKILL). Nothing watches it, so nothing touches the device.</li></ul>
         <ul class="facts"><li><span class="k">owner_exit</span><span class="v">137</span></li></ul>
@@ -1711,10 +1711,10 @@ kbd { font: .75rem var(--mono); border: 1px solid var(--line-strong); border-bot
       <section class="column role-protected" aria-label="With fw-qnx-guardian">
         <header class="column-head">
           <h4>With fw-qnx-guardian <span class="sub">first of 10 runs</span></h4>
-          <p class="time" title="host time since the emulator started"><span>t = 0.535 s</span> since the emulator started</p>
+          <p class="time" title="host time since the emulator started"><span>t = 0.534 s</span> since the emulator started</p>
         </header>
-        <ul class="says"><li>The guardian is told the driver ended (status 137). It takes the device from pci-server and clears bus mastering: command register 0x0107 to 0x0103.</li><li>By its own log the register was written 1448 µs after it was told (1 attempt). The transfer is still due: EDU writes 100 ms of emulated time after it starts.</li></ul>
-        <ul class="facts"><li><span class="v">command 0x0107 → 0x0103</span></li><li><span class="k">write_us</span><span class="v">1448</span></li></ul>
+        <ul class="says"><li>The guardian is told the driver ended (status 137). It takes the device from pci-server and clears bus mastering: command register 0x0107 to 0x0103.</li><li>By its own log the register was written 673 µs after it was told (1 attempt). The transfer is still due: EDU writes 100 ms of emulated time after it starts.</li></ul>
+        <ul class="facts"><li><span class="v">command 0x0107 → 0x0103</span></li><li><span class="k">write_us</span><span class="v">673</span></li></ul>
         
         <p class="source"><span>Source</span> guarded-01/serial-text.log (the guardian&#x27;s log; descriptive, not judged)</p>
       </section></div>
@@ -1725,7 +1725,7 @@ kbd { font: .75rem var(--mono); border: 1px solid var(--line-strong); border-bot
       <section class="column role-unsafe" aria-label="The driver alone">
         <header class="column-head">
           <h4>The driver alone <span class="sub">first of 3 runs</span></h4>
-          <p class="time" title="host time since the emulator started"><span>t = 0.523 s</span> since the emulator started</p>
+          <p class="time" title="host time since the emulator started"><span>t = 0.548 s</span> since the emulator started</p>
         </header>
         <ul class="says"><li>The host looks just after the death. The transfer is still pending, and the device&#x27;s VT-d context has gone from translated to pass-through: the IOMMU no longer stops anything here. Bus mastering is still on.</li></ul>
         <ul class="facts"><li><span class="k">DMA engine</span><span class="v">running</span></li><li><span class="k">bus mastering</span><span class="v">on</span></li><li><span class="v">VT-d: pass-through, translation off (domain 1)</span></li></ul>
@@ -1771,7 +1771,7 @@ kbd { font: .75rem var(--mono); border: 1px solid var(--line-strong); border-bot
       <section class="column role-protected" aria-label="With fw-qnx-guardian">
         <header class="column-head">
           <h4>With fw-qnx-guardian <span class="sub">first of 10 runs</span></h4>
-          <p class="time" title="host time since the emulator started"><span>t = 0.540 s</span> since the emulator started</p>
+          <p class="time" title="host time since the emulator started"><span>t = 0.538 s</span> since the emulator started</p>
         </header>
         <ul class="says"><li>The host looks just after the death. The transfer is still pending, and the device&#x27;s VT-d context has gone from translated to pass-through: the IOMMU no longer stops anything here. Bus mastering is off, so the device cannot write.</li></ul>
         <ul class="facts"><li><span class="k">DMA engine</span><span class="v">running</span></li><li><span class="k">bus mastering</span><span class="v">off</span></li><li><span class="v">VT-d: pass-through, translation off (domain 1)</span></li></ul>
@@ -1821,7 +1821,7 @@ kbd { font: .75rem var(--mono); border: 1px solid var(--line-strong); border-bot
       <section class="column role-unsafe" aria-label="The driver alone">
         <header class="column-head">
           <h4>The driver alone <span class="sub">first of 3 runs</span></h4>
-          <p class="time" title="host time since the emulator started"><span>t = 1.540 s</span> since the emulator started</p>
+          <p class="time" title="host time since the emulator started"><span>t = 1.559 s</span> since the emulator started</p>
         </header>
         <ul class="says"><li>One second later the transfer has finished. The dead driver&#x27;s data has landed in its page.</li></ul>
         <ul class="facts"><li><span class="k">DMA engine</span><span class="v">idle</span></li><li><span class="k">bus mastering</span><span class="v">on</span></li><li><span class="v">VT-d: pass-through, translation off (domain 1)</span></li></ul>
@@ -1867,7 +1867,7 @@ kbd { font: .75rem var(--mono); border: 1px solid var(--line-strong); border-bot
       <section class="column role-protected" aria-label="With fw-qnx-guardian">
         <header class="column-head">
           <h4>With fw-qnx-guardian <span class="sub">first of 10 runs</span></h4>
-          <p class="time" title="host time since the emulator started"><span>t = 1.558 s</span> since the emulator started</p>
+          <p class="time" title="host time since the emulator started"><span>t = 1.553 s</span> since the emulator started</p>
         </header>
         <ul class="says"><li>One second later the transfer has finished. The page still holds the marker: nothing was written.</li></ul>
         <ul class="facts"><li><span class="k">DMA engine</span><span class="v">idle</span></li><li><span class="k">bus mastering</span><span class="v">off</span></li><li><span class="v">VT-d: pass-through, translation off (domain 1)</span></li></ul>
@@ -1918,13 +1918,13 @@ kbd { font: .75rem var(--mono); border: 1px solid var(--line-strong); border-bot
         <header class="column-head"><h4>The driver alone</h4></header>
         <ul class="totals"><li>runs that passed: 3 of 3 (the driver&#x27;s data landed after the death)</li><li>runs that fail when judged as guarded: 3 of 3</li><li>this run&#x27;s judge: 8 of 8 checks passed</li></ul>
         <p class="meaning">Each run is judged from the host&#x27;s own reads; judging it as the other mode must fail.</p>
-        <p class="source"><span>Source</span> unguarded-01/verdict.json; dropin-7f8f989/summary.json</p>
+        <p class="source"><span>Source</span> unguarded-01/verdict.json; dropin-4a446ea/summary.json</p>
       </section>
       <section class="column role-protected" aria-label="With fw-qnx-guardian totals">
         <header class="column-head"><h4>With fw-qnx-guardian</h4></header>
         <ul class="totals"><li>runs that passed: 10 of 10 (the page still held the marker after the transfer resolved)</li><li>runs that fail when judged as unguarded: 10 of 10</li><li>this run&#x27;s judge: 12 of 12 checks passed</li></ul>
         <p class="meaning">Each run is judged from the host&#x27;s own reads; judging it as the other mode must fail.</p>
-        <p class="source"><span>Source</span> guarded-01/verdict.json; dropin-7f8f989/summary.json</p>
+        <p class="source"><span>Source</span> guarded-01/verdict.json; dropin-4a446ea/summary.json</p>
       </section></div>
       </section>
     </div>
@@ -1934,7 +1934,7 @@ kbd { font: .75rem var(--mono); border: 1px solid var(--line-strong); border-bot
       <p class="eyebrow">View 5 of 6</p>
       <h2 id="leased-title">Leased pages: a driver that stops answering</h2>
       <p class="lead">With --leased-pages (off by default) a driver maps its DMA pages and writes them directly, with no copies through the supervisor. Here the danger is the driver&#x27;s own CPU writes, not the device: the DMA engine is idle throughout. The supervisor must take the mapping back from a driver that is still running.</p>
-      <p class="labels"><span class="label">[NATIVE-HW-EMULATED]</span> <span class="label">run leased-afac511</span></p>
+      <p class="labels"><span class="label">[NATIVE-HW-EMULATED]</span> <span class="label">run leased-4a446ea</span></p>
     </header>
     <nav class="controls" aria-label="Leased pages: a driver that stops answering steps" hidden>
       <div class="bar">
@@ -1952,7 +1952,7 @@ kbd { font: .75rem var(--mono); border: 1px solid var(--line-strong); border-bot
       <section class="column role-protected" aria-label="FIREWALL X">
         <header class="column-head">
           <h4>FIREWALL X <span class="sub">leased pages</span></h4>
-          <p class="time" title="host time since the emulator started"><span>t = 0.381 s</span> since the emulator started</p>
+          <p class="time" title="host time since the emulator started"><span>t = 0.366 s</span> since the emulator started</p>
         </header>
         <ul class="says"><li>Driver 1 maps its three leased pages and writes its marker into each one directly, through its own mapping.</li><li>Copies through the supervisor in this generation: 0 written, 0 read.</li></ul>
         <ul class="facts"><li><span class="k">bytes 64-71 of buffer 2</span><span class="v">00 00 00 00 00 00 00 00</span></li><li><span class="k">bus mastering</span><span class="v">on</span></li></ul>
@@ -1996,7 +1996,7 @@ kbd { font: .75rem var(--mono); border: 1px solid var(--line-strong); border-bot
       <section class="column role-protected" aria-label="FIREWALL X">
         <header class="column-head">
           <h4>FIREWALL X <span class="sub">leased pages</span></h4>
-          <p class="time" title="host time since the emulator started"><span>t = 0.662 s</span> since the emulator started</p>
+          <p class="time" title="host time since the emulator started"><span>t = 0.607 s</span> since the emulator started</p>
         </header>
         <ul class="says"><li>The driver stops answering the supervisor but keeps writing bytes 64-71 of buffer 2 through its mapping. The host looks twice and sees them change: e8 03 00 00 00 00 00 00 at its first look, d0 07 00 00 00 00 00 00 at the second.</li></ul>
         <ul class="facts"><li><span class="k">bytes 64-71 of buffer 2</span><span class="v">d0 07 00 00 00 00 00 00</span></li><li><span class="k">bus mastering</span><span class="v">on</span></li></ul>
@@ -2040,10 +2040,10 @@ kbd { font: .75rem var(--mono); border: 1px solid var(--line-strong); border-bot
       <section class="column role-protected" aria-label="FIREWALL X">
         <header class="column-head">
           <h4>FIREWALL X <span class="sub">leased pages</span></h4>
-          <p class="time" title="host time since the emulator started"><span>t = 1.381 s</span> since the emulator started</p>
+          <p class="time" title="host time since the emulator started"><span>t = 1.367 s</span> since the emulator started</p>
         </header>
-        <ul class="says"><li>After 1001 ms of silence the supervisor revokes the driver&#x27;s CPU mapping of its pages (shm_revoke) while the driver is still alive.</li><li>A test gate then holds the supervisor until the host has looked twice.</li></ul>
-        <ul class="facts"><li><span class="k">silent_ms</span><span class="v">1001</span></li><li><span class="k">cpu_revoked rc</span><span class="v">0 when=deadline</span></li></ul>
+        <ul class="says"><li>After 1002 ms of silence the supervisor revokes the driver&#x27;s CPU mapping of its pages (shm_revoke) while the driver is still alive.</li><li>A test gate then holds the supervisor until the host has looked twice.</li></ul>
+        <ul class="facts"><li><span class="k">silent_ms</span><span class="v">1002</span></li><li><span class="k">cpu_revoked rc</span><span class="v">0 when=deadline</span></li></ul>
         
         <p class="source"><span>Source</span> leased-stuck-revoked/serial-text.log</p>
       </section></div>
@@ -2054,10 +2054,10 @@ kbd { font: .75rem var(--mono); border: 1px solid var(--line-strong); border-bot
       <section class="column role-protected" aria-label="FIREWALL X">
         <header class="column-head">
           <h4>FIREWALL X <span class="sub">leased pages</span></h4>
-          <p class="time" title="host time since the emulator started"><span>t = 1.801 s</span> since the emulator started</p>
+          <p class="time" title="host time since the emulator started"><span>t = 1.765 s</span> since the emulator started</p>
         </header>
-        <ul class="says"><li>The host&#x27;s two looks after the revoke, 0.329 s apart, are byte-for-byte the same on every page: nothing was written between them.</li></ul>
-        <ul class="facts"><li><span class="k">bytes 64-71 of buffer 2</span><span class="v">00 00 62 58 00 00 00 00</span></li><li><span class="k">bus mastering</span><span class="v">on</span></li></ul>
+        <ul class="says"><li>The host&#x27;s two looks after the revoke, 0.315 s apart, are byte-for-byte the same on every page: nothing was written between them.</li></ul>
+        <ul class="facts"><li><span class="k">bytes 64-71 of buffer 2</span><span class="v">00 00 8f 64 00 00 00 00</span></li><li><span class="k">bus mastering</span><span class="v">on</span></li></ul>
         <div class="buffers">
         <div class="buffer">
           <p class="name">Buffer 0</p>
@@ -2086,7 +2086,7 @@ kbd { font: .75rem var(--mono); border: 1px solid var(--line-strong); border-bot
           <div class="strip" aria-hidden="true"><i style="opacity:0.33"></i><i style="opacity:0.39"></i><i style="opacity:0.09"></i><i style="opacity:0.08"></i><i style="opacity:0.08"></i><i style="opacity:0.08"></i><i style="opacity:0.08"></i><i style="opacity:0.08"></i><i style="opacity:0.71"></i><i style="opacity:0.71"></i><i style="opacity:0.71"></i><i style="opacity:0.72"></i><i style="opacity:0.72"></i><i style="opacity:0.73"></i><i style="opacity:0.73"></i><i style="opacity:0.73"></i></div>
           <details><summary>bytes</summary>
             <code>46 57 02 00 01 00 00 00 ae af b0 b1 b2 b3 b4 b5 &hellip;</code>
-            <span class="source">leased-stuck-revoked/pages/00007-revoked-b-2.bin<br>sha256 68f3040702293dda97dc718cf35ee802962ced50357a07125d055e82282192cd</span>
+            <span class="source">leased-stuck-revoked/pages/00007-revoked-b-2.bin<br>sha256 7419c5a148bbc041aad6f2e1edda3cbf524bd687386783492a297d5893f213e0</span>
           </details>
         </div></div>
         <p class="source"><span>Source</span> leased-stuck-revoked/checkpoints.jsonl, checkpoint revoked-b</p>
@@ -2098,7 +2098,7 @@ kbd { font: .75rem var(--mono); border: 1px solid var(--line-strong); border-bot
       <section class="column role-protected" aria-label="FIREWALL X">
         <header class="column-head">
           <h4>FIREWALL X <span class="sub">leased pages</span></h4>
-          <p class="time" title="host time since the emulator started"><span>t = 2.233 s</span> since the emulator started</p>
+          <p class="time" title="host time since the emulator started"><span>t = 2.199 s</span> since the emulator started</p>
         </header>
         <ul class="says"><li>The driver&#x27;s next write faults (signal 11, SIGSEGV) and it exits.</li><li>The supervisor retires it: it removes all 3 pages from the device&#x27;s IOMMU domain and sees all 3 probe reads refused.</li></ul>
         <ul class="facts"><li><span class="k">signal</span><span class="v">11</span></li><li><span class="k">revoked</span><span class="v">3</span></li><li><span class="k">probes_refused</span><span class="v">3</span></li></ul>
@@ -2112,7 +2112,7 @@ kbd { font: .75rem var(--mono); border: 1px solid var(--line-strong); border-bot
       <section class="column role-protected" aria-label="FIREWALL X">
         <header class="column-head">
           <h4>FIREWALL X <span class="sub">leased pages</span></h4>
-          <p class="time" title="host time since the emulator started"><span>t = 2.664 s</span> since the emulator started</p>
+          <p class="time" title="host time since the emulator started"><span>t = 2.625 s</span> since the emulator started</p>
         </header>
         <ul class="says"><li>Driver 2 gets the same pages, marks them through its own mapping and finds them intact.</li></ul>
         <ul class="facts"><li><span class="k">bus mastering</span><span class="v">on</span></li></ul>
@@ -2167,7 +2167,7 @@ kbd { font: .75rem var(--mono); border: 1px solid var(--line-strong); border-bot
       <p class="eyebrow">View 6 of 6</p>
       <h2 id="policy-title">Under a QNX security policy</h2>
       <p class="lead">Not a crash: the whole matrix was run again in an image that pushes a QNX security policy, and a probe tried the device directly under four identities. pci-server, SMMUMAN and the guardian run with no type; the policy covers the FIREWALL X processes, not the whole system.</p>
-      <p class="labels"><span class="label">[NATIVE-HW-EMULATED]</span> <span class="label">run secpol-3d770ec</span></p>
+      <p class="labels"><span class="label">[NATIVE-HW-EMULATED]</span> <span class="label">run secpol-4a446ea</span></p>
     </header>
     <nav class="controls" aria-label="Under a QNX security policy steps" hidden>
       <div class="bar">
@@ -2185,7 +2185,7 @@ kbd { font: .75rem var(--mono); border: 1px solid var(--line-strong); border-bot
       <section class="column role-protected" aria-label="Under the policy">
         <header class="column-head">
           <h4>Under the policy</h4>
-          <p class="time" title="host time since the emulator started"><span>t = 0.139 s</span> since the emulator started</p>
+          <p class="time" title="host time since the emulator started"><span>t = 0.116 s</span> since the emulator started</p>
         </header>
         <ul class="says"><li>The boot image pushes the hand-written policy before FIREWALL X starts. A second push of the same policy is refused.</li><li>In the crash-with-DMA-in-flight scenario under the policy, the supervisor runs as fw_supervisor_t and all 11 driver generations reach it as fw_driver_t.</li></ul>
         <ul class="facts"><li><span class="k">secpol_push</span><span class="v">0</span></li><li><span class="k">secpol_second_push</span><span class="v">1</span></li></ul>
@@ -2199,7 +2199,7 @@ kbd { font: .75rem var(--mono); border: 1px solid var(--line-strong); border-bot
       <section class="column role-protected" aria-label="Under the policy">
         <header class="column-head">
           <h4>Under the policy</h4>
-          <p class="time" title="host time since the emulator started"><span>t = 0.148 s</span> since the emulator started</p>
+          <p class="time" title="host time since the emulator started"><span>t = 0.125 s</span> since the emulator started</p>
         </header>
         <ul class="says"><li>Six direct device operations, each tried in its own process under four identities. The deployed driver identity is refused all six; so is uid 48001 without the type, so for device access the non-root user does the work.</li><li>The type alone, given to a root process, refused register mapping, I/O privilege and interrupt attach. In this setup it did not stop the exclusive PCI claim or the IOMMU object, and the first config read faulted.</li></ul>
         
@@ -2213,7 +2213,7 @@ kbd { font: .75rem var(--mono); border: 1px solid var(--line-strong); border-bot
       <section class="column role-protected" aria-label="Under the policy">
         <header class="column-head">
           <h4>Under the policy</h4>
-          <p class="time" title="host time since the emulator started"><span>t = 0.187 s</span> since the emulator started</p>
+          <p class="time" title="host time since the emulator started"><span>t = 0.165 s</span> since the emulator started</p>
         </header>
         <ul class="says"><li>The host reads the device before and after the probe: the command register and the VT-d context are unchanged.</li></ul>
         <ul class="facts"><li><span class="v">command 0x0103 → 0x0103</span></li><li><span class="v">VT-d context entry: not present</span></li></ul>
@@ -2228,14 +2228,14 @@ kbd { font: .75rem var(--mono); border: 1px solid var(--line-strong); border-bot
         <header class="column-head"><h4>Under the policy</h4></header>
         <ul class="totals"><li>probe judge: 8 of 9 checks passed; failed: policy-alone-refused-every-operation</li><li>matrix under the policy: 30 of 37 scenarios passed every check</li><li>the other 7 failed only checks that the supervisor itself refuses an outside process; under the policy the kernel refuses a non-root outsider first</li></ul>
         <p class="meaning">The failed probe check is the type-alone row above, reported as recorded.</p>
-        <p class="source"><span>Source</span> secpol-device-probe/verdict.json; secpol-3d770ec/summary.json</p>
+        <p class="source"><span>Source</span> secpol-device-probe/verdict.json; secpol-4a446ea/summary.json</p>
       </section></div>
       </section>
     </div>
   </section>
 </main>
 <footer><div class="wrap">
-  <p>Built by <code>make replay</code> from <code>evidence/native/qnx-matrix-full-kvm-7b2ee5c.tar.xz</code>, <code>evidence/native/nic-full-bd95a5d.tar.xz</code>, <code>evidence/native/dropin-7f8f989.tar.xz</code>, <code>evidence/native/leased-afac511.tar.xz</code> and <code>evidence/native/secpol-3d770ec.tar.xz</code>.
+  <p>Built by <code>make replay</code> from <code>evidence/native/qnx-matrix-full-kvm-4a446ea.tar.xz</code>, <code>evidence/native/nic-full-4a446ea.tar.xz</code>, <code>evidence/native/dropin-4a446ea.tar.xz</code>, <code>evidence/native/leased-4a446ea.tar.xz</code> and <code>evidence/native/secpol-4a446ea.tar.xz</code>.
     <code>make verify-published</code> rejudges the full run and checks that this page matches the
     archives. Buffer 2, or the transfer's destination page, is outlined. "STALE", "OVERWRITTEN" and
     "WRITTEN" are decided from the bytes alone; "STILL REACHABLE" from the device's IOMMU mapping and

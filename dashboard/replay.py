@@ -35,11 +35,11 @@ from proof import qnx_secpol_oracle as secpol_oracle
 from proof.qnx_wire import numbers
 
 ROOT = Path(__file__).resolve().parent.parent
-RUN = "qnx-matrix-full-kvm-7b2ee5c"
-NIC_RUN = "nic-full-bd95a5d"
-DROPIN_RUN = "dropin-7f8f989"
-LEASED_RUN = "leased-afac511"
-SECPOL_RUN = "secpol-3d770ec"
+RUN = "qnx-matrix-full-kvm-4a446ea"
+NIC_RUN = "nic-full-4a446ea"
+DROPIN_RUN = "dropin-4a446ea"
+LEASED_RUN = "leased-4a446ea"
+SECPOL_RUN = "secpol-4a446ea"
 OUTPUT = ROOT / "docs" / "replay.html"
 FAULT = re.compile(r"vtd_dmar_fault sid 0x([0-9a-f]+) fault (\d+) addr 0x([0-9a-f]+) write ([01])")
 TIMED = re.compile(r"\s*(\d+\.\d+) (.*)")
