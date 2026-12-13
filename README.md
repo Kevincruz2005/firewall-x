@@ -100,7 +100,7 @@ How this maps to the QNX technologies named in the rules:
 
 All results are from QNX 8.0 on QEMU 8.2.2 with emulated Intel VT-d and the EDU DMA device `[NATIVE-HW-EMULATED]`, judged from outside the guest by reading the paused machine's memory and IOMMU page tables.
 
-Each heading below is a way the protection could still be bypassed, and what I measured there. The first line under each is the short answer; the numbers and limits are under **Details and limits**.
+Each heading below is a situation the protection has to survive, and what I measured there. The first line under each is the short answer; the numbers and limits are under **Details and limits**.
 
 ### A driver dies with a transfer still running
 
@@ -126,7 +126,7 @@ Each heading below is a way the protection could still be bypassed, and what I m
 
 ### The supervisor itself dies
 
-**A small guardian process cuts the device off before the dead supervisor's last transfer lands: 43 of 43 runs.** Without it, that transfer landed in memory the supervisor no longer owned. None of the SMMUMAN startup settings I tested closes this gap.
+**A small guardian process cuts the device off before the dead supervisor's last transfer lands: 43 of 43 runs.** Without it, that transfer landed in memory the supervisor no longer owned. The guardian wins a race: EDU writes 100 ms after a transfer starts and the guardian acted within about 1.6 ms, so a device that writes sooner is not stopped. None of the SMMUMAN startup settings I tested closes this gap.
 
 <details><summary>Details and limits</summary>
 
@@ -136,7 +136,7 @@ Each heading below is a way the protection could still be bypassed, and what I m
 
 ### The driver is not mine
 
-**The same guardian protected an unmodified third-party driver and QNX's own network stack, with no change to either: 10 of 10 runs each.** Without the guardian, data still landed in the dead driver's memory after the kill, in 3 of 3 runs for each.
+**The same guardian protected an unmodified third-party driver and QNX's own unmodified network stack: 10 of 10 runs each.** Without the guardian, data still landed in the dead driver's memory after the kill, in 3 of 3 runs for each. The network stack ran with its documented IOMMU option (`qnx.smmu`) on, which is off by default.
 
 <details><summary>Details and limits</summary>
 
@@ -158,7 +158,7 @@ Each heading below is a way the protection could still be bypassed, and what I m
 
 ### Faster, interrupt-driven or locked-down setups
 
-**Zero-copy leased pages, device interrupts and a QNX security policy were each run against the same crashes, and no reused buffer was corrupted.** Interrupts were also run together with the security policy and the guardian, with the same results. All three are off by default: by default drivers move data in small copies, so the supervisor can check every access.
+**Zero-copy leased pages, device interrupts and a QNX security policy were each run against the same crashes, and no reused buffer was corrupted.** Under the policy, 30 of 37 scenarios passed every check; the other 7 failed only because the kernel refused an outside process before the supervisor's own refusal could run. Interrupts were also run together with the security policy and the guardian, with the same results. All three are off by default: by default drivers move data in small copies, so the supervisor can check every access.
 
 <details><summary>Details and limits</summary>
 
@@ -171,7 +171,7 @@ Each heading below is a way the protection could still be bypassed, and what I m
 
 ### How I chose what to test: AI
 
-**AI ranks which driver variants to test; it never decides recovery.** On an unmodified third-party driver, a blind Claude predictor named the exact set of violated properties on 96% of judged pairs, against 68% for assuming every variant behaves like the original.
+**AI ranks which driver variants to test; it never decides recovery.** On an unmodified third-party driver, a blind Claude predictor named the exact set of violated properties on 96% of judged pairs, against 68% for assuming every variant behaves like the original. Its ranking found fewer distinct bad variants per run than plain systematic order.
 
 <details><summary>Details and limits</summary>
 
@@ -198,6 +198,24 @@ When a mechanism fails without reporting it:
 - **The card attached before its first mapping**, the same SMMUMAN defect as on the EDU device. FIREWALL X's admission probe was not refused, so it admitted no driver and held in `FAILED_SAFE`; the context entry read from the host shows the card in pass-through.
 
 Limits: QEMU's model only; a real controller has its own receive-disable and reset procedure. The probe is a transmit, so when a revoke silently fails, the probe that succeeds puts one byte of the page on the wire before the hold (recorded in the run's `card.log`); a refused probe transmits zeros. QEMU's e1000 loopback did not work, so there is no write probe. These six scenarios are separate from the 37-scenario matrix and its 19 rows. The run is in [`evidence/native`](evidence/native); `make verify-published-nic` judges it again with Python 3 only.
+
+## How it's proven
+
+The judge runs on the host, outside the programs under test: it pauses the machine and reads memory, IOMMU page tables and PCI registers ([`proof/qnx_matrix_oracle.py`](proof/qnx_matrix_oracle.py)).
+
+### Check it without QNX
+
+The recorded full run is in the repository ([`evidence/native`](evidence/native), 0.6 MiB, no QNX binaries). With only Python 3:
+
+```sh
+make verify-published
+```
+
+This unpacks the run and judges all 37 scenarios again from the page dumps and VT-d traces read from the paused machine. It prints `VERIFIED` when every verdict and all 19 mandatory rows match. It shows the recorded evidence supports the verdicts; it cannot prove the evidence came from a real run. It also checks that the [step-by-step replay page](docs/replay.html) matches the archive.
+
+### Step through it in a browser
+
+To step through the crash in [One crash, step by step](#one-crash-step-by-step), clone the repository and open [`docs/replay.html`](docs/replay.html); it needs no QNX and no network. It has six views: this crash under unsafe reuse, baseline C and FIREWALL X; a revoke that reports success and removes nothing, under baseline C and FIREWALL X; the e1000 receiving numbered frames from the wire, under unsafe reuse and FIREWALL X; the unmodified NuttX driver killed in DMA, alone and with the guardian; a leased-pages driver that stops answering and is cut off; and the device probe under the security policy, with all four identities. Every buffer on it is the memory read from the paused machine, with its file and SHA-256. `make replay` rebuilds it from the five archives, and `make verify-published` checks that the committed page still matches.
 
 ## Where it matters
 
@@ -260,28 +278,6 @@ Each refusal is checked by the host-side judge in the full run; the check names 
 | Reusing pages while the engine will not stop (injected) | leases retained, `FAILED_SAFE` | `retained-buffer-unchanged` (`drain-timeout`) |
 | A driver that crashes in a loop before doing any work | doubling restart delays, then `FAILED_SAFE` | `breaker-opened-at-the-limit` (`crash-loop-breaker`) |
 
-## How it's proven
-
-The judge runs on the host, outside the programs under test: it pauses the machine and reads memory, IOMMU page tables and PCI registers ([`proof/qnx_matrix_oracle.py`](proof/qnx_matrix_oracle.py)).
-
-### Check it without QNX
-
-The recorded full run is in the repository ([`evidence/native`](evidence/native), 0.6 MiB, no QNX binaries). With only Python 3:
-
-```sh
-make verify-published
-```
-
-This unpacks the run and judges all 37 scenarios again from the page dumps and VT-d traces read from the paused machine. It prints `VERIFIED` when every verdict and all 19 mandatory rows match. It shows the recorded evidence supports the verdicts; it cannot prove the evidence came from a real run. It also checks that the [step-by-step replay page](docs/replay.html) matches the archive.
-
-### Step through it in a browser
-
-To step through the crash in [One crash, step by step](#one-crash-step-by-step), clone the repository and open [`docs/replay.html`](docs/replay.html); it needs no QNX and no network. It has six views: this crash under unsafe reuse, baseline C and FIREWALL X; a revoke that reports success and removes nothing, under baseline C and FIREWALL X; the e1000 receiving numbered frames from the wire, under unsafe reuse and FIREWALL X; the unmodified NuttX driver killed in DMA, alone and with the guardian; a leased-pages driver that stops answering and is cut off; and the device probe under the security policy, with all four identities. Every buffer on it is the memory read from the paused machine, with its file and SHA-256. `make replay` rebuilds it from the five archives, and `make verify-published` checks that the committed page still matches.
-
-### AI ranks what to test
-
-The blind AI evaluation ([`ai/eval/RESULTS.md`](ai/eval/RESULTS.md)) picks which driver variants to run. It takes no part in recovery decisions.
-
 ## Run it
 
 Portable checks need only a C11 compiler, GNU Make and Python 3:
@@ -336,7 +332,7 @@ Each command prints the private directory under `evidence/raw-local/` that holds
 
 - **License:** MIT, see [LICENSE](LICENSE). QNX components are not included; see [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
 - **AI use:** written with Claude (Anthropic) as a coding assistant. In the product, AI appears only in the evaluation: a blind Claude predictor ranks which driver variants to run. Recovery decisions are made by the supervisor's code from what it observes on the device.
-- **Timeline:** I started on 2026-11-27 with the specification and a portable model of the recovery protocol. On 2026-12-06 I confirmed on QNX that VT-d refuses a dead driver's late write, then built the runtime, recovery and the 19-row fault matrix on that; the blind AI evaluation followed on 2026-12-07. Each later step answered a question the previous one raised. Killing the supervisor itself left the device unprotected, so I added the guardian (2026-12-07) and a status node for operators (2026-12-08). On 2026-12-09 I tested a second device, rollback for a crash-looping update, zero-copy leased pages, the security policy and the guardian around a driver I did not write. On 2026-12-13 I added device interrupts, QNX's own network stack, the combined run and the SMMUMAN configuration test. The commit history keeps the original dates.
+- **Timeline:** I started on 2026-11-27 with the specification and a portable model of the recovery protocol. On 2026-12-06 I confirmed on QNX that VT-d refuses a dead driver's late write, then built the runtime, recovery and the 19-row fault matrix on that; the blind AI evaluation followed on 2026-12-07. Killing the supervisor itself left the device unprotected, so I added the guardian (2026-12-07); a read-only status node followed on 2026-12-08. On 2026-12-09 I tested a second device, rollback for a crash-looping update, zero-copy leased pages, the security policy and the guardian around a driver I did not write. On 2026-12-13 I added device interrupts, QNX's own network stack, the combined run and the SMMUMAN configuration test. The commit history keeps the original dates.
 
 ## Read more
 
