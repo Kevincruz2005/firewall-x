@@ -1,0 +1,69 @@
+# Diskless QNX image for the stock network stack scenario: QNX's own io-sock with
+# its devs-em driver, unmodified from the SDP, using SMMUMAN through the documented
+# qnx.smmu tunable. The host sends numbered frames to the e1000; the stack is killed
+# with or without fw-qnx-guardian (proof/qnx_netstack.py).
+[search=${QNX_TARGET}/x86_64:${QNX_TARGET}/x86_64/boot/sys]
+[image=24m]
+[virtual=x86_64,multiboot] netstack-boot = {
+    startup-x86 -D8250..115200 -v
+    PATH=/proc/boot
+    LD_LIBRARY_PATH=/proc/boot
+    procnto-smp-instr
+}
+[+script] netstack-start = {
+    devc-ser8250 -b115200 &
+    waitfor /dev/ser1 5
+    reopen /dev/ser1
+    slogger2 &
+    PCI_HW_MODULE=/proc/boot/pci_hw-Intel_x86.so pci-server &
+    waitfor /dev/pci 5
+    smmuman smmu vtd require
+    waitfor /dev/smmuman 5
+    [+session] ksh /proc/boot/netstack-checks &
+}
+netstack-checks=${FIREWALL_NETSTACK_CHECKS}
+netstack-mode=${FIREWALL_NETSTACK_MODE}
+/usr/lib/ldqnx-64.so.2=usr/lib/ldqnx-64.so.2
+libc.so.6=lib/libc.so.6
+libgcc_s.so.1=lib/libgcc_s.so.1
+libslog2.so.1=lib/libslog2.so.1
+libsecpol.so.1=lib/libsecpol.so.1
+libfsnotify.so.1=lib/libfsnotify.so.1
+libm.so.3=lib/libm.so.3
+libz.so.2=usr/lib/libz.so.2
+libsocket.so.4=lib/libsocket.so.4
+libjail.so.1=lib/libjail.so.1
+libexpat.so.2=usr/lib/libexpat.so.2
+libpci.so.3.0=lib/libpci.so.3.0
+pci_hw-Intel_x86.so=lib/dll/pci/pci_hw-Intel_x86.so.3.1
+smmu-vtd.so=lib/dll/smmu-vtd.so
+devs-em.so=lib/dll/devs-em.so
+mods-pci.so=lib/dll/mods-pci.so
+mods-phy.so=lib/dll/mods-phy.so
+pipe=sbin/pipe
+random=usr/sbin/random
+libqcrypto.so.1.0=usr/lib/libqcrypto.so.1.0
+libqh.so.1=lib/libqh.so.1
+qcrypto-openssl-3.so=lib/dll/qcrypto-openssl-3.so
+libcrypto.so.3=usr/lib/libcrypto.so.3
+/etc/io-sock.conf={
+qnx.smmu="1"
+}
+/etc/qcrypto.conf={
+openssl-3 tags=*
+}
+devc-ser8250=sbin/devc-ser8250
+slogger2=bin/slogger2
+slog2info=bin/slog2info
+libslog2parse.so.1=lib/libslog2parse.so.1
+pci-server=sbin/pci-server
+smmuman=sbin/smmuman
+io-sock=sbin/io-sock
+ifconfig=sbin/ifconfig
+pidin=bin/pidin
+slay=bin/slay
+ksh=bin/ksh
+waitfor=bin/waitfor
+shutdown=sbin/shutdown
+toybox=usr/bin/toybox
+fw-qnx-guardian=${FIREWALL_NETSTACK_GUARDIAN}
