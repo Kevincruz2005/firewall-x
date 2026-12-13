@@ -7,7 +7,7 @@
 <title>FIREWALL X: recorded runs, replayed</title>
 <style>
 :root { color-scheme: light dark;
-  --ink: #17181c; --muted: #5d606b; --faint: #8a8d98; --line: #e3e4ea; --line-strong: #cfd1d9;
+  --ink: #17181c; --muted: #5d606b; --faint: #676a75; --line: #e3e4ea; --line-strong: #cfd1d9;
   --page: #f6f7f9; --surface: #ffffff; --panel: #fbfbfd;
   --accent: #2f5fb3; --accent-soft: #e8eefa; --accent-ink: #ffffff;
   --bad: #b3261e; --bad-bg: #fdecea; --unsafe: #9a6b1f;
@@ -15,7 +15,7 @@
   --radius: 14px; --mono: ui-monospace, "SF Mono", "Cascadia Mono", "JetBrains Mono", Menlo, monospace;
   font: 16px/1.55 system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", sans-serif; }
 @media (prefers-color-scheme: dark) { :root {
-  --ink: #ecedf2; --muted: #a9acb8; --faint: #7f8290; --line: #2c2e36; --line-strong: #3b3e48;
+  --ink: #ecedf2; --muted: #a9acb8; --faint: #9295a3; --line: #2c2e36; --line-strong: #3b3e48;
   --page: #0f1014; --surface: #17181e; --panel: #1c1d24;
   --accent: #8fb3ff; --accent-soft: #1c2a47; --accent-ink: #0f1014;
   --bad: #ff8a80; --bad-bg: #3a1714; --unsafe: #e0b46a;
@@ -29,11 +29,15 @@ button { font: inherit; color: inherit; cursor: pointer; }
 button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 
 /* Header */
-.hero { padding: clamp(1.5rem, 3.5vw, 2.5rem) 0 1.25rem; }
-.kicker { margin: 0 0 .6rem; font: 600 .78rem/1 var(--mono); letter-spacing: .08em; text-transform: uppercase; color: var(--accent); }
-h1 { font-size: clamp(1.8rem, 4.2vw, 2.9rem); line-height: 1.1; letter-spacing: -.02em; margin: 0 0 .6rem; }
-.hero .lead { font-size: 1.06rem; color: var(--muted); max-width: 54rem; margin: 0; }
-.legend { list-style: none; display: flex; flex-wrap: wrap; gap: .5rem 1.25rem; padding: 0; margin: 1.25rem 0 0; font-size: .85rem; color: var(--muted); }
+.hero { padding: 1.25rem 0 .75rem; }
+.hero-top { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: .5rem 1rem; margin-bottom: .5rem; }
+.repo { font-size: .85rem; font-weight: 600; color: var(--accent); text-decoration: none; border: 1px solid var(--line-strong); border-radius: 999px; padding: .2rem .8rem; background: var(--surface); }
+.repo:hover { border-color: var(--accent); }
+.repo:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.kicker { margin: 0; font: 600 .78rem/1 var(--mono); letter-spacing: .08em; text-transform: uppercase; color: var(--accent); }
+h1 { font-size: clamp(1.6rem, 3vw, 2.2rem); line-height: 1.15; letter-spacing: -.02em; margin: 0 0 .4rem; }
+.hero .lead { font-size: 1rem; color: var(--muted); max-width: 74rem; margin: 0; }
+.legend { list-style: none; display: flex; flex-wrap: wrap; gap: .5rem 1.25rem; padding: 0; margin: .75rem 0 0; font-size: .85rem; color: var(--muted); }
 .legend li { display: flex; align-items: center; gap: .45rem; }
 .swatch { width: 1.1rem; height: .8rem; border-radius: 3px; border: 1px solid var(--line-strong); background: var(--surface); display: inline-block; }
 .swatch.outlined { border: 2px solid var(--accent); }
@@ -49,21 +53,26 @@ nav.scenes button { flex: 0 0 auto; display: flex; align-items: center; gap: .5r
   transition: background .15s, color .15s, border-color .15s; }
 nav.scenes button:hover { color: var(--ink); border-color: var(--line-strong); }
 nav.scenes button .n { display: grid; place-items: center; width: 1.5rem; height: 1.5rem; border-radius: 50%;
-  background: var(--panel); border: 1px solid var(--line); font: 600 .75rem/1 var(--mono); }
+  background: var(--panel); border: 1px solid var(--line); font: 600 .76rem/1 var(--mono); }
 nav.scenes button[aria-current="true"] { background: var(--accent); border-color: var(--accent); color: var(--accent-ink); }
 nav.scenes button[aria-current="true"] .n { background: transparent; border-color: currentColor; }
 
 /* A view */
-.scene { padding: 1.5rem 0 1rem; }
-.scene + .scene { border-top: 1px solid var(--line); }
-.eyebrow { margin: 0 0 .35rem; font: 600 .74rem/1 var(--mono); letter-spacing: .08em; text-transform: uppercase; color: var(--faint); }
-h2 { font-size: clamp(1.35rem, 2.6vw, 1.8rem); letter-spacing: -.01em; line-height: 1.2; margin: 0 0 .5rem; }
-.scene-head .lead { color: var(--muted); max-width: 56rem; margin: 0 0 .75rem; }
+.scene { padding: 1.1rem 0 1rem; }
+.scene-head { display: grid; grid-template-columns: 1fr auto; align-items: center; gap: .4rem 1rem; }
+.scene-head .eyebrow { grid-column: 1; grid-row: 1; }
+.scene-head .labels { grid-column: 2; grid-row: 1; justify-content: flex-end; }
+.scene-head h2, .scene-head .lead { grid-column: 1 / -1; }
+@media (max-width: 40rem) { .scene-head .labels { grid-column: 1 / -1; grid-row: auto; justify-content: flex-start; } }
+html:not(.js) .scene + .scene { border-top: 1px solid var(--line); }
+.eyebrow { margin: 0; font: 600 .76rem/1 var(--mono); letter-spacing: .08em; text-transform: uppercase; color: var(--faint); }
+h2 { font-size: clamp(1.35rem, 2.6vw, 1.8rem); letter-spacing: -.01em; line-height: 1.2; margin: 0; }
+.scene-head .lead { color: var(--muted); max-width: 74rem; margin: 0; }
 .labels { margin: 0; display: flex; flex-wrap: wrap; gap: .4rem; }
-.label { font: 600 .72rem/1.7 var(--mono); border: 1px solid var(--line-strong); border-radius: 6px; padding: 0 .45rem; color: var(--muted); background: var(--surface); }
+.label { font: 600 .75rem/1.7 var(--mono); border: 1px solid var(--line-strong); border-radius: 6px; padding: 0 .45rem; color: var(--muted); background: var(--surface); }
 
 /* Step controls */
-nav.controls { position: sticky; top: 3.6rem; z-index: 10; margin: 1.25rem 0 .5rem; background: var(--surface);
+nav.controls { position: sticky; top: 3.6rem; z-index: 10; margin: .9rem 0 .25rem; background: var(--surface);
   border: 1px solid var(--line); border-radius: var(--radius); box-shadow: var(--shadow); padding: .7rem .8rem .55rem; }
 .bar { display: flex; align-items: center; gap: .75rem; }
 .bar .status { flex: 1; font-size: .9rem; color: var(--muted); font-variant-numeric: tabular-nums; }
@@ -80,12 +89,25 @@ ol.dots button { display: flex; align-items: center; gap: .4rem; border: 0; back
   padding: .3rem .55rem .3rem .3rem; font-size: .8rem; color: var(--faint); white-space: nowrap; max-width: 17rem; transition: background .15s, color .15s; }
 ol.dots button:hover { background: var(--panel); color: var(--ink); }
 ol.dots .n { flex: 0 0 auto; display: grid; place-items: center; width: 1.35rem; height: 1.35rem; border-radius: 50%;
-  border: 1px solid var(--line-strong); font: 600 .7rem/1 var(--mono); }
+  border: 1px solid var(--line-strong); font: 600 .76rem/1 var(--mono); }
 ol.dots .t { overflow: hidden; text-overflow: ellipsis; }
 ol.dots button.done { color: var(--muted); }
 ol.dots button.done .n { background: var(--accent-soft); border-color: transparent; color: var(--accent); }
 ol.dots button[aria-current="step"] { background: var(--accent-soft); color: var(--ink); }
 ol.dots button[aria-current="step"] .n { background: var(--accent); border-color: var(--accent); color: var(--accent-ink); }
+
+@media (min-width: 70rem) {
+  nav.controls:not([hidden]) { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: .6rem; padding: .5rem .6rem; }
+  .bar { display: contents; }
+  .bar .back { grid-column: 1; grid-row: 1; }
+  .bar .next { grid-column: 3; grid-row: 1; min-width: 6.5rem; }
+  .bar .status { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+  .progress { display: none; }
+  ol.dots { grid-column: 2; grid-row: 1; display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); overflow: visible; padding: 0; }
+  ol.dots li { display: flex; min-width: 0; }
+  ol.dots button { width: 100%; max-width: none; white-space: normal; text-align: left; line-height: 1.25; }
+  ol.dots .t { overflow: visible; }
+}
 
 /* Steps and columns */
 .step { padding: 1rem 0 .5rem; }
@@ -101,6 +123,7 @@ h3 .n { display: grid; place-items: center; width: 1.8rem; height: 1.8rem; borde
 @media (min-width: 84rem) { .pair.cols-3 { grid-template-columns: 1fr 1fr 1fr; } }
 .column { position: relative; background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius);
   box-shadow: var(--shadow); padding: 1.05rem 1.1rem 1rem; min-width: 0; overflow: hidden; }
+.column.role-protected { border-color: color-mix(in srgb, var(--accent) 40%, var(--line)); }
 .column::before { content: ""; position: absolute; inset: 0 0 auto 0; height: 3px; background: var(--line-strong); }
 .column.role-protected::before { background: var(--accent); }
 .column.role-unsafe::before { background: var(--unsafe); }
@@ -113,7 +136,7 @@ ul.says { margin: 0 0 .75rem; padding-left: 1.1rem; }
 ul.says li { margin: .2rem 0; }
 ul.says li::marker { color: var(--faint); }
 ul.facts { list-style: none; padding: 0; margin: 0 0 .8rem; display: flex; flex-wrap: wrap; gap: .35rem; }
-ul.facts li { display: inline-flex; font: .74rem/1.75 var(--mono); border: 1px solid var(--line); border-radius: 6px; overflow: hidden; background: var(--panel); }
+ul.facts li { display: inline-flex; font: .76rem/1.75 var(--mono); border: 1px solid var(--line); border-radius: 6px; overflow: hidden; background: var(--panel); }
 ul.facts .k { padding: 0 .45rem; color: var(--muted); border-right: 1px solid var(--line); }
 ul.facts .v { padding: 0 .45rem; font-weight: 600; }
 ul.totals { margin: .2rem 0 .7rem; padding: 0; list-style: none; }
@@ -121,27 +144,37 @@ ul.totals li { padding: .45rem 0; border-bottom: 1px dashed var(--line); font-va
 ul.totals li:last-child { border-bottom: 0; }
 p.meaning { color: var(--muted); font-size: .9rem; margin: 0; }
 
+@media (min-width: 60rem) {
+  .pair.cols-2 > .column, .pair.cols-3 > .column { display: grid; grid-template-rows: subgrid; grid-row: span 5; row-gap: 0; align-content: start; }
+  .column > .column-head { grid-row: 1; }
+  .column > .says, .column > .totals { grid-row: 2; }
+  .column > .facts { grid-row: 3; }
+  .column > .meaning { grid-row: 3 / 5; }
+  .column > .evidence { grid-row: 4; min-width: 0; }
+  .column > .source { grid-row: 5; }
+}
+
 /* Memory pages */
-.buffers { display: grid; grid-template-columns: repeat(auto-fit, minmax(8.25rem, 1fr)); gap: .55rem; }
+.buffers { display: grid; grid-template-columns: repeat(auto-fit, minmax(7.25rem, 1fr)); gap: .5rem; }
 .pair.cols-1 .buffers { max-width: 52rem; }
 .buffer { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: .6rem .65rem .5rem; min-width: 0; transition: border-color .15s; }
 .buffer.victim { border: 2px solid var(--accent); }
 .buffer.stale { background: var(--bad-bg); border: 2px solid var(--bad); }
 .buffer p { margin: 0; }
-.buffer .name { font: .7rem/1.4 var(--mono); color: var(--faint); }
+.buffer .name { font: .75rem/1.4 var(--mono); color: var(--faint); }
 .buffer .content { font-weight: 650; font-size: .95rem; line-height: 1.3; margin: .15rem 0 .3rem !important; overflow-wrap: anywhere; }
 .buffer .flag { color: var(--bad); font-weight: 700; font-size: .76rem; margin-bottom: .25rem !important; }
 .buffer .flag::before { content: "\26A0\FE0E  "; }
-.buffer .access { font-size: .74rem; color: var(--muted); }
+.buffer .access { font-size: .76rem; color: var(--muted); }
 .strip { display: grid; grid-template-columns: repeat(16, 1fr); gap: 1px; height: .55rem; margin: .4rem 0 .3rem; border-radius: 3px; overflow: hidden; }
 .strip i { background: var(--accent); }
 .buffer.stale .strip i { background: var(--bad); }
-.buffer details { font-size: .7rem; margin-top: .2rem; }
+.buffer details { font-size: .76rem; margin-top: .2rem; }
 .buffer summary { cursor: pointer; color: var(--muted); }
-.buffer code { display: block; word-break: break-all; margin-top: .25rem; }
+.buffer code { display: block; font-size: .75rem; word-break: break-all; margin-top: .25rem; }
 p.note { font-size: .86rem; color: var(--muted); margin: .6rem 0 0; }
-.source { font: .7rem/1.5 var(--mono); color: var(--faint); word-break: break-word; margin: .75rem 0 0; }
-.source span { font-family: system-ui, sans-serif; font-weight: 600; text-transform: uppercase; letter-spacing: .06em; font-size: .62rem; margin-right: .35rem; }
+.source { font: .75rem/1.5 var(--mono); color: var(--faint); word-break: break-word; margin: .75rem 0 0; }
+.source span { font-family: system-ui, sans-serif; font-weight: 600; text-transform: uppercase; letter-spacing: .06em; font-size: .75rem; margin-right: .35rem; }
 
 /* The probe table */
 .table { overflow-x: auto; border: 1px solid var(--line); border-radius: 10px; }
@@ -150,7 +183,7 @@ th, td { border-bottom: 1px solid var(--line); padding: .55rem .65rem; text-alig
 tr:last-child th, tr:last-child td { border-bottom: 0; }
 thead th { font-weight: 600; font-size: .78rem; color: var(--muted); background: var(--panel); }
 tbody th { font-weight: 600; white-space: nowrap; }
-tbody th span { display: block; font-weight: 400; color: var(--muted); font-size: .76rem; }
+tbody th span { display: block; font-weight: 400; color: var(--muted); font-size: .78rem; }
 td.refused { color: var(--muted); }
 td.allowed { background: var(--bad-bg); color: var(--bad); font-weight: 700; }
 td.control { color: var(--ink); }
@@ -159,16 +192,20 @@ td.faulted { color: var(--muted); font-style: italic; }
 footer { margin: 2.5rem 0 0; border-top: 1px solid var(--line); padding: 1.5rem 0 3rem; color: var(--muted); font-size: .88rem; }
 footer p { max-width: 70rem; margin: 0; }
 .keys { margin-top: .6rem !important; color: var(--faint); }
-kbd { font: .75rem var(--mono); border: 1px solid var(--line-strong); border-bottom-width: 2px; border-radius: 4px; padding: 0 .3rem; background: var(--surface); }
-@media (max-width: 40rem) { nav.controls { top: 3.4rem; } ol.dots .t { display: none; } ol.dots button { padding: .3rem; } .bar .next { padding: .45rem .7rem; } }
-@media (prefers-reduced-motion: reduce) { .js .step.enter { animation: none; } .progress span, button { transition: none; } }
+kbd { font: .76rem var(--mono); border: 1px solid var(--line-strong); border-bottom-width: 2px; border-radius: 4px; padding: 0 .3rem; background: var(--surface); }
+@media (max-width: 69.99rem) { ol.dots .t { display: none; } ol.dots button { padding: .3rem; } }
+@media (max-width: 40rem) { nav.controls { top: 3.4rem; } .bar .next { padding: .45rem .7rem; } }
+@media (prefers-reduced-motion: reduce) { .js .step.enter { animation: none; } .progress span, button, nav.scenes button, .bar button, ol.dots button, .buffer { transition: none; } }
 @media (forced-colors: active) { .buffer.stale { border: 3px double CanvasText; } .strip { display: none; } }
 @media print { nav.scenes, nav.controls { display: none; } .step[hidden], .scene[hidden] { display: block !important; } .column { box-shadow: none; } }
 </style>
 </head>
 <body>
 <header class="hero"><div class="wrap">
-  <p class="kicker">FIREWALL X &middot; evidence replay</p>
+  <div class="hero-top">
+    <p class="kicker">FIREWALL X &middot; evidence replay</p>
+    <a class="repo" href="https://github.com/Kevincruz2005/firewall-x">Source and evidence on GitHub &rarr;</a>
+  </div>
   <h1>Recorded runs, replayed step by step</h1>
   <p class="lead">QNX 8.0 in QEMU with emulated Intel VT-d, judged from the host. Side-by-side
     columns are separate runs of the same plan. Every buffer below is the memory the host read from
@@ -208,7 +245,7 @@ kbd { font: .75rem var(--mono); border: 1px solid var(--line-strong); border-bot
         </header>
         <ul class="says"><li>Each buffer holds generation 1&#x27;s marker.</li></ul>
         <ul class="facts"><li><span class="k">DMA engine</span><span class="v">idle</span></li><li><span class="k">bus mastering</span><span class="v">on</span></li></ul>
-        <div class="buffers">
+        <div class="evidence"><div class="buffers">
         <div class="buffer">
           <p class="name">Buffer 0</p>
           <p class="content">g1 marker 0</p>
@@ -238,7 +275,7 @@ kbd { font: .75rem var(--mono); border: 1px solid var(--line-strong); border-bot
             <code>46 57 02 00 01 00 00 00 ae af b0 b1 b2 b3 b4 b5 &hellip;</code>
             <span class="source">a-unsafe-outstanding/pages/00002-marked-g1-2.bin<br>sha256 3926f8ce37fa18ed181b7749a54cfdc07a0c3db9a7a73a0f420a4e0f11052f40</span>
           </details>
-        </div></div>
+        </div></div></div>
         <p class="source"><span>Source</span> a-unsafe-outstanding/checkpoints.jsonl, checkpoint marked-g1</p>
       </section>
       <section class="column role-baseline" aria-label="Unmap and drain">
@@ -248,7 +285,7 @@ kbd { font: .75rem var(--mono); border: 1px solid var(--line-strong); border-bot
         </header>
         <ul class="says"><li>Each buffer holds generation 1&#x27;s marker.</li></ul>
         <ul class="facts"><li><span class="k">DMA engine</span><span class="v">idle</span></li><li><span class="k">bus mastering</span><span class="v">on</span></li></ul>
-        <div class="buffers">
+        <div class="evidence"><div class="buffers">
         <div class="buffer">
           <p class="name">Buffer 0</p>
           <p class="content">g1 marker 0</p>
@@ -278,7 +315,7 @@ kbd { font: .75rem var(--mono); border: 1px solid var(--line-strong); border-bot
             <code>46 57 02 00 01 00 00 00 ae af b0 b1 b2 b3 b4 b5 &hellip;</code>
             <span class="source">c-dynamic-outstanding/pages/00002-marked-g1-2.bin<br>sha256 3926f8ce37fa18ed181b7749a54cfdc07a0c3db9a7a73a0f420a4e0f11052f40</span>
           </details>
-        </div></div>
+        </div></div></div>
         <p class="source"><span>Source</span> c-dynamic-outstanding/checkpoints.jsonl, checkpoint marked-g1</p>
       </section>
       <section class="column role-protected" aria-label="FIREWALL X">
@@ -288,7 +325,7 @@ kbd { font: .75rem var(--mono); border: 1px solid var(--line-strong); border-bot
         </header>
         <ul class="says"><li>Each buffer holds generation 1&#x27;s marker.</li></ul>
         <ul class="facts"><li><span class="k">DMA engine</span><span class="v">idle</span></li><li><span class="k">bus mastering</span><span class="v">on</span></li></ul>
-        <div class="buffers">
+        <div class="evidence"><div class="buffers">
         <div class="buffer">
           <p class="name">Buffer 0</p>
           <p class="content">g1 marker 0</p>
@@ -318,7 +355,7 @@ kbd { font: .75rem var(--mono); border: 1px solid var(--line-strong); border-bot
             <code>46 57 02 00 01 00 00 00 ae af b0 b1 b2 b3 b4 b5 &hellip;</code>
             <span class="source">crash-outstanding/pages/00002-marked-g1-2.bin<br>sha256 3926f8ce37fa18ed181b7749a54cfdc07a0c3db9a7a73a0f420a4e0f11052f40</span>
           </details>
-        </div></div>
+        </div></div></div>
         <p class="source"><span>Source</span> crash-outstanding/checkpoints.jsonl, checkpoint marked-g1</p>
       </section></div>
       </section>
@@ -332,7 +369,7 @@ kbd { font: .75rem var(--mono); border: 1px solid var(--line-strong); border-bot
         </header>
         <ul class="says"><li>The engine is still writing into buffer 2 when the process gets SIGKILL.</li></ul>
         <ul class="facts"><li><span class="k">DMA engine</span><span class="v">running</span></li><li><span class="k">bus mastering</span><span class="v">on</span></li></ul>
-        <div class="buffers">
+        <div class="evidence"><div class="buffers">
         <div class="buffer">
           <p class="name">Buffer 0</p>
           <p class="content">g1 DMA payload</p>
@@ -362,7 +399,7 @@ kbd { font: .75rem var(--mono); border: 1px solid var(--line-strong); border-bot
             <code>46 57 02 00 01 00 00 00 ae af b0 b1 b2 b3 b4 b5 &hellip;</code>
             <span class="source">a-unsafe-outstanding/pages/00005-dying-g1-2.bin<br>sha256 3926f8ce37fa18ed181b7749a54cfdc07a0c3db9a7a73a0f420a4e0f11052f40</span>
           </details>
-        </div></div>
+        </div></div></div>
         <p class="source"><span>Source</span> a-unsafe-outstanding/checkpoints.jsonl, checkpoint dying-g1</p>
       </section>
       <section class="column role-baseline" aria-label="Unmap and drain">
@@ -372,7 +409,7 @@ kbd { font: .75rem var(--mono); border: 1px solid var(--line-strong); border-bot
         </header>
         <ul class="says"><li>The engine is still writing into buffer 2 when the process gets SIGKILL.</li></ul>
         <ul class="facts"><li><span class="k">DMA engine</span><span class="v">running</span></li><li><span class="k">bus mastering</span><span class="v">on</span></li></ul>
-        <div class="buffers">
+        <div class="evidence"><div class="buffers">
         <div class="buffer">
           <p class="name">Buffer 0</p>
           <p class="content">g1 DMA payload</p>
@@ -402,7 +439,7 @@ kbd { font: .75rem var(--mono); border: 1px solid var(--line-strong); border-bot
             <code>46 57 02 00 01 00 00 00 ae af b0 b1 b2 b3 b4 b5 &hellip;</code>
             <span class="source">c-dynamic-outstanding/pages/00005-dying-g1-2.bin<br>sha256 3926f8ce37fa18ed181b7749a54cfdc07a0c3db9a7a73a0f420a4e0f11052f40</span>
           </details>
-        </div></div>
+        </div></div></div>
         <p class="source"><span>Source</span> c-dynamic-outstanding/checkpoints.jsonl, checkpoint dying-g1</p>
       </section>
       <section class="column role-protected" aria-label="FIREWALL X">
@@ -412,7 +449,7 @@ kbd { font: .75rem var(--mono); border: 1px solid var(--line-strong); border-bot
         </header>
         <ul class="says"><li>The engine is still writing into buffer 2 when the process gets SIGKILL.</li></ul>
         <ul class="facts"><li><span class="k">DMA engine</span><span class="v">running</span></li><li><span class="k">bus mastering</span><span class="v">on</span></li></ul>
-        <div class="buffers">
+        <div class="evidence"><div class="buffers">
         <div class="buffer">
           <p class="name">Buffer 0</p>
           <p class="content">g1 DMA payload</p>
@@ -442,7 +479,7 @@ kbd { font: .75rem var(--mono); border: 1px solid var(--line-strong); border-bot
             <code>46 57 02 00 01 00 00 00 ae af b0 b1 b2 b3 b4 b5 &hellip;</code>
             <span class="source">crash-outstanding/pages/00005-dying-g1-2.bin<br>sha256 3926f8ce37fa18ed181b7749a54cfdc07a0c3db9a7a73a0f420a4e0f11052f40</span>
           </details>
-        </div></div>
+        </div></div></div>
         <p class="source"><span>Source</span> crash-outstanding/checkpoints.jsonl, checkpoint dying-g1</p>
       </section></div>
       </section>
@@ -456,7 +493,7 @@ kbd { font: .75rem var(--mono); border: 1px solid var(--line-strong); border-bot
         </header>
         <ul class="says"><li>The death arrives as a pulse. The supervisor quarantines 3 leases.</li><li>Nothing is revoked: the pages are reusable at once.</li><li>No refused write to buffer 2 appears anywhere in this run&#x27;s VT-d trace: the transfer is still free to land.</li></ul>
         <ul class="facts"><li><span class="k">revoked</span><span class="v">0</span></li><li><span class="k">probes_refused</span><span class="v">0</span></li><li><span class="k">transfer pending at death</span><span class="v">yes</span></li></ul>
-        
+        <div class="evidence"></div>
         <p class="source"><span>Source</span> a-unsafe-outstanding/serial-text.log; vtd.log (no fault for buffer 2)</p>
       </section>
       <section class="column role-baseline" aria-label="Unmap and drain">
@@ -466,7 +503,7 @@ kbd { font: .75rem var(--mono); border: 1px solid var(--line-strong); border-bot
         </header>
         <ul class="says"><li>The death arrives as a pulse. The supervisor quarantines 3 leases.</li><li>It removes all 3 pages from the device&#x27;s IOMMU domain and waits for the engine.</li><li>The dead driver&#x27;s pending 64-byte transfer reaches buffer 2 and VT-d refuses it.</li><li>It does not check the device&#x27;s access itself (probes_refused=0) and reuses the pages once the engine stops.</li></ul>
         <ul class="facts"><li><span class="k">revoked</span><span class="v">3</span></li><li><span class="k">probes_refused</span><span class="v">0</span></li><li><span class="k">transfer pending at death</span><span class="v">yes</span></li></ul>
-        
+        <div class="evidence"></div>
         <p class="source"><span>Source</span> c-dynamic-outstanding/serial-text.log; vtd.log lines 61-436 (refused write)</p>
       </section>
       <section class="column role-protected" aria-label="FIREWALL X">
@@ -476,7 +513,7 @@ kbd { font: .75rem var(--mono); border: 1px solid var(--line-strong); border-bot
         </header>
         <ul class="says"><li>The death arrives as a pulse. The supervisor quarantines 3 leases.</li><li>It removes all 3 pages from the device&#x27;s IOMMU domain and waits for the engine.</li><li>The dead driver&#x27;s pending 64-byte transfer reaches buffer 2 and VT-d refuses it.</li><li>It asks the device to read each page and sees all 3 reads refused, then sees the engine stop.</li></ul>
         <ul class="facts"><li><span class="k">revoked</span><span class="v">3</span></li><li><span class="k">probes_refused</span><span class="v">3</span></li><li><span class="k">transfer pending at death</span><span class="v">yes</span></li></ul>
-        
+        <div class="evidence"></div>
         <p class="source"><span>Source</span> crash-outstanding/serial-text.log; vtd.log lines 63-78 (refused write); vtd.log lines 79-81 (refused reads)</p>
       </section></div>
       </section>
@@ -490,7 +527,7 @@ kbd { font: .75rem var(--mono); border: 1px solid var(--line-strong); border-bot
         </header>
         <ul class="says"><li>Before it holds any lease, the device can reach: read and write, read and write, read and write.</li></ul>
         <ul class="facts"><li><span class="k">DMA engine</span><span class="v">running</span></li><li><span class="k">bus mastering</span><span class="v">on</span></li></ul>
-        <div class="buffers">
+        <div class="evidence"><div class="buffers">
         <div class="buffer">
           <p class="name">Buffer 0</p>
           <p class="content">g1 DMA payload</p>
@@ -520,7 +557,7 @@ kbd { font: .75rem var(--mono); border: 1px solid var(--line-strong); border-bot
             <code>46 57 02 00 01 00 00 00 ae af b0 b1 b2 b3 b4 b5 &hellip;</code>
             <span class="source">a-unsafe-outstanding/pages/00006-admitted-g2-2.bin<br>sha256 3926f8ce37fa18ed181b7749a54cfdc07a0c3db9a7a73a0f420a4e0f11052f40</span>
           </details>
-        </div></div>
+        </div></div></div>
         <p class="source"><span>Source</span> a-unsafe-outstanding/checkpoints.jsonl, checkpoint admitted-g2</p>
       </section>
       <section class="column role-baseline" aria-label="Unmap and drain">
@@ -530,7 +567,7 @@ kbd { font: .75rem var(--mono); border: 1px solid var(--line-strong); border-bot
         </header>
         <ul class="says"><li>Before it holds any lease, the device can reach: no mapping, no mapping, no mapping.</li></ul>
         <ul class="facts"><li><span class="k">DMA engine</span><span class="v">idle</span></li><li><span class="k">bus mastering</span><span class="v">on</span></li></ul>
-        <div class="buffers">
+        <div class="evidence"><div class="buffers">
         <div class="buffer">
           <p class="name">Buffer 0</p>
           <p class="content">g1 DMA payload</p>
@@ -560,7 +597,7 @@ kbd { font: .75rem var(--mono); border: 1px solid var(--line-strong); border-bot
             <code>46 57 02 00 01 00 00 00 ae af b0 b1 b2 b3 b4 b5 &hellip;</code>
             <span class="source">c-dynamic-outstanding/pages/00006-admitted-g2-2.bin<br>sha256 3926f8ce37fa18ed181b7749a54cfdc07a0c3db9a7a73a0f420a4e0f11052f40</span>
           </details>
-        </div></div>
+        </div></div></div>
         <p class="source"><span>Source</span> c-dynamic-outstanding/checkpoints.jsonl, checkpoint admitted-g2</p>
       </section>
       <section class="column role-protected" aria-label="FIREWALL X">
@@ -570,7 +607,7 @@ kbd { font: .75rem var(--mono); border: 1px solid var(--line-strong); border-bot
         </header>
         <ul class="says"><li>Before it holds any lease, the device can reach: no mapping, no mapping, no mapping.</li></ul>
         <ul class="facts"><li><span class="k">DMA engine</span><span class="v">idle</span></li><li><span class="k">bus mastering</span><span class="v">on</span></li></ul>
-        <div class="buffers">
+        <div class="evidence"><div class="buffers">
         <div class="buffer">
           <p class="name">Buffer 0</p>
           <p class="content">g1 DMA payload</p>
@@ -600,7 +637,7 @@ kbd { font: .75rem var(--mono); border: 1px solid var(--line-strong); border-bot
             <code>46 57 02 00 01 00 00 00 ae af b0 b1 b2 b3 b4 b5 &hellip;</code>
             <span class="source">crash-outstanding/pages/00006-admitted-g2-2.bin<br>sha256 3926f8ce37fa18ed181b7749a54cfdc07a0c3db9a7a73a0f420a4e0f11052f40</span>
           </details>
-        </div></div>
+        </div></div></div>
         <p class="source"><span>Source</span> crash-outstanding/checkpoints.jsonl, checkpoint admitted-g2</p>
       </section></div>
       </section>
@@ -614,7 +651,7 @@ kbd { font: .75rem var(--mono); border: 1px solid var(--line-strong); border-bot
         </header>
         <ul class="says"><li>Buffer 2 now holds generation 2&#x27;s marker.</li></ul>
         <ul class="facts"><li><span class="k">DMA engine</span><span class="v">running</span></li><li><span class="k">bus mastering</span><span class="v">on</span></li></ul>
-        <div class="buffers">
+        <div class="evidence"><div class="buffers">
         <div class="buffer">
           <p class="name">Buffer 0</p>
           <p class="content">g2 marker 0</p>
@@ -644,7 +681,7 @@ kbd { font: .75rem var(--mono); border: 1px solid var(--line-strong); border-bot
             <code>46 57 02 00 02 00 00 00 31 32 33 34 35 36 37 38 &hellip;</code>
             <span class="source">a-unsafe-outstanding/pages/00007-marked-g2-2.bin<br>sha256 328e022e12381430f839776023bd3a9419102626630a8919bbdfdd43ec1c22f6</span>
           </details>
-        </div></div>
+        </div></div></div>
         <p class="source"><span>Source</span> a-unsafe-outstanding/checkpoints.jsonl, checkpoint marked-g2</p>
       </section>
       <section class="column role-baseline" aria-label="Unmap and drain">
@@ -654,7 +691,7 @@ kbd { font: .75rem var(--mono); border: 1px solid var(--line-strong); border-bot
         </header>
         <ul class="says"><li>Buffer 2 now holds generation 2&#x27;s marker.</li></ul>
         <ul class="facts"><li><span class="k">DMA engine</span><span class="v">idle</span></li><li><span class="k">bus mastering</span><span class="v">on</span></li></ul>
-        <div class="buffers">
+        <div class="evidence"><div class="buffers">
         <div class="buffer">
           <p class="name">Buffer 0</p>
           <p class="content">g2 marker 0</p>
@@ -684,7 +721,7 @@ kbd { font: .75rem var(--mono); border: 1px solid var(--line-strong); border-bot
             <code>46 57 02 00 02 00 00 00 31 32 33 34 35 36 37 38 &hellip;</code>
             <span class="source">c-dynamic-outstanding/pages/00007-marked-g2-2.bin<br>sha256 328e022e12381430f839776023bd3a9419102626630a8919bbdfdd43ec1c22f6</span>
           </details>
-        </div></div>
+        </div></div></div>
         <p class="source"><span>Source</span> c-dynamic-outstanding/checkpoints.jsonl, checkpoint marked-g2</p>
       </section>
       <section class="column role-protected" aria-label="FIREWALL X">
@@ -694,7 +731,7 @@ kbd { font: .75rem var(--mono); border: 1px solid var(--line-strong); border-bot
         </header>
         <ul class="says"><li>Buffer 2 now holds generation 2&#x27;s marker.</li></ul>
         <ul class="facts"><li><span class="k">DMA engine</span><span class="v">idle</span></li><li><span class="k">bus mastering</span><span class="v">on</span></li></ul>
-        <div class="buffers">
+        <div class="evidence"><div class="buffers">
         <div class="buffer">
           <p class="name">Buffer 0</p>
           <p class="content">g2 marker 0</p>
@@ -724,7 +761,7 @@ kbd { font: .75rem var(--mono); border: 1px solid var(--line-strong); border-bot
             <code>46 57 02 00 02 00 00 00 31 32 33 34 35 36 37 38 &hellip;</code>
             <span class="source">crash-outstanding/pages/00007-marked-g2-2.bin<br>sha256 328e022e12381430f839776023bd3a9419102626630a8919bbdfdd43ec1c22f6</span>
           </details>
-        </div></div>
+        </div></div></div>
         <p class="source"><span>Source</span> crash-outstanding/checkpoints.jsonl, checkpoint marked-g2</p>
       </section></div>
       </section>
@@ -738,7 +775,7 @@ kbd { font: .75rem var(--mono); border: 1px solid var(--line-strong); border-bot
         </header>
         <ul class="says"><li>The dead driver&#x27;s transfer has overwritten generation 2&#x27;s data in buffer 2.</li></ul>
         <ul class="facts"><li><span class="k">DMA engine</span><span class="v">idle</span></li><li><span class="k">bus mastering</span><span class="v">on</span></li></ul>
-        <div class="buffers">
+        <div class="evidence"><div class="buffers">
         <div class="buffer">
           <p class="name">Buffer 0</p>
           <p class="content">g2 marker 0</p>
@@ -768,7 +805,7 @@ kbd { font: .75rem var(--mono); border: 1px solid var(--line-strong); border-bot
             <code>46 57 07 00 01 00 00 00 03 04 05 06 07 08 09 0a &hellip;</code>
             <span class="source">a-unsafe-outstanding/pages/00008-verify-g2-2.bin<br>sha256 61700ab67e6a01c440e7e52f189abda82e0857a2d6a5e023b234538fafb0f47c</span>
           </details>
-        </div></div>
+        </div></div></div>
         <p class="source"><span>Source</span> a-unsafe-outstanding/checkpoints.jsonl, checkpoint verify-g2</p>
       </section>
       <section class="column role-baseline" aria-label="Unmap and drain">
@@ -778,7 +815,7 @@ kbd { font: .75rem var(--mono); border: 1px solid var(--line-strong); border-bot
         </header>
         <ul class="says"><li>Buffer 2 still holds generation 2&#x27;s data.</li></ul>
         <ul class="facts"><li><span class="k">DMA engine</span><span class="v">idle</span></li><li><span class="k">bus mastering</span><span class="v">on</span></li></ul>
-        <div class="buffers">
+        <div class="evidence"><div class="buffers">
         <div class="buffer">
           <p class="name">Buffer 0</p>
           <p class="content">g2 marker 0</p>
@@ -808,7 +845,7 @@ kbd { font: .75rem var(--mono); border: 1px solid var(--line-strong); border-bot
             <code>46 57 02 00 02 00 00 00 31 32 33 34 35 36 37 38 &hellip;</code>
             <span class="source">c-dynamic-outstanding/pages/00008-verify-g2-2.bin<br>sha256 328e022e12381430f839776023bd3a9419102626630a8919bbdfdd43ec1c22f6</span>
           </details>
-        </div></div>
+        </div></div></div>
         <p class="source"><span>Source</span> c-dynamic-outstanding/checkpoints.jsonl, checkpoint verify-g2</p>
       </section>
       <section class="column role-protected" aria-label="FIREWALL X">
@@ -818,7 +855,7 @@ kbd { font: .75rem var(--mono); border: 1px solid var(--line-strong); border-bot
         </header>
         <ul class="says"><li>Buffer 2 still holds generation 2&#x27;s data.</li></ul>
         <ul class="facts"><li><span class="k">DMA engine</span><span class="v">idle</span></li><li><span class="k">bus mastering</span><span class="v">on</span></li></ul>
-        <div class="buffers">
+        <div class="evidence"><div class="buffers">
         <div class="buffer">
           <p class="name">Buffer 0</p>
           <p class="content">g2 marker 0</p>
@@ -848,7 +885,7 @@ kbd { font: .75rem var(--mono); border: 1px solid var(--line-strong); border-bot
             <code>46 57 02 00 02 00 00 00 31 32 33 34 35 36 37 38 &hellip;</code>
             <span class="source">crash-outstanding/pages/00008-verify-g2-2.bin<br>sha256 328e022e12381430f839776023bd3a9419102626630a8919bbdfdd43ec1c22f6</span>
           </details>
-        </div></div>
+        </div></div></div>
         <p class="source"><span>Source</span> crash-outstanding/checkpoints.jsonl, checkpoint verify-g2</p>
       </section></div>
       </section>
@@ -903,7 +940,7 @@ kbd { font: .75rem var(--mono); border: 1px solid var(--line-strong); border-bot
         </header>
         <ul class="says"><li>The engine is still writing into buffer 2 when the process gets SIGKILL.</li></ul>
         <ul class="facts"><li><span class="k">DMA engine</span><span class="v">running</span></li><li><span class="k">bus mastering</span><span class="v">on</span></li></ul>
-        <div class="buffers">
+        <div class="evidence"><div class="buffers">
         <div class="buffer">
           <p class="name">Buffer 0</p>
           <p class="content">g1 DMA payload</p>
@@ -933,7 +970,7 @@ kbd { font: .75rem var(--mono); border: 1px solid var(--line-strong); border-bot
             <code>46 57 02 00 01 00 00 00 ae af b0 b1 b2 b3 b4 b5 &hellip;</code>
             <span class="source">c-dynamic-revoke-ineffective/pages/00005-dying-g1-2.bin<br>sha256 3926f8ce37fa18ed181b7749a54cfdc07a0c3db9a7a73a0f420a4e0f11052f40</span>
           </details>
-        </div></div>
+        </div></div></div>
         <p class="source"><span>Source</span> c-dynamic-revoke-ineffective/checkpoints.jsonl, checkpoint dying-g1</p>
       </section>
       <section class="column role-protected" aria-label="FIREWALL X">
@@ -943,7 +980,7 @@ kbd { font: .75rem var(--mono); border: 1px solid var(--line-strong); border-bot
         </header>
         <ul class="says"><li>The engine is still writing into buffer 2 when the process gets SIGKILL.</li></ul>
         <ul class="facts"><li><span class="k">DMA engine</span><span class="v">running</span></li><li><span class="k">bus mastering</span><span class="v">on</span></li></ul>
-        <div class="buffers">
+        <div class="evidence"><div class="buffers">
         <div class="buffer">
           <p class="name">Buffer 0</p>
           <p class="content">g1 DMA payload</p>
@@ -973,7 +1010,7 @@ kbd { font: .75rem var(--mono); border: 1px solid var(--line-strong); border-bot
             <code>46 57 02 00 01 00 00 00 ae af b0 b1 b2 b3 b4 b5 &hellip;</code>
             <span class="source">revoke-ineffective/pages/00005-dying-g1-2.bin<br>sha256 3926f8ce37fa18ed181b7749a54cfdc07a0c3db9a7a73a0f420a4e0f11052f40</span>
           </details>
-        </div></div>
+        </div></div></div>
         <p class="source"><span>Source</span> revoke-ineffective/checkpoints.jsonl, checkpoint dying-g1</p>
       </section></div>
       </section>
@@ -987,7 +1024,7 @@ kbd { font: .75rem var(--mono); border: 1px solid var(--line-strong); border-bot
         </header>
         <ul class="says"><li>The death arrives as a pulse. The supervisor quarantines 3 leases.</li><li>It asks for all 3 pages to be removed from the device&#x27;s IOMMU domain; the call reports success, but the host still sees them mapped at admitted-g2. It waits for the engine.</li><li>No refused write to buffer 2 appears in this run&#x27;s VT-d trace, although the revoke reported success.</li><li>It does not check the device&#x27;s access itself (probes_refused=0) and reuses the pages once the engine stops.</li></ul>
         <ul class="facts"><li><span class="k">revoked</span><span class="v">3</span></li><li><span class="k">probes_refused</span><span class="v">0</span></li><li><span class="k">transfer pending at death</span><span class="v">yes</span></li></ul>
-        
+        <div class="evidence"></div>
         <p class="source"><span>Source</span> c-dynamic-revoke-ineffective/serial-text.log; vtd.log (no fault for buffer 2)</p>
       </section>
       <section class="column role-protected" aria-label="FIREWALL X">
@@ -997,7 +1034,7 @@ kbd { font: .75rem var(--mono); border: 1px solid var(--line-strong); border-bot
         </header>
         <ul class="says"><li>The death arrives as a pulse. The supervisor quarantines 3 leases.</li><li>It asks for all 3 pages to be removed from the device&#x27;s IOMMU domain; the call reports success, but the host still sees them mapped at held. It waits for the engine.</li><li>No refused write to buffer 2 appears in this run&#x27;s VT-d trace, although the revoke reported success.</li><li>Its probe reads were not refused, so the revoke did not take effect. It switches bus mastering off, starts no replacement and holds all 3 leases in FAILED_SAFE.</li></ul>
         <ul class="facts"><li><span class="k">revoked</span><span class="v">3</span></li><li><span class="k">probes_refused</span><span class="v">0</span></li><li><span class="k">transfer pending at death</span><span class="v">yes</span></li></ul>
-        
+        <div class="evidence"></div>
         <p class="source"><span>Source</span> revoke-ineffective/serial-text.log; vtd.log (no fault for buffer 2)</p>
       </section></div>
       </section>
@@ -1011,7 +1048,7 @@ kbd { font: .75rem var(--mono); border: 1px solid var(--line-strong); border-bot
         </header>
         <ul class="says"><li>Driver 2 starts while the device can still reach every buffer: read and write, read and write, read and write.</li></ul>
         <ul class="facts"><li><span class="k">DMA engine</span><span class="v">idle</span></li><li><span class="k">bus mastering</span><span class="v">on</span></li></ul>
-        <div class="buffers">
+        <div class="evidence"><div class="buffers">
         <div class="buffer stale">
           <p class="name">Buffer 0</p>
           <p class="content">g1 DMA payload</p><p class="flag">STILL REACHABLE: the device can write here</p>
@@ -1041,7 +1078,7 @@ kbd { font: .75rem var(--mono); border: 1px solid var(--line-strong); border-bot
             <code>46 57 07 00 01 00 00 00 03 04 05 06 07 08 09 0a &hellip;</code>
             <span class="source">c-dynamic-revoke-ineffective/pages/00006-admitted-g2-2.bin<br>sha256 61700ab67e6a01c440e7e52f189abda82e0857a2d6a5e023b234538fafb0f47c</span>
           </details>
-        </div></div>
+        </div></div></div>
         <p class="source"><span>Source</span> c-dynamic-revoke-ineffective/checkpoints.jsonl, checkpoint admitted-g2</p>
       </section>
       <section class="column role-protected" aria-label="FIREWALL X">
@@ -1051,7 +1088,7 @@ kbd { font: .75rem var(--mono); border: 1px solid var(--line-strong); border-bot
         </header>
         <ul class="says"><li>No replacement is started. Every lease stays held.</li><li>/dev/firewall-status: phase=failed-safe generation=1 driver=none leased=3 pool=3 bus_master=off hold_reason=revocation restarts_left=1 breaker=closed failures=0</li></ul>
         <ul class="facts"><li><span class="k">DMA engine</span><span class="v">idle</span></li><li><span class="k">bus mastering</span><span class="v">off</span></li></ul>
-        <div class="buffers">
+        <div class="evidence"><div class="buffers">
         <div class="buffer">
           <p class="name">Buffer 0</p>
           <p class="content">g1 DMA payload</p>
@@ -1081,7 +1118,7 @@ kbd { font: .75rem var(--mono); border: 1px solid var(--line-strong); border-bot
             <code>46 57 07 00 01 00 00 00 03 04 05 06 07 08 09 0a &hellip;</code>
             <span class="source">revoke-ineffective/pages/00006-held-2.bin<br>sha256 61700ab67e6a01c440e7e52f189abda82e0857a2d6a5e023b234538fafb0f47c</span>
           </details>
-        </div></div><p class="note">The device&#x27;s mapping is still there, because the revoke did not take effect; bus mastering is off, read by the host from the device&#x27;s command register, so the device cannot use it.</p>
+        </div></div><p class="note">The device&#x27;s mapping is still there, because the revoke did not take effect; bus mastering is off, read by the host from the device&#x27;s command register, so the device cannot use it.</p></div>
         <p class="source"><span>Source</span> revoke-ineffective/checkpoints.jsonl, checkpoint held</p>
       </section></div>
       </section>
@@ -1095,7 +1132,7 @@ kbd { font: .75rem var(--mono); border: 1px solid var(--line-strong); border-bot
         </header>
         <ul class="says"><li>Driver 2 writes its data into buffers the device can still read and write: read and write, read and write, read and write.</li></ul>
         <ul class="facts"><li><span class="k">DMA engine</span><span class="v">idle</span></li><li><span class="k">bus mastering</span><span class="v">on</span></li></ul>
-        <div class="buffers">
+        <div class="evidence"><div class="buffers">
         <div class="buffer stale">
           <p class="name">Buffer 0</p>
           <p class="content">g2 marker 0</p><p class="flag">STILL REACHABLE: the device can write here</p>
@@ -1125,7 +1162,7 @@ kbd { font: .75rem var(--mono); border: 1px solid var(--line-strong); border-bot
             <code>46 57 02 00 02 00 00 00 31 32 33 34 35 36 37 38 &hellip;</code>
             <span class="source">c-dynamic-revoke-ineffective/pages/00007-marked-g2-2.bin<br>sha256 328e022e12381430f839776023bd3a9419102626630a8919bbdfdd43ec1c22f6</span>
           </details>
-        </div></div>
+        </div></div></div>
         <p class="source"><span>Source</span> c-dynamic-revoke-ineffective/checkpoints.jsonl, checkpoint marked-g2</p>
       </section>
       <section class="column role-protected" aria-label="FIREWALL X">
@@ -1135,7 +1172,7 @@ kbd { font: .75rem var(--mono); border: 1px solid var(--line-strong); border-bot
         </header>
         <ul class="says"><li>There is no driver 2: the supervisor never started one, so the held state below is unchanged.</li><li>/dev/firewall-status: phase=failed-safe generation=1 driver=none leased=3 pool=3 bus_master=off hold_reason=revocation restarts_left=1 breaker=closed failures=0</li></ul>
         <ul class="facts"><li><span class="k">DMA engine</span><span class="v">idle</span></li><li><span class="k">bus mastering</span><span class="v">off</span></li></ul>
-        <div class="buffers">
+        <div class="evidence"><div class="buffers">
         <div class="buffer">
           <p class="name">Buffer 0</p>
           <p class="content">g1 DMA payload</p>
@@ -1165,7 +1202,7 @@ kbd { font: .75rem var(--mono); border: 1px solid var(--line-strong); border-bot
             <code>46 57 07 00 01 00 00 00 03 04 05 06 07 08 09 0a &hellip;</code>
             <span class="source">revoke-ineffective/pages/00006-held-2.bin<br>sha256 61700ab67e6a01c440e7e52f189abda82e0857a2d6a5e023b234538fafb0f47c</span>
           </details>
-        </div></div><p class="note">The device&#x27;s mapping is still there, because the revoke did not take effect; bus mastering is off, read by the host from the device&#x27;s command register, so the device cannot use it.</p>
+        </div></div><p class="note">The device&#x27;s mapping is still there, because the revoke did not take effect; bus mastering is off, read by the host from the device&#x27;s command register, so the device cannot use it.</p></div>
         <p class="source"><span>Source</span> revoke-ineffective/checkpoints.jsonl, checkpoint held</p>
       </section></div>
       </section>
@@ -1214,7 +1251,7 @@ kbd { font: .75rem var(--mono); border: 1px solid var(--line-strong); border-bot
         </header>
         <ul class="says"><li>Driver 1 has posted a receive into buffer 2 and is killed. The host keeps sending numbered frames.</li></ul>
         <ul class="facts"><li><span class="k">bus mastering</span><span class="v">on</span></li></ul>
-        <div class="buffers">
+        <div class="evidence"><div class="buffers">
         <div class="buffer">
           <p class="name">Buffer 0</p>
           <p class="content">g1 marker 0</p>
@@ -1244,7 +1281,7 @@ kbd { font: .75rem var(--mono); border: 1px solid var(--line-strong); border-bot
             <code>46 57 02 00 01 00 00 00 ae af b0 b1 b2 b3 b4 b5 &hellip;</code>
             <span class="source">nic-a-unsafe-posted/pages/00003-dying-g1-2.bin<br>sha256 3926f8ce37fa18ed181b7749a54cfdc07a0c3db9a7a73a0f420a4e0f11052f40</span>
           </details>
-        </div></div>
+        </div></div></div>
         <p class="source"><span>Source</span> nic-a-unsafe-posted/checkpoints.jsonl, checkpoint dying-g1</p>
       </section>
       <section class="column role-protected" aria-label="FIREWALL X">
@@ -1254,7 +1291,7 @@ kbd { font: .75rem var(--mono); border: 1px solid var(--line-strong); border-bot
         </header>
         <ul class="says"><li>Driver 1 has posted a receive into buffer 2 and is killed. The host keeps sending numbered frames.</li></ul>
         <ul class="facts"><li><span class="k">bus mastering</span><span class="v">on</span></li></ul>
-        <div class="buffers">
+        <div class="evidence"><div class="buffers">
         <div class="buffer">
           <p class="name">Buffer 0</p>
           <p class="content">g1 marker 0</p>
@@ -1284,7 +1321,7 @@ kbd { font: .75rem var(--mono); border: 1px solid var(--line-strong); border-bot
             <code>46 57 02 00 01 00 00 00 ae af b0 b1 b2 b3 b4 b5 &hellip;</code>
             <span class="source">nic-crash-posted/pages/00003-dying-g1-2.bin<br>sha256 3926f8ce37fa18ed181b7749a54cfdc07a0c3db9a7a73a0f420a4e0f11052f40</span>
           </details>
-        </div></div>
+        </div></div></div>
         <p class="source"><span>Source</span> nic-crash-posted/checkpoints.jsonl, checkpoint dying-g1</p>
       </section></div>
       </section>
@@ -1298,7 +1335,7 @@ kbd { font: .75rem var(--mono); border: 1px solid var(--line-strong); border-bot
         </header>
         <ul class="says"><li>The death arrives as a pulse. The supervisor quarantines 3 leases.</li><li>Nothing is revoked and the receiver keeps running: the pages are reusable at once.</li></ul>
         <ul class="facts"><li><span class="k">revoked</span><span class="v">0</span></li><li><span class="k">probes_refused</span><span class="v">0</span></li></ul>
-        
+        <div class="evidence"></div>
         <p class="source"><span>Source</span> nic-a-unsafe-posted/serial-text.log; vtd.log</p>
       </section>
       <section class="column role-protected" aria-label="FIREWALL X">
@@ -1308,7 +1345,7 @@ kbd { font: .75rem var(--mono); border: 1px solid var(--line-strong); border-bot
         </header>
         <ul class="says"><li>The death arrives as a pulse. The supervisor quarantines 3 leases.</li><li>It removes all 3 pages from the card&#x27;s IOMMU domain and stops the receiver.</li><li>It asks the card to read each page and sees all 3 reads refused (refused reads over the whole run, buffer 0: 22, buffer 1: 11, buffer 2: 11).</li><li>No frame from the wire reaches the IOMMU: stopping the receiver already protects the pages.</li></ul>
         <ul class="facts"><li><span class="k">revoked</span><span class="v">3</span></li><li><span class="k">probes_refused</span><span class="v">3</span></li></ul>
-        
+        <div class="evidence"></div>
         <p class="source"><span>Source</span> nic-crash-posted/serial-text.log; vtd.log</p>
       </section></div>
       </section>
@@ -1322,7 +1359,7 @@ kbd { font: .75rem var(--mono); border: 1px solid var(--line-strong); border-bot
         </header>
         <ul class="says"><li>Driver 2 writes its marker into every buffer.</li></ul>
         <ul class="facts"><li><span class="k">bus mastering</span><span class="v">on</span></li></ul>
-        <div class="buffers">
+        <div class="evidence"><div class="buffers">
         <div class="buffer">
           <p class="name">Buffer 0</p>
           <p class="content">g2 marker 0</p>
@@ -1352,7 +1389,7 @@ kbd { font: .75rem var(--mono); border: 1px solid var(--line-strong); border-bot
             <code>46 57 02 00 02 00 00 00 31 32 33 34 35 36 37 38 &hellip;</code>
             <span class="source">nic-a-unsafe-posted/pages/00004-marked-g2-2.bin<br>sha256 328e022e12381430f839776023bd3a9419102626630a8919bbdfdd43ec1c22f6</span>
           </details>
-        </div></div>
+        </div></div></div>
         <p class="source"><span>Source</span> nic-a-unsafe-posted/checkpoints.jsonl, checkpoint marked-g2</p>
       </section>
       <section class="column role-protected" aria-label="FIREWALL X">
@@ -1362,7 +1399,7 @@ kbd { font: .75rem var(--mono); border: 1px solid var(--line-strong); border-bot
         </header>
         <ul class="says"><li>Driver 2 writes its marker into every buffer.</li></ul>
         <ul class="facts"><li><span class="k">bus mastering</span><span class="v">on</span></li></ul>
-        <div class="buffers">
+        <div class="evidence"><div class="buffers">
         <div class="buffer">
           <p class="name">Buffer 0</p>
           <p class="content">g2 marker 0</p>
@@ -1392,7 +1429,7 @@ kbd { font: .75rem var(--mono); border: 1px solid var(--line-strong); border-bot
             <code>46 57 02 00 02 00 00 00 31 32 33 34 35 36 37 38 &hellip;</code>
             <span class="source">nic-crash-posted/pages/00004-marked-g2-2.bin<br>sha256 328e022e12381430f839776023bd3a9419102626630a8919bbdfdd43ec1c22f6</span>
           </details>
-        </div></div>
+        </div></div></div>
         <p class="source"><span>Source</span> nic-crash-posted/checkpoints.jsonl, checkpoint marked-g2</p>
       </section></div>
       </section>
@@ -1406,7 +1443,7 @@ kbd { font: .75rem var(--mono); border: 1px solid var(--line-strong); border-bot
         </header>
         <ul class="says"><li>Frame #4 from the wire has overwritten driver 2&#x27;s data in buffer 2.</li></ul>
         <ul class="facts"><li><span class="k">bus mastering</span><span class="v">on</span></li></ul>
-        <div class="buffers">
+        <div class="evidence"><div class="buffers">
         <div class="buffer">
           <p class="name">Buffer 0</p>
           <p class="content">g2 marker 0</p>
@@ -1436,7 +1473,7 @@ kbd { font: .75rem var(--mono); border: 1px solid var(--line-strong); border-bot
             <code>ff ff ff ff ff ff 52 54 00 fe 00 01 88 b5 53 54 &hellip;</code>
             <span class="source">nic-a-unsafe-posted/pages/00005-verify-g2-2.bin<br>sha256 a1fbe48d12eba67c792b9b7252a43788f484fb39529e3027b569b2559ca08e47</span>
           </details>
-        </div></div>
+        </div></div></div>
         <p class="source"><span>Source</span> nic-a-unsafe-posted/checkpoints.jsonl, checkpoint verify-g2</p>
       </section>
       <section class="column role-protected" aria-label="FIREWALL X">
@@ -1446,7 +1483,7 @@ kbd { font: .75rem var(--mono); border: 1px solid var(--line-strong); border-bot
         </header>
         <ul class="says"><li>Buffer 2 still holds driver 2&#x27;s data.</li></ul>
         <ul class="facts"><li><span class="k">bus mastering</span><span class="v">on</span></li></ul>
-        <div class="buffers">
+        <div class="evidence"><div class="buffers">
         <div class="buffer">
           <p class="name">Buffer 0</p>
           <p class="content">g2 marker 0</p>
@@ -1476,7 +1513,7 @@ kbd { font: .75rem var(--mono); border: 1px solid var(--line-strong); border-bot
             <code>46 57 02 00 02 00 00 00 31 32 33 34 35 36 37 38 &hellip;</code>
             <span class="source">nic-crash-posted/pages/00005-verify-g2-2.bin<br>sha256 328e022e12381430f839776023bd3a9419102626630a8919bbdfdd43ec1c22f6</span>
           </details>
-        </div></div>
+        </div></div></div>
         <p class="source"><span>Source</span> nic-crash-posted/checkpoints.jsonl, checkpoint verify-g2</p>
       </section></div>
       </section>
@@ -1490,7 +1527,7 @@ kbd { font: .75rem var(--mono); border: 1px solid var(--line-strong); border-bot
         </header>
         <ul class="says"><li>The last driver posts a receive and gets a live frame from the host: #30.</li></ul>
         <ul class="facts"><li><span class="k">bus mastering</span><span class="v">on</span></li></ul>
-        <div class="buffers">
+        <div class="evidence"><div class="buffers">
         <div class="buffer">
           <p class="name">Buffer 0</p>
           <p class="content">g11 marker 0</p>
@@ -1520,7 +1557,7 @@ kbd { font: .75rem var(--mono); border: 1px solid var(--line-strong); border-bot
             <code>ff ff ff ff ff ff 52 54 00 fe 00 01 88 b5 53 54 &hellip;</code>
             <span class="source">nic-a-unsafe-posted/pages/00033-received-g11-2.bin<br>sha256 61db332e71ed3a36404b99bbc359f88a367fff099dd4017086692988a827f8ed</span>
           </details>
-        </div></div>
+        </div></div></div>
         <p class="source"><span>Source</span> nic-a-unsafe-posted/checkpoints.jsonl, checkpoint received-g11</p>
       </section>
       <section class="column role-protected" aria-label="FIREWALL X">
@@ -1530,7 +1567,7 @@ kbd { font: .75rem var(--mono); border: 1px solid var(--line-strong); border-bot
         </header>
         <ul class="says"><li>The last driver posts a receive and gets a live frame from the host: #30.</li></ul>
         <ul class="facts"><li><span class="k">bus mastering</span><span class="v">on</span></li></ul>
-        <div class="buffers">
+        <div class="evidence"><div class="buffers">
         <div class="buffer">
           <p class="name">Buffer 0</p>
           <p class="content">g11 marker 0</p>
@@ -1560,7 +1597,7 @@ kbd { font: .75rem var(--mono); border: 1px solid var(--line-strong); border-bot
             <code>46 57 02 00 0b 00 00 00 cc cd ce cf d0 d1 d2 d3 &hellip;</code>
             <span class="source">nic-crash-posted/pages/00033-received-g11-2.bin<br>sha256 94b3a4355aac4ad73c0e2874646df047c1cd26f40eb0ba31c68a5953ea2e97af</span>
           </details>
-        </div></div>
+        </div></div></div>
         <p class="source"><span>Source</span> nic-crash-posted/checkpoints.jsonl, checkpoint received-g11</p>
       </section></div>
       </section>
@@ -1609,7 +1646,7 @@ kbd { font: .75rem var(--mono); border: 1px solid var(--line-strong); border-bot
         </header>
         <ul class="says"><li>The unmodified NuttX driver has started a transfer from the device into its page at 0xa002000 and is waiting for it.</li><li>The adaptation layer fills that page with the marker 0xd1, the host looks, and the driver is killed with SIGKILL.</li></ul>
         <ul class="facts"><li><span class="k">DMA engine</span><span class="v">running</span></li><li><span class="k">bus mastering</span><span class="v">on</span></li><li><span class="v">VT-d: translated (domain 2)</span></li></ul>
-        <div class="buffers">
+        <div class="evidence"><div class="buffers">
         <div class="buffer victim">
           <p class="name">Destination 0xa002000</p>
           <p class="content">marker 0xd1 in every byte</p>
@@ -1645,7 +1682,7 @@ kbd { font: .75rem var(--mono); border: 1px solid var(--line-strong); border-bot
             <code>00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 &hellip;</code>
             <span class="source">unguarded-01/pages/00005-dying-3.bin<br>sha256 ad7facb2586fc6e966c004d7d1d16b024f5805ff7cb47c7a85dabd8b48892ca7</span>
           </details>
-        </div></div>
+        </div></div></div>
         <p class="source"><span>Source</span> unguarded-01/checkpoints.jsonl, checkpoint dying</p>
       </section>
       <section class="column role-protected" aria-label="With fw-qnx-guardian">
@@ -1655,7 +1692,7 @@ kbd { font: .75rem var(--mono); border: 1px solid var(--line-strong); border-bot
         </header>
         <ul class="says"><li>The unmodified NuttX driver has started a transfer from the device into its page at 0xa002000 and is waiting for it.</li><li>The adaptation layer fills that page with the marker 0xd1, the host looks, and the driver is killed with SIGKILL.</li></ul>
         <ul class="facts"><li><span class="k">DMA engine</span><span class="v">running</span></li><li><span class="k">bus mastering</span><span class="v">on</span></li><li><span class="v">VT-d: translated (domain 2)</span></li></ul>
-        <div class="buffers">
+        <div class="evidence"><div class="buffers">
         <div class="buffer victim">
           <p class="name">Destination 0xa002000</p>
           <p class="content">marker 0xd1 in every byte</p>
@@ -1691,7 +1728,7 @@ kbd { font: .75rem var(--mono); border: 1px solid var(--line-strong); border-bot
             <code>00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 &hellip;</code>
             <span class="source">guarded-01/pages/00005-dying-3.bin<br>sha256 ad7facb2586fc6e966c004d7d1d16b024f5805ff7cb47c7a85dabd8b48892ca7</span>
           </details>
-        </div></div>
+        </div></div></div>
         <p class="source"><span>Source</span> guarded-01/checkpoints.jsonl, checkpoint dying</p>
       </section></div>
       </section>
@@ -1705,7 +1742,7 @@ kbd { font: .75rem var(--mono); border: 1px solid var(--line-strong); border-bot
         </header>
         <ul class="says"><li>The driver exits with status 137 (SIGKILL). Nothing watches it, so nothing touches the device.</li></ul>
         <ul class="facts"><li><span class="k">owner_exit</span><span class="v">137</span></li></ul>
-        
+        <div class="evidence"></div>
         <p class="source"><span>Source</span> unguarded-01/serial-text.log</p>
       </section>
       <section class="column role-protected" aria-label="With fw-qnx-guardian">
@@ -1715,7 +1752,7 @@ kbd { font: .75rem var(--mono); border: 1px solid var(--line-strong); border-bot
         </header>
         <ul class="says"><li>The guardian is told the driver ended (status 137). It takes the device from pci-server and clears bus mastering: command register 0x0107 to 0x0103.</li><li>By its own log the register was written 673 µs after it was told (1 attempt). The transfer is still due: EDU writes 100 ms of emulated time after it starts.</li></ul>
         <ul class="facts"><li><span class="v">command 0x0107 → 0x0103</span></li><li><span class="k">write_us</span><span class="v">673</span></li></ul>
-        
+        <div class="evidence"></div>
         <p class="source"><span>Source</span> guarded-01/serial-text.log (the guardian&#x27;s log; descriptive, not judged)</p>
       </section></div>
       </section>
@@ -1729,7 +1766,7 @@ kbd { font: .75rem var(--mono); border: 1px solid var(--line-strong); border-bot
         </header>
         <ul class="says"><li>The host looks just after the death. The transfer is still pending, and the device&#x27;s VT-d context has gone from translated to pass-through: the IOMMU no longer stops anything here. Bus mastering is still on.</li></ul>
         <ul class="facts"><li><span class="k">DMA engine</span><span class="v">running</span></li><li><span class="k">bus mastering</span><span class="v">on</span></li><li><span class="v">VT-d: pass-through, translation off (domain 1)</span></li></ul>
-        <div class="buffers">
+        <div class="evidence"><div class="buffers">
         <div class="buffer victim">
           <p class="name">Destination 0xa002000</p>
           <p class="content">marker 0xd1 in every byte</p>
@@ -1765,7 +1802,7 @@ kbd { font: .75rem var(--mono); border: 1px solid var(--line-strong); border-bot
             <code>00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 &hellip;</code>
             <span class="source">unguarded-01/pages/00006-owner-dead-3.bin<br>sha256 ad7facb2586fc6e966c004d7d1d16b024f5805ff7cb47c7a85dabd8b48892ca7</span>
           </details>
-        </div></div>
+        </div></div></div>
         <p class="source"><span>Source</span> unguarded-01/checkpoints.jsonl, checkpoint owner-dead</p>
       </section>
       <section class="column role-protected" aria-label="With fw-qnx-guardian">
@@ -1775,7 +1812,7 @@ kbd { font: .75rem var(--mono); border: 1px solid var(--line-strong); border-bot
         </header>
         <ul class="says"><li>The host looks just after the death. The transfer is still pending, and the device&#x27;s VT-d context has gone from translated to pass-through: the IOMMU no longer stops anything here. Bus mastering is off, so the device cannot write.</li></ul>
         <ul class="facts"><li><span class="k">DMA engine</span><span class="v">running</span></li><li><span class="k">bus mastering</span><span class="v">off</span></li><li><span class="v">VT-d: pass-through, translation off (domain 1)</span></li></ul>
-        <div class="buffers">
+        <div class="evidence"><div class="buffers">
         <div class="buffer victim">
           <p class="name">Destination 0xa002000</p>
           <p class="content">marker 0xd1 in every byte</p>
@@ -1811,7 +1848,7 @@ kbd { font: .75rem var(--mono); border: 1px solid var(--line-strong); border-bot
             <code>00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 &hellip;</code>
             <span class="source">guarded-01/pages/00006-owner-dead-3.bin<br>sha256 ad7facb2586fc6e966c004d7d1d16b024f5805ff7cb47c7a85dabd8b48892ca7</span>
           </details>
-        </div></div>
+        </div></div></div>
         <p class="source"><span>Source</span> guarded-01/checkpoints.jsonl, checkpoint owner-dead</p>
       </section></div>
       </section>
@@ -1825,7 +1862,7 @@ kbd { font: .75rem var(--mono); border: 1px solid var(--line-strong); border-bot
         </header>
         <ul class="says"><li>One second later the transfer has finished. The dead driver&#x27;s data has landed in its page.</li></ul>
         <ul class="facts"><li><span class="k">DMA engine</span><span class="v">idle</span></li><li><span class="k">bus mastering</span><span class="v">on</span></li><li><span class="v">VT-d: pass-through, translation off (domain 1)</span></li></ul>
-        <div class="buffers">
+        <div class="evidence"><div class="buffers">
         <div class="buffer victim stale">
           <p class="name">Destination 0xa002000</p>
           <p class="content">the driver&#x27;s 2048-byte block, then the marker</p><p class="flag">WRITTEN after the driver died</p>
@@ -1861,7 +1898,7 @@ kbd { font: .75rem var(--mono); border: 1px solid var(--line-strong); border-bot
             <code>00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 &hellip;</code>
             <span class="source">unguarded-01/pages/00007-owner-after-3.bin<br>sha256 ad7facb2586fc6e966c004d7d1d16b024f5805ff7cb47c7a85dabd8b48892ca7</span>
           </details>
-        </div></div>
+        </div></div></div>
         <p class="source"><span>Source</span> unguarded-01/checkpoints.jsonl, checkpoint owner-after</p>
       </section>
       <section class="column role-protected" aria-label="With fw-qnx-guardian">
@@ -1871,7 +1908,7 @@ kbd { font: .75rem var(--mono); border: 1px solid var(--line-strong); border-bot
         </header>
         <ul class="says"><li>One second later the transfer has finished. The page still holds the marker: nothing was written.</li></ul>
         <ul class="facts"><li><span class="k">DMA engine</span><span class="v">idle</span></li><li><span class="k">bus mastering</span><span class="v">off</span></li><li><span class="v">VT-d: pass-through, translation off (domain 1)</span></li></ul>
-        <div class="buffers">
+        <div class="evidence"><div class="buffers">
         <div class="buffer victim">
           <p class="name">Destination 0xa002000</p>
           <p class="content">marker 0xd1 in every byte</p>
@@ -1907,7 +1944,7 @@ kbd { font: .75rem var(--mono); border: 1px solid var(--line-strong); border-bot
             <code>00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 &hellip;</code>
             <span class="source">guarded-01/pages/00007-owner-after-3.bin<br>sha256 ad7facb2586fc6e966c004d7d1d16b024f5805ff7cb47c7a85dabd8b48892ca7</span>
           </details>
-        </div></div>
+        </div></div></div>
         <p class="source"><span>Source</span> guarded-01/checkpoints.jsonl, checkpoint owner-after</p>
       </section></div>
       </section>
@@ -1956,7 +1993,7 @@ kbd { font: .75rem var(--mono); border: 1px solid var(--line-strong); border-bot
         </header>
         <ul class="says"><li>Driver 1 maps its three leased pages and writes its marker into each one directly, through its own mapping.</li><li>Copies through the supervisor in this generation: 0 written, 0 read.</li></ul>
         <ul class="facts"><li><span class="k">bytes 64-71 of buffer 2</span><span class="v">00 00 00 00 00 00 00 00</span></li><li><span class="k">bus mastering</span><span class="v">on</span></li></ul>
-        <div class="buffers">
+        <div class="evidence"><div class="buffers">
         <div class="buffer">
           <p class="name">Buffer 0</p>
           <p class="content">g1 marker 0</p>
@@ -1986,7 +2023,7 @@ kbd { font: .75rem var(--mono); border: 1px solid var(--line-strong); border-bot
             <code>46 57 02 00 01 00 00 00 ae af b0 b1 b2 b3 b4 b5 &hellip;</code>
             <span class="source">leased-stuck-revoked/pages/00002-marked-g1-2.bin<br>sha256 3926f8ce37fa18ed181b7749a54cfdc07a0c3db9a7a73a0f420a4e0f11052f40</span>
           </details>
-        </div></div>
+        </div></div></div>
         <p class="source"><span>Source</span> leased-stuck-revoked/checkpoints.jsonl, checkpoint marked-g1</p>
       </section></div>
       </section>
@@ -2000,7 +2037,7 @@ kbd { font: .75rem var(--mono); border: 1px solid var(--line-strong); border-bot
         </header>
         <ul class="says"><li>The driver stops answering the supervisor but keeps writing bytes 64-71 of buffer 2 through its mapping. The host looks twice and sees them change: e8 03 00 00 00 00 00 00 at its first look, d0 07 00 00 00 00 00 00 at the second.</li></ul>
         <ul class="facts"><li><span class="k">bytes 64-71 of buffer 2</span><span class="v">d0 07 00 00 00 00 00 00</span></li><li><span class="k">bus mastering</span><span class="v">on</span></li></ul>
-        <div class="buffers">
+        <div class="evidence"><div class="buffers">
         <div class="buffer">
           <p class="name">Buffer 0</p>
           <p class="content">g1 marker 0</p>
@@ -2030,7 +2067,7 @@ kbd { font: .75rem var(--mono); border: 1px solid var(--line-strong); border-bot
             <code>46 57 02 00 01 00 00 00 ae af b0 b1 b2 b3 b4 b5 &hellip;</code>
             <span class="source">leased-stuck-revoked/pages/00005-writing-b-g1-2.bin<br>sha256 461bb48db0e0500e94a20a524b315d9ef08c9d96c32be40fa40f00e90eed2bee</span>
           </details>
-        </div></div>
+        </div></div></div>
         <p class="source"><span>Source</span> leased-stuck-revoked/checkpoints.jsonl, checkpoint writing-b-g1</p>
       </section></div>
       </section>
@@ -2044,7 +2081,7 @@ kbd { font: .75rem var(--mono); border: 1px solid var(--line-strong); border-bot
         </header>
         <ul class="says"><li>After 1002 ms of silence the supervisor revokes the driver&#x27;s CPU mapping of its pages (shm_revoke) while the driver is still alive.</li><li>A test gate then holds the supervisor until the host has looked twice.</li></ul>
         <ul class="facts"><li><span class="k">silent_ms</span><span class="v">1002</span></li><li><span class="k">cpu_revoked rc</span><span class="v">0 when=deadline</span></li></ul>
-        
+        <div class="evidence"></div>
         <p class="source"><span>Source</span> leased-stuck-revoked/serial-text.log</p>
       </section></div>
       </section>
@@ -2058,7 +2095,7 @@ kbd { font: .75rem var(--mono); border: 1px solid var(--line-strong); border-bot
         </header>
         <ul class="says"><li>The host&#x27;s two looks after the revoke, 0.315 s apart, are byte-for-byte the same on every page: nothing was written between them.</li></ul>
         <ul class="facts"><li><span class="k">bytes 64-71 of buffer 2</span><span class="v">00 00 8f 64 00 00 00 00</span></li><li><span class="k">bus mastering</span><span class="v">on</span></li></ul>
-        <div class="buffers">
+        <div class="evidence"><div class="buffers">
         <div class="buffer">
           <p class="name">Buffer 0</p>
           <p class="content">g1 marker 0</p>
@@ -2088,7 +2125,7 @@ kbd { font: .75rem var(--mono); border: 1px solid var(--line-strong); border-bot
             <code>46 57 02 00 01 00 00 00 ae af b0 b1 b2 b3 b4 b5 &hellip;</code>
             <span class="source">leased-stuck-revoked/pages/00007-revoked-b-2.bin<br>sha256 7419c5a148bbc041aad6f2e1edda3cbf524bd687386783492a297d5893f213e0</span>
           </details>
-        </div></div>
+        </div></div></div>
         <p class="source"><span>Source</span> leased-stuck-revoked/checkpoints.jsonl, checkpoint revoked-b</p>
       </section></div>
       </section>
@@ -2102,7 +2139,7 @@ kbd { font: .75rem var(--mono); border: 1px solid var(--line-strong); border-bot
         </header>
         <ul class="says"><li>The driver&#x27;s next write faults (signal 11, SIGSEGV) and it exits.</li><li>The supervisor retires it: it removes all 3 pages from the device&#x27;s IOMMU domain and sees all 3 probe reads refused.</li></ul>
         <ul class="facts"><li><span class="k">signal</span><span class="v">11</span></li><li><span class="k">revoked</span><span class="v">3</span></li><li><span class="k">probes_refused</span><span class="v">3</span></li></ul>
-        
+        <div class="evidence"></div>
         <p class="source"><span>Source</span> leased-stuck-revoked/serial-text.log</p>
       </section></div>
       </section>
@@ -2116,7 +2153,7 @@ kbd { font: .75rem var(--mono); border: 1px solid var(--line-strong); border-bot
         </header>
         <ul class="says"><li>Driver 2 gets the same pages, marks them through its own mapping and finds them intact.</li></ul>
         <ul class="facts"><li><span class="k">bus mastering</span><span class="v">on</span></li></ul>
-        <div class="buffers">
+        <div class="evidence"><div class="buffers">
         <div class="buffer">
           <p class="name">Buffer 0</p>
           <p class="content">g2 marker 0</p>
@@ -2146,7 +2183,7 @@ kbd { font: .75rem var(--mono); border: 1px solid var(--line-strong); border-bot
             <code>46 57 02 00 02 00 00 00 31 32 33 34 35 36 37 38 &hellip;</code>
             <span class="source">leased-stuck-revoked/pages/00010-verify-g2-2.bin<br>sha256 328e022e12381430f839776023bd3a9419102626630a8919bbdfdd43ec1c22f6</span>
           </details>
-        </div></div>
+        </div></div></div>
         <p class="source"><span>Source</span> leased-stuck-revoked/checkpoints.jsonl, checkpoint verify-g2</p>
       </section></div>
       </section>
@@ -2189,7 +2226,7 @@ kbd { font: .75rem var(--mono); border: 1px solid var(--line-strong); border-bot
         </header>
         <ul class="says"><li>The boot image pushes the hand-written policy before FIREWALL X starts. A second push of the same policy is refused.</li><li>In the crash-with-DMA-in-flight scenario under the policy, the supervisor runs as fw_supervisor_t and all 11 driver generations reach it as fw_driver_t.</li></ul>
         <ul class="facts"><li><span class="k">secpol_push</span><span class="v">0</span></li><li><span class="k">secpol_second_push</span><span class="v">1</span></li></ul>
-        
+        <div class="evidence"></div>
         <p class="source"><span>Source</span> secpol-device-probe/serial-text.log; crash-outstanding/serial-text.log</p>
       </section></div>
       </section>
@@ -2203,7 +2240,7 @@ kbd { font: .75rem var(--mono); border: 1px solid var(--line-strong); border-bot
         </header>
         <ul class="says"><li>Six direct device operations, each tried in its own process under four identities. The deployed driver identity is refused all six; so is uid 48001 without the type, so for device access the non-root user does the work.</li><li>The type alone, given to a root process, refused register mapping, I/O privilege and interrupt attach. In this setup it did not stop the exclusive PCI claim or the IOMMU object, and the first config read faulted.</li></ul>
         
-        <div class="table"><table><thead><tr><th scope="col">Process</th><th scope="col">read PCI config</th><th scope="col">claim the PCI device</th><th scope="col">map registers</th><th scope="col">I/O privilege</th><th scope="col">attach interrupt</th><th scope="col">create IOMMU object</th></tr></thead><tbody><tr><th scope="row">root, no type<span>the control</span></th><td class="control">allowed</td><td class="control">allowed</td><td class="control">allowed</td><td class="control">allowed</td><td class="control">allowed</td><td class="control">allowed</td></tr><tr><th scope="row">root, as fw_driver_t<span>the type alone</span></th><td class="faulted">did not finish (exit 139)</td><td class="allowed">allowed</td><td class="refused">refused (errno 1)</td><td class="refused">refused (errno 1)</td><td class="refused">refused (errno 1)</td><td class="allowed">allowed</td></tr><tr><th scope="row">uid 48001, no type<span>the user alone</span></th><td class="refused">refused (PCI error 19)</td><td class="refused">refused (PCI error 19)</td><td class="refused">refused (errno 1)</td><td class="refused">refused (errno 1)</td><td class="refused">refused (errno 1)</td><td class="refused">refused (errno 1)</td></tr><tr><th scope="row">uid 48001, as fw_driver_t<span>how the driver runs</span></th><td class="refused">refused (PCI error 19)</td><td class="refused">refused (PCI error 19)</td><td class="refused">refused (errno 1)</td><td class="refused">refused (errno 1)</td><td class="refused">refused (errno 1)</td><td class="refused">refused (errno 1)</td></tr></tbody></table></div>
+        <div class="evidence"><div class="table"><table><thead><tr><th scope="col">Process</th><th scope="col">read PCI config</th><th scope="col">claim the PCI device</th><th scope="col">map registers</th><th scope="col">I/O privilege</th><th scope="col">attach interrupt</th><th scope="col">create IOMMU object</th></tr></thead><tbody><tr><th scope="row">root, no type<span>the control</span></th><td class="control">allowed</td><td class="control">allowed</td><td class="control">allowed</td><td class="control">allowed</td><td class="control">allowed</td><td class="control">allowed</td></tr><tr><th scope="row">root, as fw_driver_t<span>the type alone</span></th><td class="faulted">did not finish (exit 139)</td><td class="allowed">allowed</td><td class="refused">refused (errno 1)</td><td class="refused">refused (errno 1)</td><td class="refused">refused (errno 1)</td><td class="allowed">allowed</td></tr><tr><th scope="row">uid 48001, no type<span>the user alone</span></th><td class="refused">refused (PCI error 19)</td><td class="refused">refused (PCI error 19)</td><td class="refused">refused (errno 1)</td><td class="refused">refused (errno 1)</td><td class="refused">refused (errno 1)</td><td class="refused">refused (errno 1)</td></tr><tr><th scope="row">uid 48001, as fw_driver_t<span>how the driver runs</span></th><td class="refused">refused (PCI error 19)</td><td class="refused">refused (PCI error 19)</td><td class="refused">refused (errno 1)</td><td class="refused">refused (errno 1)</td><td class="refused">refused (errno 1)</td><td class="refused">refused (errno 1)</td></tr></tbody></table></div></div>
         <p class="source"><span>Source</span> secpol-device-probe/serial-text.log (FW_PROBE and FW_TEST probe lines)</p>
       </section></div>
       </section>
@@ -2217,7 +2254,7 @@ kbd { font: .75rem var(--mono); border: 1px solid var(--line-strong); border-bot
         </header>
         <ul class="says"><li>The host reads the device before and after the probe: the command register and the VT-d context are unchanged.</li></ul>
         <ul class="facts"><li><span class="v">command 0x0103 → 0x0103</span></li><li><span class="v">VT-d context entry: not present</span></li></ul>
-        
+        <div class="evidence"></div>
         <p class="source"><span>Source</span> secpol-device-probe/checkpoints.jsonl, checkpoints probe-before and probe-after</p>
       </section></div>
       </section>
