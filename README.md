@@ -17,7 +17,7 @@ Entry for the QNX Global Hackathon 2026, category **Low-level Software**. Built 
 
 | Criterion | Where to look | What to run |
 |---|---|---|
-| QNX 8.0 and its APIs | [Where QNX is used](#where-qnx-is-used): SMMUMAN and VT-d, pci-server, a resource manager, process abilities, a security policy, death notifications, shared-memory handles | `make test-native` (needs QNX SDP 8.0 and QEMU) |
+| QNX 8.0 and its APIs | [What runs on QNX](#what-runs-on-qnx): SMMUMAN and VT-d, pci-server, a resource manager, process abilities, a security policy, death notifications, shared-memory handles | `make test-native` (needs QNX SDP 8.0 and QEMU) |
 | Technological implementation | [Results](#results), the host-side judge [`proof/qnx_matrix_oracle.py`](proof/qnx_matrix_oracle.py) and the raw runs in [`evidence/native`](evidence/native) | `make verify-published` (Python only, no QNX) |
 | Design | [Architecture](#architecture), [What FIREWALL X refuses](#what-firewall-x-refuses), [QNX supervisor](docs/QNX_SUPERVISOR.md) | `make demo`, or open [`docs/replay.html`](docs/replay.html) |
 | Potential impact | [Where it matters](#where-it-matters), [Using it with your own driver](#using-it-with-your-own-driver), [A network card](#a-network-card) | `make verify-published-nic`, `make verify-published-dropin` |
@@ -43,6 +43,43 @@ Baseline C is a competent design and ties FIREWALL X when every mechanism works.
 
 Counts come from the full run described under Results.
 
+## What runs on QNX
+
+These are the programs FIREWALL X runs on QNX. The host-side tools that judge them are under [How it's proven](#how-its-proven).
+
+| On the target | What it does at the hardware and OS level |
+|---|---|
+| `fw-qnx-supervisor`, the device owner ([`runtime/supervisor`](runtime/supervisor)) | Owns the PCI function, the IOMMU domain and every DMA page; serves `/dev/firewall` as a resource manager; learns of a driver's death from a kernel pulse; runs recovery and holds in `FAILED_SAFE` |
+| Its EDU device code ([`qnx_edu.c`](runtime/drivers/qnx_edu.c)) | Attaches the PCI function exclusively, reads BAR0, controls the command register and bus mastering, maps the registers, starts DMA and waits for the engine to stop |
+| Its e1000 device code ([`qnx_e1000.c`](runtime/drivers/qnx_e1000.c)) | Resets the card, masks its interrupts, sets up receive and transmit descriptor rings, stops the receiver and reads it back stopped |
+| `fw-qnx-guardian`, a second small process ([`runtime/guardian`](runtime/guardian)) | Holds no DMA memory; when the device owner dies it takes the PCI function from pci-server, clears bus mastering and reads it back |
+| A driver ([`proof/qnx_edu_driver.c`](proof/qnx_edu_driver.c) is the example) | Unprivileged: it reaches the device only by `devctl` requests to the supervisor |
+
+How it uses QNX:
+
+| What | Where |
+|---|---|
+| IOMMU domain, per-page mappings, revocation and attestation through SMMUMAN (`smmu_obj_create`, `smmu_mapping_add`, `smmu_init`) | [`runtime/iommu/qnx_domain.c`](runtime/iommu/qnx_domain.c) |
+| `/dev/firewall` resource manager and driver authentication (`resmgr_attach`); read-only `/dev/firewall-status` with its own handlers | [`runtime/supervisor/qnx_deployment.c`](runtime/supervisor/qnx_deployment.c) |
+| Message-passing supervisor, death notification and recovery sequencing (`ChannelCreate`, `MsgReceive`, `procmgr_event_notify_add`) | [`runtime/supervisor/qnx_supervisor.c`](runtime/supervisor/qnx_supervisor.c) |
+| PCI discovery and the device functions (`pci_device_find`, `pci_device_attach`) | [`runtime/drivers/qnx_edu.c`](runtime/drivers/qnx_edu.c), [`runtime/drivers/qnx_e1000.c`](runtime/drivers/qnx_e1000.c) |
+| Physically contiguous DMA backing from typed memory (`posix_typed_mem_open`) | [`runtime/memory/qnx_backing.c`](runtime/memory/qnx_backing.c) |
+| Guardian that clears bus mastering when the device owner dies (`posix_spawn`, `waitpid`, `pci_device_attach`, `pci_device_write_cmd`) | [`runtime/guardian/qnx_guardian.c`](runtime/guardian/qnx_guardian.c) |
+| Security policy with a supervisor type and a driver type (`secpolcompile`, `secpolpush`, `secpol_get_type_id`, the sender's `type_id`) | [`qnx/secpol/firewall.te`](qnx/secpol/firewall.te), [`runtime/supervisor/qnx_supervisor.c`](runtime/supervisor/qnx_supervisor.c) |
+| Boot images with `smmuman smmu vtd require` | [`qnx/buildfiles`](qnx/buildfiles) |
+
+How this maps to the QNX technologies named in the rules:
+
+- **Microkernel and process model.** Drivers are ordinary user processes that can be killed and replaced; FIREWALL X makes that safe for a device that does DMA. Death arrives as a kernel notification (`procmgr_event_notify_add`, pulses), not by polling.
+- **Message passing and resource managers.** All driver requests are `devctl` messages to `/dev/firewall`, checked against the sender's process and generation. A second node, `/dev/firewall-status`, answers reads only and reports phase, leases, hold reason and the device's bus-master bit, which the host judge checks against the device itself; they matched in 66 of 66 hold runs.
+- **Security policies.** The supervisor attaches both nodes, then drops to its own uid and gid and locks its procmgr abilities to the few it needs, including SMMUMAN attach. Every other ability is denied and locked, so it cannot register new pathnames. With the optional policy in [`qnx/secpol/firewall.te`](qnx/secpol/firewall.te), compiled with `secpolcompile` and pushed with `secpolpush` before FIREWALL X starts, the supervisor runs as `fw_supervisor_t`. Every driver it starts becomes `fw_driver_t`. The policy gives that type no device, memory, I/O or interrupt abilities, and its one channel rule is to the supervisor. Untyped services such as pci-server and SMMUMAN stay reachable; what that allows is under Results. The supervisor checks every driver message for the driver type; with the policy every child gets that type, so the refusal path was not exercised.
+- **Real-time services.** Message waits are bounded with `TimerTimeout` on `CLOCK_MONOTONIC`, and device drains have fixed limits; a drain that does not finish in its limit becomes a hold, not a longer wait.
+- **Startup and boot.** The boot image starts SMMUMAN with `smmu vtd require`, which requires the VT-d unit to be present.
+
+## How it's proven
+
+The judge runs on the host, outside the programs under test: it pauses the machine and reads memory, IOMMU page tables and PCI registers ([`proof/qnx_matrix_oracle.py`](proof/qnx_matrix_oracle.py)).
+
 ### Check it without QNX
 
 The recorded full run is in the repository ([`evidence/native`](evidence/native), 0.6 MiB, no QNX binaries). With only Python 3:
@@ -52,6 +89,14 @@ make verify-published
 ```
 
 This unpacks the run and judges all 37 scenarios again from the page dumps and VT-d traces read from the paused machine. It prints `VERIFIED` when every verdict and all 19 mandatory rows match. It shows the recorded evidence supports the verdicts; it cannot prove the evidence came from a real run. It also checks that the [step-by-step replay page](docs/replay.html) matches the archive.
+
+### Step through it in a browser
+
+To step through the crash described below, clone the repository and open [`docs/replay.html`](docs/replay.html); it needs no QNX and no network. It has six views: this crash under unsafe reuse, baseline C and FIREWALL X; a revoke that reports success and removes nothing, under baseline C and FIREWALL X; the e1000 receiving numbered frames from the wire, under unsafe reuse and FIREWALL X; the unmodified NuttX driver killed in DMA, alone and with the guardian; a leased-pages driver that stops answering and is cut off; and the device probe under the security policy, with all four identities. Every buffer on it is the memory read from the paused machine, with its file and SHA-256. `make replay` rebuilds it from the five archives, and `make verify-published` checks that the committed page still matches.
+
+### AI ranks what to test
+
+The blind AI evaluation ([`ai/eval/RESULTS.md`](ai/eval/RESULTS.md)) picks which driver variants to run. It takes no part in recovery decisions.
 
 ## One crash, step by step
 
@@ -65,8 +110,6 @@ From `make demo`, scene 2 `[NATIVE-HW-EMULATED]`. The same sequence is judged in
 6. Generation 2 writes its own data into page 2 and does a round trip through the device. Read from the paused machine afterwards, page 2 holds generation 2's data, not the stale payload.
 
 Under baseline A, scene 1 of the same demo shows the other ending: page 2 first holds generation 2's marker, then the dead driver's payload.
-
-To step through this crash in a browser, clone the repository and open [`docs/replay.html`](docs/replay.html); it needs no QNX and no network. It has six views: this crash under unsafe reuse, baseline C and FIREWALL X; a revoke that reports success and removes nothing, under baseline C and FIREWALL X; the e1000 receiving numbered frames from the wire, under unsafe reuse and FIREWALL X; the unmodified NuttX driver killed in DMA, alone and with the guardian; a leased-pages driver that stops answering and is cut off; and the device probe under the security policy, with all four identities. Every buffer on it is the memory read from the paused machine, with its file and SHA-256. `make replay` rebuilds it from the five archives, and `make verify-published` checks that the committed page still matches.
 
 ## What FIREWALL X refuses
 
@@ -97,27 +140,6 @@ Each refusal is checked by the host-side judge in the full run; the check names 
 - **Target:** QEMU 8.2.2, machine `pc-q35` with `intel-iommu` and the `edu` PCI DMA device (`1234:11e8`), in KVM or TCG mode; the network-card scenarios add an `e1000` (`8086:100e`) on a UDP socket to the host.
 - **Toolchain:** `qcc` (GCC 12.2.0) from the QNX SDP for the target; any C11 compiler, GNU Make and Python 3 for the portable checks and the host-side judge.
 - **Not included:** no QNX source, headers, binaries, boot images or license files. Each user needs their own licensed SDP; see [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
-
-## Where QNX is used
-
-| What | Where |
-|---|---|
-| IOMMU domain, per-page mappings, revocation and attestation through SMMUMAN (`smmu_obj_create`, `smmu_mapping_add`, `smmu_init`) | [`runtime/iommu/qnx_domain.c`](runtime/iommu/qnx_domain.c) |
-| `/dev/firewall` resource manager and driver authentication (`resmgr_attach`); read-only `/dev/firewall-status` with its own handlers | [`runtime/supervisor/qnx_deployment.c`](runtime/supervisor/qnx_deployment.c) |
-| Message-passing supervisor, death notification and recovery sequencing (`ChannelCreate`, `MsgReceive`, `procmgr_event_notify_add`) | [`runtime/supervisor/qnx_supervisor.c`](runtime/supervisor/qnx_supervisor.c) |
-| PCI discovery and the device functions (`pci_device_find`, `pci_device_attach`) | [`runtime/drivers/qnx_edu.c`](runtime/drivers/qnx_edu.c), [`runtime/drivers/qnx_e1000.c`](runtime/drivers/qnx_e1000.c) |
-| Physically contiguous DMA backing from typed memory (`posix_typed_mem_open`) | [`runtime/memory/qnx_backing.c`](runtime/memory/qnx_backing.c) |
-| Guardian that clears bus mastering when the device owner dies (`posix_spawn`, `waitpid`, `pci_device_attach`, `pci_device_write_cmd`) | [`runtime/guardian/qnx_guardian.c`](runtime/guardian/qnx_guardian.c) |
-| Security policy with a supervisor type and a driver type (`secpolcompile`, `secpolpush`, `secpol_get_type_id`, the sender's `type_id`) | [`qnx/secpol/firewall.te`](qnx/secpol/firewall.te), [`runtime/supervisor/qnx_supervisor.c`](runtime/supervisor/qnx_supervisor.c) |
-| Boot images with `smmuman smmu vtd require` | [`qnx/buildfiles`](qnx/buildfiles) |
-
-How this maps to the QNX technologies named in the rules:
-
-- **Microkernel and process model.** Drivers are ordinary user processes that can be killed and replaced; FIREWALL X makes that safe for a device that does DMA. Death arrives as a kernel notification (`procmgr_event_notify_add`, pulses), not by polling.
-- **Message passing and resource managers.** All driver requests are `devctl` messages to `/dev/firewall`, checked against the sender's process and generation. A second node, `/dev/firewall-status`, answers reads only and reports phase, leases, hold reason and the device's bus-master bit, which the host judge checks against the device itself; they matched in 66 of 66 hold runs.
-- **Security policies.** The supervisor attaches both nodes, then drops to its own uid and gid and locks its procmgr abilities to the few it needs, including SMMUMAN attach. Every other ability is denied and locked, so it cannot register new pathnames. With the optional policy in [`qnx/secpol/firewall.te`](qnx/secpol/firewall.te), compiled with `secpolcompile` and pushed with `secpolpush` before FIREWALL X starts, the supervisor runs as `fw_supervisor_t`. Every driver it starts becomes `fw_driver_t`. The policy gives that type no device, memory, I/O or interrupt abilities, and its one channel rule is to the supervisor. Untyped services such as pci-server and SMMUMAN stay reachable; what that allows is under Results. The supervisor checks every driver message for the driver type; with the policy every child gets that type, so the refusal path was not exercised.
-- **Real-time services.** Message waits are bounded with `TimerTimeout` on `CLOCK_MONOTONIC`, and device drains have fixed limits; a drain that does not finish in its limit becomes a hold, not a longer wait.
-- **Startup and boot.** The boot image starts SMMUMAN with `smmu vtd require`, which requires the VT-d unit to be present.
 
 ## Where it matters
 
