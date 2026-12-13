@@ -52,6 +52,13 @@ interrupts=
 case "$kind" in
     irq) interrupts=--interrupts ;;
 esac
+# Images built for the combined run (proof/qnx_combined.py) start the supervisor
+# under fw-qnx-guardian, with interrupts on, whatever the scenario.
+if [ -e /proc/boot/guard-supervisor ]; then
+    guard="fw-qnx-guardian --pci 1234:11e8 --"
+    interrupts=--interrupts
+    echo "FW_TEST guarded_supervisor=1"
+fi
 case "$kind" in
     nic|nic-hold)
         device=--nic

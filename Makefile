@@ -1,5 +1,5 @@
 .RECIPEPREFIX = >
-.PHONY: doctor build build-host qnx-toolchain-check qnx-supervisor-binary qnx-hardware-artifacts qnx-nuttx-edu qnx-nuttx-dropin qnx-phase0-image qnx-phase0-boot qnx-supervisor-image test-qnx-supervisor qnx-deployment-images test-qnx-deployment test-qnx-replacement-startup qemu test check-recovery test-native fault-matrix ai-eval ai-ground-truth verify-evidence check-tla report demo verify-published test-native-nic verify-published-nic test-native-rollback test-native-leased verify-published-leased verify-published-rollback test-native-dropin verify-published-dropin test-native-secpol verify-published-secpol test-native-irq verify-published-irq test-native-netstack verify-published-netstack replay
+.PHONY: doctor build build-host qnx-toolchain-check qnx-supervisor-binary qnx-hardware-artifacts qnx-nuttx-edu qnx-nuttx-dropin qnx-phase0-image qnx-phase0-boot qnx-supervisor-image test-qnx-supervisor qnx-deployment-images test-qnx-deployment test-qnx-replacement-startup qemu test check-recovery test-native fault-matrix ai-eval ai-ground-truth verify-evidence check-tla report demo verify-published test-native-nic verify-published-nic test-native-rollback test-native-leased verify-published-leased verify-published-rollback test-native-dropin verify-published-dropin test-native-secpol verify-published-secpol test-native-irq verify-published-irq test-native-netstack verify-published-netstack test-native-combined verify-published-combined replay
 
 PYTHON ?= python3
 HOST_BUILD ?= build/host
@@ -216,6 +216,10 @@ test-native-irq: qnx-hardware-artifacts
 test-native-secpol: qnx-hardware-artifacts
 > $(PYTHON) -m proof.qnx_secpol --accel "$(NATIVE_ACCEL)"
 
+# Interrupts, the security policy and the guardian in one image.
+test-native-combined: qnx-hardware-artifacts
+> $(PYTHON) -m proof.qnx_combined --accel "$(NATIVE_ACCEL)"
+
 # Network-card receive custody on QEMU's e1000: FIREWALL X and baseline A.
 test-native-nic: qnx-hardware-artifacts
 > $(PYTHON) -m proof.qnx_nic --accel "$(NATIVE_ACCEL)"
@@ -247,10 +251,16 @@ PUBLISHED_LEASED_RUN ?= leased-4a446ea
 PUBLISHED_DROPIN_RUN ?= dropin-4a446ea
 PUBLISHED_SECPOL_RUN ?= secpol-4a446ea
 PUBLISHED_NETSTACK_RUN ?= netstack-3b3fead
+PUBLISHED_COMBINED_RUN ?= combined-PENDING
 verify-published-leased:
 > rm -rf "$(PUBLISHED_DIR)/$(PUBLISHED_LEASED_RUN)" && mkdir -p "$(PUBLISHED_DIR)"
 > tar -xJf evidence/native/$(PUBLISHED_LEASED_RUN).tar.xz -C "$(PUBLISHED_DIR)"
 > $(PYTHON) -m proof.qnx_leased --verify "$(PUBLISHED_DIR)/$(PUBLISHED_LEASED_RUN)"
+
+verify-published-combined:
+> rm -rf "$(PUBLISHED_DIR)/$(PUBLISHED_COMBINED_RUN)" && mkdir -p "$(PUBLISHED_DIR)"
+> tar -xJf evidence/native/$(PUBLISHED_COMBINED_RUN).tar.xz -C "$(PUBLISHED_DIR)"
+> $(PYTHON) -m proof.qnx_combined --verify "$(PUBLISHED_DIR)/$(PUBLISHED_COMBINED_RUN)"
 
 verify-published-netstack:
 > rm -rf "$(PUBLISHED_DIR)/$(PUBLISHED_NETSTACK_RUN)" && mkdir -p "$(PUBLISHED_DIR)"
