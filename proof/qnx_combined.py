@@ -85,6 +85,11 @@ def execute(entry, out, accel, artifacts):
     except Exception as error:  # A harness failure is a recorded result, not a crash.
         (directory / "harness-error").write_text(f"{type(error).__name__}: {error}\n",
                                                  encoding="utf-8", errors="replace")
+    finally:
+        # Boot images hold QNX binaries; they are never kept.
+        image = directory / "scenario.ifs"
+        if image.exists():
+            image.unlink()
     return judge_directory(directory)
 
 

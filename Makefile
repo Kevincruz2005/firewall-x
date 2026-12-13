@@ -251,7 +251,7 @@ PUBLISHED_LEASED_RUN ?= leased-4a446ea
 PUBLISHED_DROPIN_RUN ?= dropin-4a446ea
 PUBLISHED_SECPOL_RUN ?= secpol-4a446ea
 PUBLISHED_NETSTACK_RUN ?= netstack-3b3fead
-PUBLISHED_COMBINED_RUN ?= combined-PENDING
+PUBLISHED_COMBINED_RUN ?= combined-4d5cfd7
 verify-published-leased:
 > rm -rf "$(PUBLISHED_DIR)/$(PUBLISHED_LEASED_RUN)" && mkdir -p "$(PUBLISHED_DIR)"
 > tar -xJf evidence/native/$(PUBLISHED_LEASED_RUN).tar.xz -C "$(PUBLISHED_DIR)"
