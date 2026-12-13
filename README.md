@@ -6,6 +6,8 @@ Evidence-gated DMA recovery for QNX 8.0. The driver died. The device didn't.
 - **What FIREWALL X does.** A small supervisor owns the device, its IOMMU domain and every DMA buffer; by default, drivers never see an address. After a crash it starts a replacement only once it has seen the device refused access to every old buffer and seen the device stop. If it cannot show that, it holds everything in `FAILED_SAFE`.
 - **The result.** On QNX 8.0 with emulated Intel VT-d, unsafe reuse corrupted the reused buffer in 81 of 81 crashes with DMA in flight; FIREWALL X in none of 278. It also caught two silent failures that a competent baseline missed, works on a second device (a network card), keeps a crashed QNX network stack's device out of its dead buffers, and can roll a crash-looping driver update back to a known-good one. The recorded runs behind these results are in the repository and can be judged again without QNX.
 
+[![verify](https://github.com/Kevincruz2005/firewall-x/actions/workflows/verify.yml/badge.svg)](https://github.com/Kevincruz2005/firewall-x/actions/workflows/verify.yml) Every published run is judged again on each push, without QNX.
+
 Entry for the QNX Global Hackathon 2026, category **Low-level Software**. Built with AI assistance from Claude (Anthropic). [Specification](docs/SPEC.md) · [Who it is for](#where-it-matters) · [Run it](#run-it) · [Check it without QNX](#check-it-without-qnx)
 
 <picture>
