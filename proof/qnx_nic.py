@@ -49,6 +49,22 @@ def catalogue(cycles=10):
     ]
 
 
+def catalogue_wire(cycles=10):
+    """The receive-late set: a frame from the wire meets the revoke, not a stopped receiver."""
+    scenario = qnx_matrix.scenario
+    return [
+        scenario("nic-wire-refused", [], "protected", "posted", cycles, kind="nic",
+                 injections=["receive-late"]),
+        # The causality control: the same window with a revoke that removes nothing.
+        scenario("nic-wire-no-revoke", [], "failed-safe", "posted", 1, kind="nic-hold",
+                 injections=["revoke-ineffective", "receive-late"],
+                 reason="revocation-not-effective"),
+    ]
+
+
+SETS = {"matrix": catalogue, "wire": catalogue_wire}
+
+
 def judged(directory):
     entry = json.loads((directory / "scenario.json").read_text(encoding="ascii"))
     verdict = oracle.judge(entry, directory)
@@ -67,7 +83,7 @@ def judge_directory(directory):
     return verdict
 
 
-def verify(out):
+def verify(out, which="matrix"):
     """Judge every recorded scenario again and compare with its recorded verdict.
 
     Shows the recorded evidence supports the verdicts; it cannot show the evidence
@@ -76,7 +92,7 @@ def verify(out):
     problems = []
     found = sorted(path.parent for path in out.glob("*/scenario.json"))
     names = [directory.name for directory in found]
-    if sorted(names) != sorted(entry["id"] for entry in catalogue()):
+    if sorted(names) != sorted(entry["id"] for entry in SETS[which]()):
         problems.append(f"scenarios {names} do not match the catalogue")
     for directory in found:
         recomputed = json.loads(json.dumps(judged(directory)))
@@ -119,16 +135,18 @@ def main():
     parser.add_argument("--accel", choices=("tcg", "kvm"), default="kvm")
     parser.add_argument("--cycles", type=int, default=10, choices=range(1, 51))
     parser.add_argument("--only", help="comma-separated scenario ids")
+    parser.add_argument("--set", choices=sorted(SETS), default="matrix",
+                        help="matrix: the published scenarios; wire: the receive-late scenarios")
     parser.add_argument("--artifacts", type=Path, default=ROOT / "build/qnx")
     arguments = parser.parse_args()
     os.umask(0o077)
     if arguments.verify:
-        return verify(arguments.verify.resolve())
+        return verify(arguments.verify.resolve(), arguments.set)
     if arguments.judge_only:
         out = arguments.judge_only.resolve()
         verdicts = [judge_directory(path.parent) for path in sorted(out.glob("*/scenario.json"))]
     else:
-        entries = catalogue(arguments.cycles)
+        entries = SETS[arguments.set](arguments.cycles)
         if arguments.only:
             wanted = arguments.only.split(",")
             entries = [entry for entry in entries if entry["id"] in wanted]
@@ -140,7 +158,8 @@ def main():
         else:
             logs = ROOT / "evidence/raw-local"
             logs.mkdir(parents=True, exist_ok=True)
-            out = Path(tempfile.mkdtemp(prefix="qnx-nic.", dir=logs))
+            prefix = "qnx-nic." if arguments.set == "matrix" else f"qnx-nic-{arguments.set}."
+            out = Path(tempfile.mkdtemp(prefix=prefix, dir=logs))
         artifacts = arguments.artifacts.resolve()
         record = qnx_matrix.environment_record(arguments.accel, artifacts, "nic")
         record["artifacts"]["fw-qnx-nic-driver"] = qnx_matrix.file_digest(

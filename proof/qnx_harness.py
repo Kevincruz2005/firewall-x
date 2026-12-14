@@ -184,7 +184,7 @@ def page_access(qmp, context, address):
     return {1: "r", 2: "w", 3: "rw"}[permitted]
 
 
-def inspect(qmp, match, pages_dir, ordinal, pool, trace=None):
+def inspect(qmp, match, pages_dir, ordinal, pool, trace=None, fault_trace=None):
     sequence, name, devfn, bar, pages = match.groups()
     record = {"seq": int(sequence), "ordinal": ordinal, "name": name,
               "devfn": int(devfn, 16), "bar": int(bar, 16), "pages": []}
@@ -197,6 +197,14 @@ def inspect(qmp, match, pages_dir, ordinal, pool, trace=None):
     else:
         addresses = [] if pages == "none" else [int(item, 16) for item in pages.split(",")]
     qmp.call("stop")
+    if fault_trace is not None:
+        # Where the VT-d trace stood when the machine stopped, so the judge can
+        # place each refused device access between two checkpoints.
+        try:
+            with open(fault_trace, "rb") as lines:
+                record["vtd_lines"] = sum(1 for _ in lines)
+        except FileNotFoundError:
+            record["vtd_lines"] = 0
     try:
         record["context"] = context_entry(qmp, record["devfn"])
         record["pci"] = pci_function(qmp, record["devfn"])
@@ -286,7 +294,8 @@ def run(image, run_dir, accel, seconds, abort_pattern=None, edu_count=1, wire=Fa
                         raise RuntimeError("checkpoint limit exceeded")
                     if qmp is None:
                         qmp = Qmp(socket_path)
-                    record = inspect(qmp, match, pages_dir, count, pool, trace)
+                    record = inspect(qmp, match, pages_dir, count, pool, trace,
+                                     run_dir / "vtd.log" if wire else None)
                     records.write(json.dumps(record, sort_keys=True) + "\n")
                     records.flush()
                     process.stdin.write(f"FW_GO {record['seq']}\n".encode())

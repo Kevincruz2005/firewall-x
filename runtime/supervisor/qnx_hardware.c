@@ -29,7 +29,8 @@ static const char *const injection_names[] = {
     [FW_INJECT_ILLEGAL_REQUESTS] = "illegal-requests",
     [FW_INJECT_DIE_AFTER_SUBMIT] = "die-after-submit",
     [FW_INJECT_STRAY_WRITE] = "stray-write",
-    [FW_INJECT_REVOKE_GATE] = "revoke-gate"
+    [FW_INJECT_REVOKE_GATE] = "revoke-gate",
+    [FW_INJECT_RECEIVE_LATE] = "receive-late"
 };
 
 const char *fw_hw_policy_name(enum fw_hw_policy policy)

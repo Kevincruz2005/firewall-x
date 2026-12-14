@@ -3,6 +3,7 @@
 #include <errno.h>
 #include <stdio.h>
 #include <string.h>
+#include <time.h>
 
 /*
  * Receive custody for an e1000 network card. A posted receive buffer is the
@@ -19,6 +20,7 @@
 
 enum {
     DISABLE_MS = 2000,
+    RECEIVE_LATE_MS = 1200,
     TRANSMIT_MS = 1000,
     PROBE_MS = 1000,
     /* One byte: if a revoke silently failed, the probe puts at most this much of the
@@ -156,6 +158,19 @@ static bool quiesce(struct fw_hardware *hardware)
     return fw_e1000_disable_receive(&hardware->nic, DISABLE_MS);
 }
 
+/* Test only: leave the receiver on after the revoke, so the next frame from the
+ * wire meets the removed mapping instead of a stopped receiver.
+ */
+static void receive_late(void)
+{
+    struct timespec remaining = { .tv_sec = RECEIVE_LATE_MS / 1000,
+                                  .tv_nsec = (long)(RECEIVE_LATE_MS % 1000) * 1000000L };
+    while (nanosleep(&remaining, &remaining) == -1 && errno == EINTR)
+        ;
+    printf("FW receive_late ms=%u\n", RECEIVE_LATE_MS);
+    fflush(stdout);
+}
+
 static void retire_dynamic(struct fw_hardware *hardware,
                            const struct fw_recovery_inventory *inventory,
                            struct fw_hw_retirement *result)
@@ -187,6 +202,8 @@ static void retire_firewall(struct fw_hardware *hardware,
         result->revocation = FW_RECOVERY_VERIFICATION_FAILED;
         return;
     }
+    if (fw_hw_injected(hardware, FW_INJECT_RECEIVE_LATE))
+        receive_late();
     if (!quiesce(hardware)) {
         result->revocation = FW_RECOVERY_UNVERIFIED;
         result->reason = "drain-timeout";

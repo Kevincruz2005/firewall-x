@@ -49,7 +49,9 @@ enum fw_hw_injection {
     /* The device writes a page that was never leased, as each driver attaches. */
     FW_INJECT_STRAY_WRITE,
     /* Test hook: after a deadline revoke, wait for the host to read the pages. */
-    FW_INJECT_REVOKE_GATE
+    FW_INJECT_REVOKE_GATE,
+    /* Test hook: keep the receiver on for a while after the revoke, so frames meet it. */
+    FW_INJECT_RECEIVE_LATE
 };
 
 enum { FW_HW_MAX_PAGES = 8 };

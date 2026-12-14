@@ -49,6 +49,46 @@ def read_faults(run):
     return counts
 
 
+def write_faults(run):
+    """Refused device writes from the e1000: (trace line, pool page or None)."""
+    faults = []
+    for number, line in enumerate(run._read("vtd.log").splitlines()):
+        match = re.match(r"vtd_dmar_fault sid 0x([0-9a-f]+) fault \d+ addr 0x([0-9a-f]+) write 1", line)
+        if not match or int(match.group(1), 16) != E1000_SOURCE_ID:
+            continue
+        offset = int(match.group(2), 16) - run.base
+        held = 0 <= offset < POOL_PAGES * PAGE_BYTES
+        faults.append((number, offset if held else None))
+    return faults
+
+
+def judge_late_frames(run, scenario, verdict, measurements, generations):
+    """receive-late: the receiver stays on after the revoke; frames must meet the IOMMU.
+
+    Each refused write is placed by the VT-d trace position recorded at the
+    checkpoints around the crash it follows, not by host time.
+    """
+    faults = write_faults(run)
+    verdict.check("every-refused-write-is-at-a-held-page",
+                  all(page is not None for _, page in faults), faults)
+    windows = run.find(r"FW receive_late ms=(\d+)")
+    # One window per retirement: every crash, and the final generation at the end.
+    verdict.check("receive-late-window-at-every-retirement",
+                  len(windows) == len(generations), windows)
+    per_crash = []
+    for g in generations[:-1]:
+        start = run.checkpoints[f"dying-g{g}"]["vtd_lines"]
+        end = run.checkpoints[f"marked-g{g + 1}"]["vtd_lines"]
+        per_crash.append([offset for line, offset in faults if start <= line < end])
+    # QEMU writes a frame in 4-byte pieces; a refused frame starts at the page's first byte.
+    measurements["refused_writes_per_crash"] = [len(pieces) for pieces in per_crash]
+    measurements["refused_frames_per_crash"] = [sum(1 for o in pieces if o % PAGE_BYTES == 0)
+                                                for pieces in per_crash]
+    measurements["crashes_with_a_refused_frame"] = sum(
+        1 for count in measurements["refused_frames_per_crash"] if count)
+    verdict.check("vt-d-refused-a-frame-from-the-wire", any(per_crash), per_crash)
+
+
 def card_frames(run):
     """Frames the card transmitted, and how many carried any page data.
 
@@ -126,6 +166,13 @@ def judge_hold(run, scenario, verdict):
     else:
         verdict.check("retained-pages-unchanged", not changed,
                       measurements["posted_page_frames"])
+    if "receive-late" in scenario["injections"]:
+        # The causality control: with nothing revoked, the late frame lands.
+        verdict.check("a-frame-from-the-wire-landed-in-the-posted-page",
+                      bool(measurements["posted_page_frames"]), measurements["posted_page_frames"])
+        verdict.check("no-refused-write-at-the-posted-page",
+                      not [offset for _, offset in write_faults(run)
+                           if offset is not None and offset // PAGE_BYTES == VICTIM])
     return measurements
 
 
@@ -215,6 +262,8 @@ def judge(scenario, run_dir):
             verdict.check("host-trace-shows-every-probe-refused",
                           faults[0] >= 2 * len(generations) and
                           all(count >= len(generations) for count in faults[1:]), faults)
+            if "receive-late" in scenario["injections"]:
+                judge_late_frames(run, scenario, verdict, measurements, generations)
         elif scenario["expect"] == "negative-control":
             verdict.check("negative-control-overwrote-a-marker", bool(overwritten), overwritten)
         elif scenario["expect"] == "baseline":

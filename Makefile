@@ -1,5 +1,5 @@
 .RECIPEPREFIX = >
-.PHONY: doctor build build-host qnx-toolchain-check qnx-supervisor-binary qnx-hardware-artifacts qnx-nuttx-edu qnx-nuttx-dropin qnx-phase0-image qnx-phase0-boot qnx-supervisor-image test-qnx-supervisor qnx-deployment-images test-qnx-deployment test-qnx-replacement-startup qemu test check-recovery test-native fault-matrix ai-eval ai-ground-truth verify-evidence check-tla report demo verify-published test-native-nic verify-published-nic test-native-rollback test-native-leased verify-published-leased verify-published-rollback test-native-dropin verify-published-dropin test-native-secpol verify-published-secpol test-native-irq verify-published-irq test-native-netstack verify-published-netstack test-native-combined verify-published-combined replay
+.PHONY: doctor build build-host qnx-toolchain-check qnx-supervisor-binary qnx-hardware-artifacts qnx-nuttx-edu qnx-nuttx-dropin qnx-phase0-image qnx-phase0-boot qnx-supervisor-image test-qnx-supervisor qnx-deployment-images test-qnx-deployment test-qnx-replacement-startup qemu test check-recovery test-native fault-matrix ai-eval ai-ground-truth verify-evidence check-tla report demo verify-published test-native-nic verify-published-nic test-native-nic-wire verify-published-nic-wire test-native-rollback test-native-leased verify-published-leased verify-published-rollback test-native-dropin verify-published-dropin test-native-secpol verify-published-secpol test-native-irq verify-published-irq test-native-netstack verify-published-netstack test-native-combined verify-published-combined replay
 
 PYTHON ?= python3
 HOST_BUILD ?= build/host
@@ -224,6 +224,10 @@ test-native-combined: qnx-hardware-artifacts
 test-native-nic: qnx-hardware-artifacts
 > $(PYTHON) -m proof.qnx_nic --accel "$(NATIVE_ACCEL)"
 
+# The receiver kept on after the revoke: frames from the wire meet the IOMMU.
+test-native-nic-wire: qnx-hardware-artifacts
+> $(PYTHON) -m proof.qnx_nic --set wire --accel "$(NATIVE_ACCEL)"
+
 PUBLISHED_RUN ?= qnx-matrix-full-kvm-4a446ea
 PUBLISHED_DIR ?= build/published
 verify-published:
@@ -241,11 +245,17 @@ replay:
 > $(PYTHON) -m dashboard.replay "$(PUBLISHED_DIR)/$(PUBLISHED_RUN)" "$(PUBLISHED_DIR)/$(PUBLISHED_NIC_RUN)" "$(PUBLISHED_DIR)/$(PUBLISHED_DROPIN_RUN)" "$(PUBLISHED_DIR)/$(PUBLISHED_LEASED_RUN)" "$(PUBLISHED_DIR)/$(PUBLISHED_SECPOL_RUN)"
 
 PUBLISHED_NIC_RUN ?= nic-full-4a446ea
+PUBLISHED_NIC_WIRE_RUN ?= nic-wire-PENDING
 PUBLISHED_ROLLBACK_RUN ?= rollback-4a446ea
 verify-published-nic:
 > rm -rf "$(PUBLISHED_DIR)/$(PUBLISHED_NIC_RUN)" && mkdir -p "$(PUBLISHED_DIR)"
 > tar -xJf evidence/native/$(PUBLISHED_NIC_RUN).tar.xz -C "$(PUBLISHED_DIR)"
 > $(PYTHON) -m proof.qnx_nic --verify "$(PUBLISHED_DIR)/$(PUBLISHED_NIC_RUN)"
+
+verify-published-nic-wire:
+> rm -rf "$(PUBLISHED_DIR)/$(PUBLISHED_NIC_WIRE_RUN)" && mkdir -p "$(PUBLISHED_DIR)"
+> tar -xJf evidence/native/$(PUBLISHED_NIC_WIRE_RUN).tar.xz -C "$(PUBLISHED_DIR)"
+> $(PYTHON) -m proof.qnx_nic --set wire --verify "$(PUBLISHED_DIR)/$(PUBLISHED_NIC_WIRE_RUN)"
 
 PUBLISHED_LEASED_RUN ?= leased-4a446ea
 PUBLISHED_DROPIN_RUN ?= dropin-4a446ea
