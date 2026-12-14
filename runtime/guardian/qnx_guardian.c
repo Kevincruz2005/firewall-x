@@ -387,18 +387,22 @@ int main(int argc, char **argv)
     pid_t owner;
     if (custody_pages != 0)
         pthread_mutex_lock(&custody.lock);
-    /* The owner starts with no signal blocked, whatever the guardian holds blocked. */
+    /* Custody blocks SIGTERM in the guardian; the owner starts with no signal blocked.
+     * Without custody the spawn is the default one. */
     posix_spawnattr_t attributes;
     sigset_t none;
     sigemptyset(&none);
-    if (posix_spawnattr_init(&attributes) != 0 ||
-        posix_spawnattr_setsigmask(&attributes, &none) != 0 ||
-        posix_spawnattr_setflags(&attributes, POSIX_SPAWN_SETSIGMASK) != 0) {
+    if (custody_pages != 0 &&
+        (posix_spawnattr_init(&attributes) != 0 ||
+         posix_spawnattr_setsigmask(&attributes, &none) != 0 ||
+         posix_spawnattr_setflags(&attributes, POSIX_SPAWN_SETSIGMASK) != 0)) {
         fputs("FW_GUARD spawn attributes failed\n", stderr);
         return 2;
     }
-    const int spawned = posix_spawnp(&owner, argv[arg + 1], NULL, &attributes, &argv[arg + 1], environ);
-    posix_spawnattr_destroy(&attributes);
+    const int spawned = posix_spawnp(&owner, argv[arg + 1], NULL,
+                                     custody_pages != 0 ? &attributes : NULL, &argv[arg + 1], environ);
+    if (custody_pages != 0)
+        posix_spawnattr_destroy(&attributes);
     if (custody_pages != 0) {
         /* The server answers no one until it knows the owner. */
         custody.owner = spawned == 0 ? owner : -1;
