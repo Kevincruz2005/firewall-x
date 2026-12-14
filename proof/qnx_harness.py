@@ -126,6 +126,27 @@ def pci_function(qmp, devfn):
             "command": command, "bus_master": bool(command & 0x4)}
 
 
+E1000_VENDOR_DEVICE = (0x8086, 0x100E)
+E1000_REGISTERS = {"status": 0x08, "rctl": 0x100, "rdbal": 0x2800, "rdlen": 0x2808,
+                   "rdh": 0x2810, "rdt": 0x2818}
+
+
+def e1000_receiver(qmp, devfn):
+    """The e1000's receive registers, read from outside the guest through BAR0.
+
+    Only the custody runs ask for this. In custody mode, without these reads no frame
+    reached the card after its owner's death in development runs; with them the next
+    frame arrived. The cause inside QEMU was not traced.
+    """
+    base = PCIE_ECAM + devfn * 4096
+    bar = qmp.words(base + 0x10, 1, 4)[0] & ~0xF
+    if not bar:
+        return None
+    state = {name: qmp.words(bar + offset, 1, 4)[0] for name, offset in E1000_REGISTERS.items()}
+    state["receiver_enabled"] = bool(state["rctl"] & 0x2)
+    return state
+
+
 def interrupt_state(qmp, devfn, bar, trace):
     """EDU's interrupt status, its MSI and INTx settings, and the number of its
     interrupt messages seen so far, all read from outside the guest.
@@ -184,7 +205,8 @@ def page_access(qmp, context, address):
     return {1: "r", 2: "w", 3: "rw"}[permitted]
 
 
-def inspect(qmp, match, pages_dir, ordinal, pool, trace=None, fault_trace=None):
+def inspect(qmp, match, pages_dir, ordinal, pool, trace=None, fault_trace=None,
+            receiver=False):
     sequence, name, devfn, bar, pages = match.groups()
     record = {"seq": int(sequence), "ordinal": ordinal, "name": name,
               "devfn": int(devfn, 16), "bar": int(bar, 16), "pages": []}
@@ -208,6 +230,8 @@ def inspect(qmp, match, pages_dir, ordinal, pool, trace=None, fault_trace=None):
     try:
         record["context"] = context_entry(qmp, record["devfn"])
         record["pci"] = pci_function(qmp, record["devfn"])
+        if receiver and (record["pci"]["vendor"], record["pci"]["device"]) == E1000_VENDOR_DEVICE:
+            record["receiver"] = e1000_receiver(qmp, record["devfn"])
         if record["bar"]:
             command = qmp.words(record["bar"] + EDU_COMMAND, 1, 4)[0]
             record["engine_running"] = bool(command & 1)
@@ -229,7 +253,7 @@ def inspect(qmp, match, pages_dir, ordinal, pool, trace=None, fault_trace=None):
 
 
 def run(image, run_dir, accel, seconds, abort_pattern=None, edu_count=1, wire=False,
-        interrupts=False):
+        interrupts=False, receiver=False):
     """Return the emulator exit status. Evidence is written below run_dir.
 
     With wire, the guest gets an e1000 and the host sends it numbered frames from
@@ -295,7 +319,7 @@ def run(image, run_dir, accel, seconds, abort_pattern=None, edu_count=1, wire=Fa
                     if qmp is None:
                         qmp = Qmp(socket_path)
                     record = inspect(qmp, match, pages_dir, count, pool, trace,
-                                     run_dir / "vtd.log" if wire else None)
+                                     run_dir / "vtd.log" if wire else None, receiver)
                     records.write(json.dumps(record, sort_keys=True) + "\n")
                     records.flush()
                     process.stdin.write(f"FW_GO {record['seq']}\n".encode())

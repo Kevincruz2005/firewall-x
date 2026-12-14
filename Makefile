@@ -1,5 +1,5 @@
 .RECIPEPREFIX = >
-.PHONY: doctor build build-host qnx-toolchain-check qnx-supervisor-binary qnx-hardware-artifacts qnx-nuttx-edu qnx-nuttx-dropin qnx-phase0-image qnx-phase0-boot qnx-supervisor-image test-qnx-supervisor qnx-deployment-images test-qnx-deployment test-qnx-replacement-startup qemu test check-recovery test-native fault-matrix ai-eval ai-ground-truth verify-evidence check-tla report demo verify-published test-native-nic verify-published-nic test-native-nic-wire verify-published-nic-wire test-native-nuttx-fix verify-published-nuttx-fix test-native-rollback test-native-leased verify-published-leased verify-published-rollback test-native-dropin verify-published-dropin test-native-secpol verify-published-secpol test-native-irq verify-published-irq test-native-netstack verify-published-netstack test-native-combined verify-published-combined replay
+.PHONY: doctor build build-host qnx-toolchain-check qnx-supervisor-binary qnx-hardware-artifacts qnx-nuttx-edu qnx-nuttx-dropin qnx-phase0-image qnx-phase0-boot qnx-supervisor-image test-qnx-supervisor qnx-deployment-images test-qnx-deployment test-qnx-replacement-startup qemu test check-recovery test-native fault-matrix ai-eval ai-ground-truth verify-evidence check-tla report demo verify-published test-native-nic verify-published-nic test-native-nic-wire verify-published-nic-wire verify-published-nuttx-fix test-native-nuttx-fix test-native-custody verify-published-custody test-native-nic-custody verify-published-nic-custody test-native-rollback test-native-leased verify-published-leased verify-published-rollback test-native-dropin verify-published-dropin test-native-secpol verify-published-secpol test-native-irq verify-published-irq test-native-netstack verify-published-netstack test-native-combined verify-published-combined replay
 
 PYTHON ?= python3
 HOST_BUILD ?= build/host
@@ -74,7 +74,7 @@ qnx-hardware-artifacts: qnx-supervisor-binary
 > qcc -Vgcc_ntox86_64 -static -D_QNX_SOURCE -DFW_DRIVER_UPDATE_DEFECT $(HOST_WARNINGS) -I$(SUPERVISOR_DIR) -I$(RECOVERY_DIR) -I$(MEMORY_DIR) -Iproof proof/qnx_edu_driver.c proof/qnx_checkpoint.c -o "$(QNX_BUILD)/fw-qnx-edu-driver-update"
 > qcc -Vgcc_ntox86_64 -static -D_QNX_SOURCE $(HOST_WARNINGS) -I$(SUPERVISOR_DIR) -I$(RECOVERY_DIR) -I$(MEMORY_DIR) -Iproof proof/qnx_nic_driver.c proof/qnx_checkpoint.c -o "$(QNX_BUILD)/fw-qnx-nic-driver"
 > qcc -Vgcc_ntox86_64 -D_QNX_SOURCE $(HOST_WARNINGS) $(NATIVE_INCLUDES) proof/qnx_edu_workload.c $(NATIVE_CORE) $(MEMORY_DIR)/qnx_backing.c -lsmmu -lpci -o "$(QNX_BUILD)/fw-qnx-edu-workload"
-> qcc -Vgcc_ntox86_64 -D_QNX_SOURCE $(HOST_WARNINGS) runtime/guardian/qnx_guardian.c -lpci -o "$(QNX_BUILD)/fw-qnx-guardian"
+> qcc -Vgcc_ntox86_64 -D_QNX_SOURCE $(HOST_WARNINGS) -Iruntime/iommu runtime/guardian/qnx_guardian.c -lpci -lsmmu -o "$(QNX_BUILD)/fw-qnx-guardian"
 > qcc -Vgcc_ntox86_64 -D_QNX_SOURCE $(HOST_WARNINGS) proof/qnx_device_probe.c -lpci -lsmmu -o "$(QNX_BUILD)/fw-qnx-device-probe"
 > secpolcompile -o "$(QNX_BUILD)/secpol.bin" qnx/secpol/firewall.te
 
@@ -224,6 +224,15 @@ test-native-combined: qnx-hardware-artifacts
 test-native-nic: qnx-hardware-artifacts
 > $(PYTHON) -m proof.qnx_nic --accel "$(NATIVE_ACCEL)"
 
+# Custody: fw-qnx-guardian holds the IOMMU object and the pool, so the device stays
+# translated when the supervisor dies.
+test-native-custody: qnx-hardware-artifacts
+> $(PYTHON) -m proof.qnx_custody --accel "$(NATIVE_ACCEL)"
+
+# Custody for the e1000 network card, with the default-mode contrast.
+test-native-nic-custody: qnx-hardware-artifacts
+> $(PYTHON) -m proof.qnx_custody --set nic --accel "$(NATIVE_ACCEL)"
+
 # The receiver kept on after the revoke: frames from the wire meet the IOMMU.
 test-native-nic-wire: qnx-hardware-artifacts
 > $(PYTHON) -m proof.qnx_nic --set wire --accel "$(NATIVE_ACCEL)"
@@ -246,12 +255,24 @@ replay:
 
 PUBLISHED_NIC_RUN ?= nic-full-4a446ea
 PUBLISHED_NIC_WIRE_RUN ?= nic-wire-2c97828
+PUBLISHED_CUSTODY_RUN ?= custody-27d737b
+PUBLISHED_NIC_CUSTODY_RUN ?= nic-custody-46eb522
 PUBLISHED_NUTTX_FIX_RUN ?= nuttx-fix-be841fe
 PUBLISHED_ROLLBACK_RUN ?= rollback-4a446ea
 verify-published-nic:
 > rm -rf "$(PUBLISHED_DIR)/$(PUBLISHED_NIC_RUN)" && mkdir -p "$(PUBLISHED_DIR)"
 > tar -xJf evidence/native/$(PUBLISHED_NIC_RUN).tar.xz -C "$(PUBLISHED_DIR)"
 > $(PYTHON) -m proof.qnx_nic --verify "$(PUBLISHED_DIR)/$(PUBLISHED_NIC_RUN)"
+
+verify-published-custody:
+> rm -rf "$(PUBLISHED_DIR)/$(PUBLISHED_CUSTODY_RUN)" && mkdir -p "$(PUBLISHED_DIR)"
+> tar -xJf evidence/native/$(PUBLISHED_CUSTODY_RUN).tar.xz -C "$(PUBLISHED_DIR)"
+> $(PYTHON) -m proof.qnx_custody --verify "$(PUBLISHED_DIR)/$(PUBLISHED_CUSTODY_RUN)"
+
+verify-published-nic-custody:
+> rm -rf "$(PUBLISHED_DIR)/$(PUBLISHED_NIC_CUSTODY_RUN)" && mkdir -p "$(PUBLISHED_DIR)"
+> tar -xJf evidence/native/$(PUBLISHED_NIC_CUSTODY_RUN).tar.xz -C "$(PUBLISHED_DIR)"
+> $(PYTHON) -m proof.qnx_custody --set nic --verify "$(PUBLISHED_DIR)/$(PUBLISHED_NIC_CUSTODY_RUN)"
 
 # The NuttX driver before and after the fix for its early buffer release.
 test-native-nuttx-fix:

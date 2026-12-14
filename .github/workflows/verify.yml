@@ -22,7 +22,7 @@ jobs:
         run: make test
       - name: Published native runs, judged again
         run: |
-          for target in verify-published verify-published-nic verify-published-nic-wire verify-published-nuttx-fix verify-published-rollback \
+          for target in verify-published verify-published-nic verify-published-nic-wire verify-published-nuttx-fix verify-published-custody verify-published-nic-custody verify-published-rollback \
                         verify-published-leased verify-published-dropin verify-published-secpol \
                         verify-published-irq verify-published-netstack verify-published-combined; do
             echo "::group::$target"

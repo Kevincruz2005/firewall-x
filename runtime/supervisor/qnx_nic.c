@@ -44,8 +44,38 @@ bool fw_nic_claim(struct fw_hardware *hardware)
     return fw_e1000_open(&hardware->nic, bdf);
 }
 
+/* Custody mode: the guardian holds the object and the pool (adopted at claim), and has
+ * mapped the sentinel and the ring page; every lease is granted and revoked through it.
+ */
+static bool prepare_custody(struct fw_hardware *hardware, unsigned pages)
+{
+    if (hardware->custody_coid == -1 || hardware->custody_pages != pages) {
+        errno = EINVAL;
+        return false;
+    }
+    hardware->pages = pages;
+    if (hardware->backing.page_size != 4096) {
+        errno = ERANGE;
+        return false;
+    }
+    memset(hardware->backing.cpu, 0, hardware->backing.bytes);
+    memset(fw_hw_page(hardware, pages + 1), CANARY_FILL, hardware->backing.page_size);
+    if (!fw_iommu_open_custody(&hardware->domain, hardware->nic.bdf,
+                               fw_hw_page_address(hardware, pages), hardware->backing.page_size,
+                               hardware->custody_coid, hardware->backing.physical.value, pages) ||
+        !fw_e1000_init_rings(&hardware->nic, fw_hw_page(hardware, pages + 2),
+                             ring_address(hardware)))
+        return false;
+    printf("FW custody guardian=%d pool=0x%llx pages=%u\n", (int)hardware->custody_guardian,
+           (unsigned long long)hardware->backing.physical.value, pages);
+    fflush(stdout);
+    return fw_e1000_set_bus_master(&hardware->nic, true);
+}
+
 bool fw_nic_prepare(struct fw_hardware *hardware, unsigned pages)
 {
+    if (hardware->custody)
+        return prepare_custody(hardware, pages);
     if (!fw_qnx_backing_allocate(&hardware->backing, (size_t)pages + 3))
         return false;
     hardware->pages = pages;

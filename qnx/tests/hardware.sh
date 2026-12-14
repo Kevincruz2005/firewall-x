@@ -49,6 +49,7 @@ case "$kind" in
 esac
 # The interrupt scenarios: drivers wait for the device's interrupt, not by polling.
 interrupts=
+custody=
 case "$kind" in
     irq) interrupts=--interrupts ;;
 esac
@@ -60,7 +61,7 @@ if [ -e /proc/boot/guard-supervisor ]; then
     echo "FW_TEST guarded_supervisor=1"
 fi
 case "$kind" in
-    nic|nic-hold)
+    nic|nic-hold|nic-custody|nic-custody-death|nic-supervisor-death|nic-supervisor-death-guarded)
         device=--nic
         driver=/proc/boot/fw-qnx-nic-driver
         ;;
@@ -77,9 +78,32 @@ case "$kind" in
         ;;
 esac
 
+# Custody scenarios: fw-qnx-guardian holds the IOMMU object and the pool, and the
+# supervisor asks it for every grant and revoke. The death scenario leaves bus
+# mastering on (a test hook), so only the IOMMU stands between a late write and memory.
+case "$kind" in
+    custody)
+        guard="fw-qnx-guardian --pci 1234:11e8 --custody 3 --"
+        custody=--custody
+        ;;
+    custody-death)
+        guard="fw-qnx-guardian --pci 1234:11e8 --custody 3 --test-keep-bus-master --"
+        custody=--custody
+        ;;
+    # The e1000: the guardian also holds the descriptor-ring page.
+    nic-custody)
+        guard="fw-qnx-guardian --pci 8086:100e --custody 3 --custody-ring --"
+        custody=--custody
+        ;;
+    nic-custody-death)
+        guard="fw-qnx-guardian --pci 8086:100e --custody 3 --custody-ring --test-keep-bus-master --"
+        custody=--custody
+        ;;
+esac
+
 service() {
     $guard $typed fw-qnx-supervisor --service --hardware $device --policy "$policy" --inject "$inject" \
-        --pages 3 --cycles "$cycles" $pacing $fallback $leased $interrupts $drivertype --diagnostics "$driver" "$plan"
+        --pages 3 --cycles "$cycles" $pacing $fallback $leased $interrupts $custody $drivertype --diagnostics "$driver" "$plan"
 }
 
 case "$kind" in
@@ -157,8 +181,37 @@ case "$kind" in
         wait "$supervisor"
         echo "FW_TEST supervisor_exit=$?"
         ;;
-    supervisor-death|supervisor-death-guarded)
+    custody|nic-custody)
+        # The crash plan, every grant and revoke through the guardian. It keeps the
+        # pool fenced after the supervisor ends, until it is told to stop.
+        service <&3 &
+        guardian=$!
+        waitfor /dev/shmem/fw-custody-held 300
+        echo "FW_TEST custody_held=$?"
+        read -r holder < /dev/shmem/fw-custody-held
+        kill -TERM "$holder"
+        wait "$guardian"
+        echo "FW_TEST supervisor_exit=$?"
+        ;;
+    custody-death|nic-custody-death)
+        service <&3 &
+        guardian=$!
+        waitfor /dev/shmem/fw-custody-held 60
+        echo "FW_TEST custody_held=$?"
+        echo "FW_CHECKPOINT seq=9001 name=supervisor-dead devfn=0x00 bar=0x0 pages=pool"
+        read -r answer
+        # An observation interval, not a synchronization step.
+        toybox sleep 1
+        echo "FW_CHECKPOINT seq=9002 name=supervisor-after devfn=0x00 bar=0x0 pages=pool"
+        read -r answer
+        read -r holder < /dev/shmem/fw-custody-held
+        kill -TERM "$holder"
+        wait "$guardian"
+        echo "FW_TEST supervisor_exit=$?"
+        ;;
+    supervisor-death|supervisor-death-guarded|nic-supervisor-death|nic-supervisor-death-guarded)
         [ "$kind" = supervisor-death-guarded ] && guard="fw-qnx-guardian --pci 1234:11e8 --"
+        [ "$kind" = nic-supervisor-death-guarded ] && guard="fw-qnx-guardian --pci 8086:100e --"
         service
         echo "FW_TEST supervisor_exit=$?"
         echo "FW_CHECKPOINT seq=9001 name=supervisor-dead devfn=0x00 bar=0x0 pages=pool"

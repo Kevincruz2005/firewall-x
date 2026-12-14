@@ -77,6 +77,11 @@ struct fw_hardware {
     bool leased;
     /* Drivers learn of completions by the device's interrupt (EDU only). */
     bool interrupts;
+    /* Custody mode: fw-qnx-guardian holds the IOMMU object and the pool (EDU only). */
+    bool custody;
+    int custody_coid;
+    pid_t custody_guardian;
+    unsigned custody_pages;
 };
 
 struct fw_hw_retirement {

@@ -1,13 +1,40 @@
 #include "qnx_domain.h"
+#include "qnx_custody.h"
 
 #include <errno.h>
+#include <signal.h>
+#include <sys/neutrino.h>
 #include <time.h>
 
 enum { FAULT_PAGE = 4096, FAULT_DRAIN_LIMIT = 256 };
 
+static bool ask_custodian(const struct fw_iommu_domain *domain, unsigned flags,
+                          uint64_t physical, size_t bytes)
+{
+    const uint64_t pool_bytes = (uint64_t)domain->custody_pages * FAULT_PAGE;
+    if (physical < domain->custody_base || physical - domain->custody_base > pool_bytes ||
+        bytes > pool_bytes - (physical - domain->custody_base)) {
+        errno = EINVAL;
+        return false;
+    }
+    const struct fw_custody_request request = {
+        .type = FW_CUSTODY_MESSAGE,
+        .operation = flags == SMF_NONE ? FW_CUSTODY_REVOKE : FW_CUSTODY_GRANT,
+        .first = (uint32_t)((physical - domain->custody_base) / FAULT_PAGE),
+        .count = (uint32_t)(bytes / FAULT_PAGE),
+    };
+    if (flags != SMF_NONE && flags != (SMF_READ | SMF_WRITE)) {
+        errno = EINVAL;
+        return false;
+    }
+    return MsgSend(domain->custody_coid, &request, sizeof request, NULL, 0) == 0;
+}
+
 static bool change_mapping(struct fw_iommu_domain *domain, unsigned flags,
                            uint64_t physical, size_t bytes)
 {
+    if (domain->custody && bytes != 0 && bytes % FAULT_PAGE == 0 && physical % FAULT_PAGE == 0)
+        return ask_custodian(domain, flags, physical, bytes);
     if (domain->object == NULL || bytes == 0 || bytes % FAULT_PAGE != 0 ||
         physical % FAULT_PAGE != 0 || physical > UINT64_MAX - bytes) {
         errno = EINVAL;
@@ -55,6 +82,36 @@ fail:;
     fw_iommu_close(domain);
     errno = error;
     return false;
+}
+
+bool fw_iommu_open_custody(struct fw_iommu_domain *domain, pci_bdf_t device,
+                           uint64_t sentinel, size_t sentinel_bytes, int coid,
+                           uint64_t base, unsigned pages)
+{
+    if (domain->object != NULL || domain->client || device == PCI_BDF_NONE || coid == -1 ||
+        pages == 0 || pages > FW_CUSTODY_MAX_PAGES) {
+        errno = EINVAL;
+        return false;
+    }
+    if (smmu_init(0) < 0)
+        return false;
+    domain->client = true;
+    struct sigevent event;
+    SIGEV_UNBLOCK_INIT(&event);
+    if (smmu_xfer_notify(&event) < 0) {
+        const int error = errno;
+        fw_iommu_close(domain);
+        errno = error;
+        return false;
+    }
+    domain->device = device;
+    domain->sentinel = sentinel;
+    domain->sentinel_bytes = sentinel_bytes;
+    domain->custody = true;
+    domain->custody_coid = coid;
+    domain->custody_base = base;
+    domain->custody_pages = pages;
+    return true;
 }
 
 bool fw_iommu_open(struct fw_iommu_domain *domain, pci_bdf_t device,
@@ -147,6 +204,9 @@ bool fw_iommu_await_fault(struct fw_iommu_domain *domain, uint64_t page_address,
 
 void fw_iommu_close(struct fw_iommu_domain *domain)
 {
+    /* Custody: the object is the guardian's and stays; only the connection ends. */
+    if (domain->custody)
+        ConnectDetach(domain->custody_coid);
     if (domain->object != NULL)
         smmu_obj_destroy(domain->object);
     if (domain->client)

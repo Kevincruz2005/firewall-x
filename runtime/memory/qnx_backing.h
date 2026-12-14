@@ -22,6 +22,11 @@ bool fw_qnx_backing_allocate(struct fw_qnx_backing *backing, size_t pages);
  */
 bool fw_qnx_backing_allocate_shared(struct fw_qnx_backing *backing, size_t pages);
 
+/* Custody mode: map a pool another process allocated and keeps (the guardian),
+ * by its physical address. Release only unmaps it.
+ */
+bool fw_qnx_backing_adopt(struct fw_qnx_backing *backing, uint64_t physical, size_t pages);
+
 /* Caller must have established that the device cannot access this allocation
  * and, for a shared backing, that every driver mapping was revoked and every
  * issued handle deleted.

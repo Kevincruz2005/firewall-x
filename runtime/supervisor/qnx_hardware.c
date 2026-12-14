@@ -1,7 +1,13 @@
 #include "qnx_hardware.h"
 #include "qnx_nic.h"
+#include "qnx_custody.h"
 
 #include <errno.h>
+#include <stdint.h>
+#include <stdlib.h>
+#include <sys/neutrino.h>
+#include <sys/netmgr.h>
+#include <unistd.h>
 #include <stdio.h>
 #include <string.h>
 
@@ -81,16 +87,20 @@ bool fw_hw_injected(const struct fw_hardware *hardware, enum fw_hw_injection inj
     return (hardware->injections & (1u << injection)) != 0;
 }
 
+static bool claim_custody(struct fw_hardware *hardware);
+
 bool fw_hw_claim(struct fw_hardware *hardware)
 {
     if (hardware->kind == FW_HW_E1000)
-        return fw_nic_claim(hardware);
+        return fw_nic_claim(hardware) && (!hardware->custody || claim_custody(hardware));
     const pci_bdf_t bdf = pci_device_find(hardware->device_index, 0x1234, 0x11e8, PCI_CCODE_ANY);
     if (bdf == PCI_BDF_NONE) {
         errno = ENODEV;
         return false;
     }
-    return fw_edu_open(&hardware->edu, bdf);
+    if (!fw_edu_open(&hardware->edu, bdf))
+        return false;
+    return !hardware->custody || claim_custody(hardware);
 }
 
 bool fw_hw_claimed(const struct fw_hardware *hardware)
@@ -124,6 +134,63 @@ static uint64_t sentinel_address(const struct fw_hardware *hardware)
     return fw_hw_page_address(hardware, hardware->pages);
 }
 
+/* Custody mode, while still privileged (at claim): map the pool the guardian
+ * allocated and holds (leasable pages, sentinel, canary, and for the e1000 the
+ * descriptor-ring page) and connect to it. The guardian created the object, mapped
+ * the sentinel (and the ring page) and attached the device.
+ */
+static bool claim_custody(struct fw_hardware *hardware)
+{
+    const char *text = getenv(FW_CUSTODY_ENV);
+    unsigned long long guardian = 0, channel = 0, base = 0, leasable = 0;
+    char extra = '\0';
+    if (text == NULL ||
+        sscanf(text, "%llu:%llu:%llx:%llu%c", &guardian, &channel, &base, &leasable, &extra) != 4 ||
+        guardian == 0 || guardian > INT32_MAX || channel > INT32_MAX ||
+        leasable == 0 || leasable > FW_HW_MAX_PAGES || (pid_t)guardian != getppid()) {
+        errno = EINVAL;
+        return false;
+    }
+    const size_t unleased = hardware->kind == FW_HW_E1000 ? 3 : 2;
+    if (!fw_qnx_backing_adopt(&hardware->backing, base, (size_t)leasable + unleased))
+        return false;
+    hardware->custody_coid = ConnectAttach(ND_LOCAL_NODE, (pid_t)guardian, (int)channel,
+                                           _NTO_SIDE_CHANNEL, _NTO_COF_CLOEXEC);
+    if (hardware->custody_coid == -1)
+        return false;
+    hardware->custody_guardian = (pid_t)guardian;
+    hardware->custody_pages = (unsigned)leasable;
+    return true;
+}
+
+/* Custody mode, unprivileged: the pool is already mapped; register for refusal
+ * records and send every later grant and revoke to the guardian by page number.
+ */
+static bool prepare_custody(struct fw_hardware *hardware, unsigned pages)
+{
+    if (hardware->custody_coid == -1 || hardware->custody_pages != pages) {
+        errno = EINVAL;
+        return false;
+    }
+    hardware->pages = pages;
+    if (hardware->backing.page_size != FW_EDU_BUFFER_BYTES ||
+        hardware->backing.physical.value + hardware->backing.bytes >
+            UINT64_C(1) << FW_EDU_ADDRESS_BITS) {
+        errno = ERANGE;
+        return false;
+    }
+    memset(hardware->backing.cpu, 0, hardware->backing.bytes);
+    memset(fw_hw_page(hardware, pages + 1), CANARY_FILL, hardware->backing.page_size);
+    if (!fw_iommu_open_custody(&hardware->domain, hardware->edu.bdf, sentinel_address(hardware),
+                               hardware->backing.page_size, hardware->custody_coid,
+                               hardware->backing.physical.value, pages))
+        return false;
+    printf("FW custody guardian=%d pool=0x%llx pages=%u\n", (int)hardware->custody_guardian,
+           (unsigned long long)hardware->backing.physical.value, pages);
+    fflush(stdout);
+    return fw_edu_set_bus_master(&hardware->edu, true);
+}
+
 bool fw_hw_prepare(struct fw_hardware *hardware, unsigned pages)
 {
     if (pages == 0 || pages > FW_HW_MAX_PAGES) {
@@ -132,6 +199,8 @@ bool fw_hw_prepare(struct fw_hardware *hardware, unsigned pages)
     }
     if (hardware->kind == FW_HW_E1000)
         return fw_nic_prepare(hardware, pages);
+    if (hardware->custody)
+        return prepare_custody(hardware, pages);
     /* Two extra pages are never leased: the read-only sentinel and a canary that
      * is never mapped at all.
      */
