@@ -301,6 +301,8 @@ make verify-evidence RUN=<dir>    # recompute every verdict of a native run from
 make verify-published             # the same for the run published in evidence/native
 make test-native-nic              # the six network-card scenarios (about a minute with KVM)
 make verify-published-nic         # recompute the published network-card run, no QNX needed
+make test-native-nic-wire         # the receiver kept on after the revoke: frames from the wire meet VT-d
+make verify-published-nic-wire    # recompute the published run of those two scenarios, no QNX needed
 make test-native-rollback         # the three driver-rollback scenarios
 make verify-published-rollback    # recompute the published rollback run, no QNX needed
 make test-native-leased           # the two leased-pages scenarios
