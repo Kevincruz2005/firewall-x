@@ -1,0 +1,50 @@
+--- a/drivers/pci/pci_qemu_edu.c
++++ b/drivers/pci/pci_qemu_edu.c
+@@ -262,6 +262,29 @@
+ }
+ 
+ /****************************************************************************
++ * Name: pci_qemu_edu_wait_dma
++ *
++ * Description:
++ *   Wait for the running DMA transfer to finish.  The interrupt handler posts
++ *   isr_done for every interrupt, so one post is not proof that the transfer
++ *   ended; keep waiting while the DMA command register still reports the
++ *   transfer as running (bit 0), as the QEMU EDU specification documents.
++ *
++ *   Modified for FIREWALL X (not part of Apache NuttX): added this function
++ *   and its two calls in pci_qemu_edu_test_dma.
++ *
++ ****************************************************************************/
++
++static void pci_qemu_edu_wait_dma(FAR struct pci_qemu_edu_priv_s *priv)
++{
++  do
++    {
++      nxsem_wait(&priv->isr_done);
++    }
++  while (pci_qemu_edu_read_reg32(priv, PCI_QEMU_EDU_REG_DMA_CMD) & 0x01);
++}
++
++/****************************************************************************
+  * Name: pci_qemu_edu_test_dma
+  *
+  * Description:
+@@ -312,7 +335,7 @@
+                            (uint64_t)block_size);
+   pci_qemu_edu_write_reg32(priv, PCI_QEMU_EDU_REG_STATUS, 0x00);
+   pci_qemu_edu_write_reg64(priv, PCI_QEMU_EDU_REG_DMA_CMD, 0x01 | 0x04);
+-  nxsem_wait(&priv->isr_done);
++  pci_qemu_edu_wait_dma(priv);
+ 
+   pciinfo("DMA transfer to device complete.\n");
+ 
+@@ -324,7 +347,7 @@
+   pci_qemu_edu_write_reg32(priv, PCI_QEMU_EDU_REG_STATUS, 0x00);
+   pci_qemu_edu_write_reg64(priv, PCI_QEMU_EDU_REG_DMA_CMD,
+                            0x01 | 0x02 | 0x04);
+-  nxsem_wait(&priv->isr_done);
++  pci_qemu_edu_wait_dma(priv);
+ 
+   pciinfo("DMA transfer from device complete.\n");
+   rx_checksum = 0;
