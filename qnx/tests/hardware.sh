@@ -49,6 +49,7 @@ case "$kind" in
 esac
 # The interrupt scenarios: drivers wait for the device's interrupt, not by polling.
 interrupts=
+custody=
 case "$kind" in
     irq) interrupts=--interrupts ;;
 esac
@@ -77,9 +78,23 @@ case "$kind" in
         ;;
 esac
 
+# Custody scenarios: fw-qnx-guardian holds the IOMMU object and the pool, and the
+# supervisor asks it for every grant and revoke. The death scenario leaves bus
+# mastering on (a test hook), so only the IOMMU stands between a late write and memory.
+case "$kind" in
+    custody)
+        guard="fw-qnx-guardian --pci 1234:11e8 --custody 3 --"
+        custody=--custody
+        ;;
+    custody-death)
+        guard="fw-qnx-guardian --pci 1234:11e8 --custody 3 --test-keep-bus-master --"
+        custody=--custody
+        ;;
+esac
+
 service() {
     $guard $typed fw-qnx-supervisor --service --hardware $device --policy "$policy" --inject "$inject" \
-        --pages 3 --cycles "$cycles" $pacing $fallback $leased $interrupts $drivertype --diagnostics "$driver" "$plan"
+        --pages 3 --cycles "$cycles" $pacing $fallback $leased $interrupts $custody $drivertype --diagnostics "$driver" "$plan"
 }
 
 case "$kind" in
@@ -155,6 +170,34 @@ case "$kind" in
         done
         : > /dev/shmem/fw-gate-go
         wait "$supervisor"
+        echo "FW_TEST supervisor_exit=$?"
+        ;;
+    custody)
+        # The crash plan, every grant and revoke through the guardian. It keeps the
+        # pool fenced after the supervisor ends, until it is told to stop.
+        service <&3 &
+        guardian=$!
+        waitfor /dev/shmem/fw-custody-held 300
+        echo "FW_TEST custody_held=$?"
+        read -r holder < /dev/shmem/fw-custody-held
+        kill -TERM "$holder"
+        wait "$guardian"
+        echo "FW_TEST supervisor_exit=$?"
+        ;;
+    custody-death)
+        service <&3 &
+        guardian=$!
+        waitfor /dev/shmem/fw-custody-held 60
+        echo "FW_TEST custody_held=$?"
+        echo "FW_CHECKPOINT seq=9001 name=supervisor-dead devfn=0x00 bar=0x0 pages=pool"
+        read -r answer
+        # An observation interval, not a synchronization step.
+        toybox sleep 1
+        echo "FW_CHECKPOINT seq=9002 name=supervisor-after devfn=0x00 bar=0x0 pages=pool"
+        read -r answer
+        read -r holder < /dev/shmem/fw-custody-held
+        kill -TERM "$holder"
+        wait "$guardian"
         echo "FW_TEST supervisor_exit=$?"
         ;;
     supervisor-death|supervisor-death-guarded)

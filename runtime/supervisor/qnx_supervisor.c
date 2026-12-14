@@ -971,7 +971,7 @@ static bool parse_count(const char *text, unsigned limit, unsigned *value)
 
 /* --hardware [--policy P] [--inject I] [--pages N] [--cycles N] [--device N]
  *            [--leased-pages [--lease-deadline-ms N]] [--driver-type NAME]
- *            [--interrupts] [--restart-limit N] [--restart-backoff BASE_MS:CAP_MS]
+ *            [--interrupts] [--custody] [--restart-limit N] [--restart-backoff BASE_MS:CAP_MS]
  *            [--fallback-driver /driver --fallback-arg ARG] [--diagnostics] /driver ARG
  */
 static bool parse_hardware(struct qnx_supervisor *server, int argc, char **argv)
@@ -997,6 +997,10 @@ static bool parse_hardware(struct qnx_supervisor *server, int argc, char **argv)
         }
         if (strcmp(option, "--interrupts") == 0) {
             server->device.interrupts = true;
+            continue;
+        }
+        if (strcmp(option, "--custody") == 0) {
+            server->device.custody = true;
             continue;
         }
         if (next >= argc)
@@ -1052,7 +1056,12 @@ static bool parse_hardware(struct qnx_supervisor *server, int argc, char **argv)
         (server->device.leased && server->device.kind != FW_HW_EDU) ||
         (server->deadline_ms != 0 && !server->device.leased) ||
         (server->device.interrupts &&
-         (server->device.kind != FW_HW_EDU || server->device.leased)))
+         (server->device.kind != FW_HW_EDU || server->device.leased)) ||
+        /* Custody: EDU, copies, FIREWALL X or a matched baseline that never maps the
+         * pool at start (static would need the whole pool granted by the guardian). */
+        (server->device.custody &&
+         (server->device.kind != FW_HW_EDU || server->device.leased ||
+          server->device.policy == FW_POLICY_STATIC)))
         return false;
     server->driver_path = argv[next];
     server->replacement_arg = argv[next + 1];

@@ -14,6 +14,11 @@ struct fw_iommu_domain {
     uint64_t sentinel;
     size_t sentinel_bytes;
     bool client;
+    /* Custody mode: the guardian owns the object; changes go to it by page number. */
+    bool custody;
+    int custody_coid;
+    uint64_t custody_base;
+    unsigned custody_pages;
 };
 
 struct fw_iommu_fault {
@@ -39,6 +44,14 @@ bool fw_iommu_open(struct fw_iommu_domain *domain, pci_bdf_t device,
  */
 bool fw_iommu_open_device_first(struct fw_iommu_domain *domain, pci_bdf_t device,
                                 uint64_t sentinel, size_t sentinel_bytes);
+
+/* Custody mode: connect to the guardian that holds the object, the device and the
+ * pool, and register for refusal records, which SMMUMAN delivers to a client that
+ * owns no object. The guardian already attached the device behind the sentinel.
+ */
+bool fw_iommu_open_custody(struct fw_iommu_domain *domain, pci_bdf_t device,
+                           uint64_t sentinel, size_t sentinel_bytes, int coid,
+                           uint64_t base, unsigned pages);
 
 /* Grant or remove device read/write access to whole supervisor-owned pages. A
  * successful revoke is not evidence that outstanding DMA has drained.

@@ -16,11 +16,29 @@
  * wait for the child without dying; the guardian then follows the same process ID through
  * the kernel's process-death notification instead.
  *
- * Usage: fw-qnx-guardian --pci VID:DID[:INDEX] [--deadline-ms N] -- COMMAND [ARGS...]
+ * Custody mode (--custody PAGES, EDU and the FIREWALL X supervisor, opt-in): the guardian
+ * also holds the device's SMMUMAN object and the DMA pool, and the supervisor asks it to
+ * grant or revoke each page (qnx_custody.h). When the supervisor dies, the object is
+ * still the guardian's, so the device stays behind VT-d translation instead of falling
+ * to pass-through; the guardian revokes every page, then clears Bus Master Enable, and
+ * keeps holding the pool until it is told to stop (SIGTERM). Not covered: the guardian's
+ * own death, which returns the device to pass-through as before.
+ *
+ * Usage: fw-qnx-guardian --pci VID:DID[:INDEX] [--deadline-ms N]
+ *                        [--custody PAGES [--test-keep-bus-master]] -- COMMAND [ARGS...]
+ * --test-keep-bus-master is a test hook: it leaves bus mastering on after the death, so
+ * the IOMMU alone stands between a late transfer and memory.
  * Exit status is the owner's (128 + signal when it was killed), so callers see the
  * owner's fate unchanged. The FW_GUARD line reports what the guardian did.
  */
+#include "qnx_custody.h"
+
 #include <errno.h>
+#include <fcntl.h>
+#include <pthread.h>
+#include <smmu.h>
+#include <sys/mman.h>
+#include <unistd.h>
 #include <inttypes.h>
 #include <pci/pci.h>
 #include <signal.h>
@@ -196,8 +214,108 @@ destroy:
 
 static void usage(void)
 {
-    fputs("usage: fw-qnx-guardian --pci VID:DID[:INDEX] [--deadline-ms N] -- COMMAND [ARGS...]\n",
-          stderr);
+    fputs("usage: fw-qnx-guardian --pci VID:DID[:INDEX] [--deadline-ms N] "
+          "[--custody PAGES [--test-keep-bus-master]] -- COMMAND [ARGS...]\n", stderr);
+}
+
+/* Custody: the pool, the object and the request channel. One lock orders every
+ * SMMUMAN change, so nothing is granted once the owner is known dead.
+ */
+static struct {
+    unsigned pages;
+    size_t bytes;
+    void *cpu;
+    uint64_t base;
+    struct smmu_object *object;
+    int chid;
+    pid_t owner;
+    bool owner_dead;
+    pthread_mutex_t lock;
+} custody = { .chid = -1, .lock = PTHREAD_MUTEX_INITIALIZER };
+
+static bool custody_map(unsigned flags, uint64_t first, uint64_t count)
+{
+    const struct smmu_map_entry entry = { .phys = custody.base + first * 4096u, .len = count * 4096u };
+    return smmu_mapping_add(custody.object, flags, 0, 1, &entry, 0) >= 0;
+}
+
+/* Allocate leasable pages + sentinel + canary, then build the domain the way the
+ * supervisor does: sentinel mapped read-only before and after the attach.
+ */
+static bool custody_open(pci_bdf_t bdf, unsigned pages)
+{
+    custody.pages = pages;
+    custody.bytes = ((size_t)pages + 2) * 4096u;
+    const int fd = posix_typed_mem_open("sysram", O_RDWR | O_CLOEXEC, POSIX_TYPED_MEM_ALLOCATE_CONTIG);
+    if (fd == -1)
+        return false;
+    custody.cpu = mmap(NULL, custody.bytes, PROT_READ | PROT_WRITE | PROT_NOCACHE,
+                       MAP_SHARED | MAP_NOINHERIT, fd, 0);
+    close(fd);
+    if (custody.cpu == MAP_FAILED)
+        return false;
+    off64_t physical;
+    size_t contiguous;
+    if (mem_offset64(custody.cpu, NOFD, custody.bytes, &physical, &contiguous) == -1 ||
+        physical < 0 || contiguous != custody.bytes || (uint64_t)physical % 4096u != 0) {
+        errno = EIO;
+        return false;
+    }
+    custody.base = (uint64_t)physical;
+    memset(custody.cpu, 0, custody.bytes);
+    if (smmu_init(0) < 0)
+        return false;
+    custody.object = smmu_obj_create(SOCF_NONE);
+    return custody.object != NULL &&
+           custody_map(SMF_READ, pages, 1) &&
+           smmu_device_add_pci(custody.object, PCI_BUS(bdf), PCI_DEV(bdf), PCI_FUNC(bdf)) >= 0 &&
+           custody_map(SMF_READ, pages, 1) &&
+           (custody.chid = ChannelCreate(0)) != -1;
+}
+
+/* Serve grant and revoke requests from the owner only, for leasable pages only. */
+static void *custody_serve(void *unused)
+{
+    (void)unused;
+    for (;;) {
+        struct fw_custody_request request;
+        struct _msg_info info;
+        const rcvid_t rcvid = MsgReceive(custody.chid, &request, sizeof request, &info);
+        if (rcvid == -1)
+            return NULL;
+        if (rcvid == 0)
+            continue; /* pulses: disconnects */
+        int status = EINVAL;
+        if (info.pid == custody.owner && info.msglen == sizeof request &&
+            request.type == FW_CUSTODY_MESSAGE && request.count != 0 &&
+            request.first < custody.pages && request.count <= custody.pages - request.first &&
+            (request.operation == FW_CUSTODY_GRANT || request.operation == FW_CUSTODY_REVOKE)) {
+            pthread_mutex_lock(&custody.lock);
+            if (custody.owner_dead)
+                status = EPERM;
+            else
+                status = custody_map(request.operation == FW_CUSTODY_GRANT ? SMF_READ | SMF_WRITE
+                                                                            : SMF_NONE,
+                                     request.first, request.count) ? EOK : EIO;
+            pthread_mutex_unlock(&custody.lock);
+        } else if (info.pid != custody.owner) {
+            status = EPERM;
+        }
+        if (status == EOK)
+            MsgReply(rcvid, EOK, NULL, 0);
+        else
+            MsgError(rcvid, status);
+    }
+}
+
+/* After the owner's death: refuse further requests, then remove every page. */
+static bool custody_revoke_all(void)
+{
+    pthread_mutex_lock(&custody.lock);
+    custody.owner_dead = true;
+    const bool revoked = custody_map(SMF_NONE, 0, custody.pages);
+    pthread_mutex_unlock(&custody.lock);
+    return revoked;
 }
 
 int main(int argc, char **argv)
@@ -207,12 +325,23 @@ int main(int argc, char **argv)
     unsigned index = 0;
     unsigned deadline_ms = 1000;
     bool have_device = false;
+    unsigned custody_pages = 0;
+    bool keep_bus_master = false;
     int arg = 1;
     for (; arg < argc && strcmp(argv[arg], "--") != 0; ++arg) {
         if (strcmp(argv[arg], "--pci") == 0 && arg + 1 < argc) {
             have_device = parse_device(argv[++arg], &vendor, &device, &index);
             if (!have_device)
                 break;
+        } else if (strcmp(argv[arg], "--custody") == 0 && arg + 1 < argc) {
+            char *end;
+            errno = 0;
+            const unsigned long parsed = strtoul(argv[++arg], &end, 10);
+            if (errno != 0 || *end != '\0' || parsed == 0 || parsed > FW_CUSTODY_MAX_PAGES)
+                break;
+            custody_pages = (unsigned)parsed;
+        } else if (strcmp(argv[arg], "--test-keep-bus-master") == 0) {
+            keep_bus_master = true;
         } else if (strcmp(argv[arg], "--deadline-ms") == 0 && arg + 1 < argc) {
             char *end;
             errno = 0;
@@ -224,7 +353,8 @@ int main(int argc, char **argv)
             break;
         }
     }
-    if (!have_device || arg >= argc || strcmp(argv[arg], "--") != 0 || arg + 1 >= argc) {
+    if (!have_device || arg >= argc || strcmp(argv[arg], "--") != 0 || arg + 1 >= argc ||
+        (keep_bus_master && custody_pages == 0)) {
         usage();
         return 2;
     }
@@ -236,8 +366,54 @@ int main(int argc, char **argv)
         return 2;
     }
 
+    /* Custody: the domain and the pool exist before the owner, and outlive it. Only
+     * SIGTERM, held blocked from here on, ends the hold. */
+    sigset_t stop;
+    sigemptyset(&stop);
+    sigaddset(&stop, SIGTERM);
+    pthread_t server;
+    if (custody_pages != 0) {
+        if (pthread_sigmask(SIG_BLOCK, &stop, NULL) != 0 || !custody_open(bdf, custody_pages)) {
+            fprintf(stderr, "FW_GUARD custody setup: %s\n", strerror(errno));
+            return 2;
+        }
+        char value[96];
+        snprintf(value, sizeof value, "%d:%d:%" PRIx64 ":%u", (int)getpid(), custody.chid,
+                 custody.base, custody.pages);
+        if (setenv(FW_CUSTODY_ENV, value, 1) != 0)
+            return 2;
+    }
+
     pid_t owner;
-    const int spawned = posix_spawnp(&owner, argv[arg + 1], NULL, NULL, &argv[arg + 1], environ);
+    if (custody_pages != 0)
+        pthread_mutex_lock(&custody.lock);
+    /* The owner starts with no signal blocked, whatever the guardian holds blocked. */
+    posix_spawnattr_t attributes;
+    sigset_t none;
+    sigemptyset(&none);
+    if (posix_spawnattr_init(&attributes) != 0 ||
+        posix_spawnattr_setsigmask(&attributes, &none) != 0 ||
+        posix_spawnattr_setflags(&attributes, POSIX_SPAWN_SETSIGMASK) != 0) {
+        fputs("FW_GUARD spawn attributes failed\n", stderr);
+        return 2;
+    }
+    const int spawned = posix_spawnp(&owner, argv[arg + 1], NULL, &attributes, &argv[arg + 1], environ);
+    posix_spawnattr_destroy(&attributes);
+    if (custody_pages != 0) {
+        /* The server answers no one until it knows the owner. */
+        custody.owner = spawned == 0 ? owner : -1;
+        pthread_mutex_unlock(&custody.lock);
+        if (spawned == 0 && pthread_create(&server, NULL, custody_serve, NULL) != 0) {
+            fputs("FW_GUARD custody server failed\n", stderr);
+            kill(owner, SIGKILL);
+            return 2;
+        }
+        if (spawned == 0) {
+            printf("FW_GUARD custody pool=0x%" PRIx64 " pages=%u sentinel=read-only canary=unmapped\n",
+                   custody.base, custody.pages);
+            fflush(stdout);
+        }
+    }
     if (spawned != 0) {
         fprintf(stderr, "FW_GUARD spawn %s: %s\n", argv[arg + 1], strerror(spawned));
         return 2;
@@ -267,6 +443,32 @@ int main(int argc, char **argv)
             return 2;
         }
         died_us = now_us();
+    }
+    if (custody_pages != 0) {
+        /* The IOMMU first: the device is still translated, so removing the pages
+         * fences it whatever bus mastering does next. */
+        const bool revoked = custody_revoke_all();
+        const bool cleared = keep_bus_master || clear_bus_master(bdf, died_us, deadline_ms);
+        printf("FW_GUARD custody_held pid=%d status=%d revoked=%d cleared=%s after_us=%" PRIu64 "\n",
+               (int)owner, owner_status(status), revoked ? 1 : 0,
+               keep_bus_master ? "skipped-test" : cleared ? "1" : "0", now_us() - died_us);
+        fflush(stdout);
+        /* The marker names the guardian, so whoever stops the hold signals it. */
+        const int marker = open("/dev/shmem/fw-custody-held", O_WRONLY | O_CREAT | O_TRUNC, 0644);
+        if (marker != -1) {
+            dprintf(marker, "%d\n", (int)getpid());
+            close(marker);
+        }
+        if (!revoked)
+            return 2;
+        /* Hold the fenced pool and the object until told to stop. */
+        int received = 0;
+        while (sigwait(&stop, &received) != 0)
+            ;
+        const bool stopped = keep_bus_master ? clear_bus_master(bdf, now_us(), deadline_ms) : cleared;
+        printf("FW_GUARD custody_released cleared=%d\n", stopped ? 1 : 0);
+        fflush(stdout);
+        return owner_status(status);
     }
     /* Act first, report afterwards: console output is slow next to a device's DMA delay. */
     const bool cleared = clear_bus_master(bdf, died_us, deadline_ms);

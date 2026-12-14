@@ -100,6 +100,25 @@ bool fw_qnx_backing_allocate_shared(struct fw_qnx_backing *backing, size_t pages
     return true;
 }
 
+bool fw_qnx_backing_adopt(struct fw_qnx_backing *backing, uint64_t physical, size_t pages)
+{
+    const long system_page_size = sysconf(_SC_PAGESIZE);
+    if (backing->bytes != 0 || pages == 0 || pages > FW_DMA_POOL_CAPACITY ||
+        system_page_size <= 0 || physical % (uint64_t)system_page_size != 0 ||
+        physical > (uint64_t)INT64_MAX - pages * (uint64_t)system_page_size) {
+        errno = EINVAL;
+        return false;
+    }
+    const size_t page_size = (size_t)system_page_size;
+    const size_t bytes = pages * page_size;
+    void *cpu = mmap64(NULL, bytes, PROT_READ | PROT_WRITE | PROT_NOCACHE,
+                       MAP_SHARED | MAP_PHYS | MAP_NOINHERIT, NOFD, (off64_t)physical);
+    if (cpu == MAP_FAILED)
+        return false;
+    *backing = (struct fw_qnx_backing) { cpu, { physical }, bytes, page_size, false, -1 };
+    return true;
+}
+
 bool fw_qnx_backing_release(struct fw_qnx_backing *backing)
 {
     if (backing->bytes != 0 && munmap(backing->cpu, backing->bytes) == -1)
