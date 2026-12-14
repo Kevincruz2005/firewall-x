@@ -1,20 +1,17 @@
-# FIREWALL X: Project Specification
+# FIREWALL X: Specification
+
+What FIREWALL X must do and how it is judged correct. How each item was met, and the evidence, is in the [README](../README.md).
 
 ## 1. Project
 - **Name:** FIREWALL X: Evidence-Gated DMA Recovery for QNX 8.0
 - **Tagline:** The driver died. The device didn't.
-- **Event:** QNX Global Hackathon 2026 (Devpost). **Targets:** Grand Prize and Best Use of QNX-specific Technologies.
-- **Category:** Low-level Software (owner decision, 2026-12-07): a QNX 8.0 PCI/DMA device owner and SMMUMAN domain manager with a driver-facing resource manager. The entry does not claim to use DDK-specific components. **Alternative:** Developer Tooling & Host Tools.
-- **Dates:** internal deadline Dec 13, 2026; official deadline Dec 15, 2026, 2 PM EST.
-- **Constraints:** no additional hardware purchases, no paid services, no external publication without authorization. Prioritize a working implementation over architectural complexity.
+- **Event:** QNX Global Hackathon 2026, category Low-level Software: a QNX 8.0 PCI/DMA device owner and SMMUMAN domain manager with a driver-facing resource manager. It does not claim to use DDK-specific components.
 - **Objective:** reusable QNX-native infrastructure that (1) prevents outstanding DMA from corrupting reassigned memory after a driver crash, (2) verifies recovery conditions before reclamation, (3) helps developers discover hardware-resource lifecycle defects.
 
-## 2. Host environment
-Verify rather than assume. Known: Ubuntu 24.04 x86-64 laptop, 16 GB RAM, RTX 3050 (host-side only, unusable inside QNX). Target is QEMU. QNX SDP 8.0 is obtained through QNX Everywhere (free non-commercial). Raspberry Pi 5 is out of scope unless clearly worth it. Detect KVM availability, QEMU version and SDK install before choosing tooling. Budget memory, CPU and time for 16 GB.
+## 2. Platform
+QNX SDP 8.0 (free non-commercial licence through QNX Everywhere) on QEMU x86-64 with emulated Intel VT-d, KVM where available. Ordinary MMU isolation, software mocks or a non-QNX substitute never count as evidence of DMA protection.
 
-## 3. References (read before implementing; verify every API against installed SDK headers)
-- Rules: https://qnx.devpost.com/rules
-- Resources: https://qnx.devpost.com/resources
+## 3. References
 - QNX Everywhere (free SDP 8.0 access): https://qnx.software/en/developers/get-started/qnx-everywhere
 - QNX SDP 8.0 Quick Start: https://www.qnx.com/developers/docs/8.0/com.qnx.doc.qnxsdp.quickstart/topic/about.html
 - QNX 8.0 documentation: https://www.qnx.com/developers/docs/8.0/
@@ -24,8 +21,7 @@ Verify rather than assume. Known: Ubuntu 24.04 x86-64 laptop, 16 GB RAM, RTX 305
 - QEMU EDU: https://www.qemu.org/docs/master/specs/edu.html
 - QEMU source: https://github.com/qemu/qemu
 - QNX open-source: https://gitlab.com/qnx/projects | ports: https://github.com/qnx-ports/build-files | Codelabs: https://github.com/qnx/codelabs
-- Support: QNX Discord (linked from the Resources page).
-Never invent APIs, compatibility, device guarantees or experimental results.
+Every API used was checked against the installed SDK headers.
 
 ## 4. Core problem and threat model
 Process termination does not terminate hardware DMA. Outstanding device operations can write into memory after the driver has died and its resources have been reassigned. CPU memory protection cannot contain hardware DMA, and an ordinary driver restart is not proof of safe reclamation.
@@ -35,7 +31,7 @@ FIREWALL X must independently own DMA resources, restrict hardware access, quara
 - **In scope:** fail-stop driver crashes, stale completions, outstanding DMA, invalid recovery transitions, unauthorized IPC.
 - **Trusted:** supervisor, kernel, IOMMU.
 - **Out of scope (never claim protection):** arbitrary compromised hardware, privileged or malicious drivers.
-- Document the trusted computing boundary; state precisely which component owns PCI/MMIO access, DMA mappings and memory; define whether driver operations are direct or supervisor-mediated.
+- The trusted computing boundary, which component owns PCI/MMIO access, DMA mappings and memory, and which driver operations are mediated are documented in [QNX supervisor](QNX_SUPERVISOR.md).
 
 ## 5. Deliverables
 
@@ -83,17 +79,17 @@ Any failed verification → `FAILED_SAFE` (retain affected resources). The revok
 - Ingest driver source and hardware documentation; emit structured defect hypotheses, recovery-contract violations, proposed crash scenarios and fault sequences
 - Execute hypotheses deterministically; classify each as confirmed / rejected / inconclusive, with source references and reproducible counterexamples
 - AI must never authorize recovery, DMA mappings or privileged operations
-- Use a genuine third-party driver with a verified DMA execution path (candidates: QEMU e1000, VirtIO or another documented device). Do not pick dev-can-linux just because it builds on QNX; verify DMA relevance first.
+- Use a genuine third-party driver with a verified DMA execution path.
 - Evaluation: automatically generated, pre-registered mutation operators; frozen evaluation set; blind AI predictions recorded BEFORE oracle results; comparison against random selection, systematic exploration and conventional static analysis where applicable; comparable test budgets; report precision, recall, false positives, false negatives and confirmed failure classes
 - Report all outcomes including negative results. No fabricated discoveries or hand-picked favorable cases. Real previously unknown defect discovery is a stretch goal, not an assumption.
 - Bound AI calls, retries, runtime and memory.
 
-## 6. Phase 0: native feasibility (about one day, Nov 26-27; limited corrective work allowed)
-Inspect: installed QNX SDP 8.0 version; licensing and component access; qcc toolchain; x86_64 BSP; PCI libraries/headers; SMMUMAN binary, client library, headers and VT-d support library; QEMU version and machine configs; host acceleration.
+## 6. Native feasibility (Phase 0)
+Checked first: installed QNX SDP 8.0 version; licensing and component access; qcc toolchain; x86_64 BSP; PCI libraries/headers; SMMUMAN binary, client library, headers and VT-d support library; QEMU version and machine configs; host acceleration.
 
-Configure an isolated QEMU x86_64 guest (subject to local verification): `-machine q35 -device intel-iommu -device edu`. Use a patched QEMU if needed. Never target host or guest memory outside dedicated test allocations.
+Configure an isolated QEMU x86_64 guest (subject to local verification): `-machine q35 -device intel-iommu -device edu`. Never target host or guest memory outside dedicated test allocations.
 
-Demonstrate with raw evidence:
+Demonstrated with raw evidence before any runtime work:
 1. QNX boots.
 2. SMMUMAN initializes the emulated VT-d.
 3. EDU PCI device is enumerated.
@@ -106,7 +102,6 @@ Demonstrate with raw evidence:
 10. A credible device-specific reclamation path is established, not merely DMA rejection. Verify DMA completion/reset/drain/invalidation semantics against documentation AND experiments.
 
 Verdicts: **GO** (real emulated DMA, permission enforcement and outstanding-transfer behavior demonstrated) | **BLOCKED** (required components or licensing unavailable) | **NO-GO** (core hardware protection cannot be established in the time budget). Never substitute ordinary MMU isolation or software mocks for native IOMMU evidence.
-Record the exact commands, raw evidence and observed results. After GO, continue automatically into implementation. Escalate only genuine blockers or major scope decisions.
 
 ## 7. Mandatory fault matrix
 Automate every scenario; the required outcome is the pass criterion.
@@ -135,59 +130,13 @@ Automate every scenario; the required outcome is the pass criterion.
 
 Also cover normal operation, repeated recovery, concurrent workloads and long-running stress. Target at least 1,000 automated recovery trials if practical, with varied crash points and seeds. Record actual counts and every failure. Label each result: native guest test, host simulation, or unit test.
 
-## 8. Repository (Tier 2 default)
+## 8. Repository
 ```
 firewall-x/
-├── runtime/{supervisor,drivers,iommu,memory,recovery}/
+├── runtime/{supervisor,drivers,iommu,memory,recovery,guardian}/
 ├── contracts/  proof/  ai/  dashboard/
-├── qnx/{buildfiles,security}/
+├── qnx/{buildfiles,secpol,tests}/
 ├── scripts/  tests/  evidence/  docs/
 └── README.md  LICENSE  Makefile  THIRD_PARTY_NOTICES.md
 ```
-Prefer existing files and reusable modules over scaffolding. Documented, working commands: `make doctor | build | qemu | test | test-native | fault-matrix | ai-eval | report | demo`. Adapt to the real environment and verify they work as documented. Placeholder targets in the starter Makefile exit non-zero until implemented; never turn one into a fake pass.
-
-## 9. Schedule (re-plan from observed progress, not optimism)
-| Dates | Deliverable |
-|---|---|
-| Nov 26-27 | Native feasibility (Phase 0) |
-| Nov 28-30 | DMA runtime and resource ownership |
-| Dec 1-3 | Quarantine, recovery, security |
-| Dec 4-6 | Fault matrix and evidence framework |
-| Dec 7-9 | AI evaluation and external driver |
-| Dec 10-11 | Integration, dashboard, FEATURE FREEZE |
-| Dec 12-13 | Docs, video, submission readiness |
-| Dec 14-15 | Emergency contingency only |
-Parallelize independent tasks without concurrent conflicting edits.
-
-## 10. Priorities
-- **P0 (non-negotiable):** native QNX 8.0 execution; real IOMMU-backed DMA protection; one validated DMA-capable device; independent buffer ownership; generation-based quarantine; verified recovery state machine; bounded resources; security enforcement; systematic fault injection; competent baselines; reproducible evidence; working demo and documentation.
-- **P1 (after P0 is stable):** second DMA-capable device; third-party driver AI evaluation; AI vs conventional analysis; live dashboard; real defect discovery with verified fix; reusable driver-integration interface.
-- **P2 (only if time permits):** recovery-contract compiler; generated state machines; graphical Studio; extra devices; broader driver compatibility; expanded tooling.
-Never sacrifice P0 stability for P1/P2 breadth. Defer advanced features explicitly if they threaten the deadline.
-
-## 11. Three-minute demo (real execution only; no simulated animations as evidence)
-- 0:00-0:20 problem: driver death vs hardware DMA
-- 0:20-0:50 negative control: real outstanding DMA corrupts a prematurely reused test buffer
-- 0:50-1:30 same scenario under FIREWALL: quarantine, actual IOMMU rejection, preserved integrity
-- 1:30-2:00 verified device recovery and successful driver restart
-- 2:00-2:30 systematic fault tests, competent baselines, replayable evidence
-- 2:30-2:45 independently verified AI findings (if implemented)
-- 2:45-3:00 developer integration, QNX mechanisms, honest limitations
-
-## 12. Submission package
-Public-ready repo; reproducible build/run instructions; architecture docs; recovery-contract spec; threat model and invariants; native QNX evidence; fault-injection results; AI evaluation methodology and results; evidence dashboard; 3-minute video script and recording workflow; Devpost description; screenshots and architecture diagrams; QNX-specific technology explanation; integration tutorial/Codelab; prior-art comparison; known limitations; license and third-party attribution.
-Prior art to check: QNX SMMUMAN, MINIX driver recovery, Linux VFIO/IOMMUFD, existing DMA-isolation research. Claim differentiation only where supported.
-Verify category eligibility, submission requirements and QNX license restrictions. Do not redistribute proprietary SDK components. Obtain permission before publishing restricted functional or performance evaluation results.
-
-## 13. Judging criteria
-- **Technological implementation:** real native hardware protection, correct recovery, strong fault coverage, reproducible evidence.
-- **Design:** simple developer workflow, understandable state transitions, clear visualization, straightforward integration.
-- **Impact:** documented hardware-resource recovery problem, reusable infrastructure, realistic embedded applicability.
-- **Innovation/AI:** evidence-gated DMA lifecycle recovery, independent resource ownership, systematic recovery verification, experimentally validated AI contribution. Benchmark quality against Titra and Blueprint without claiming superiority from feature counts alone.
-
-## 14. Release gate
-Before declaring completion: build from a clean checkout; reproduce the native DMA protection demo; run the full essential fault matrix; verify every published claim against raw evidence; verify security assumptions and limitations; check third-party licenses and remove proprietary SDK material; confirm category eligibility and publication permissions; verify repo, docs, video and submission completeness. If advanced features threaten the deadline, defer them explicitly. Never sacrifice the native mechanism, recovery correctness or evidence integrity.
-The final objective is a complete, reproducible, functioning submission, not proposals, mockups, plans or unexecuted tests. Continue autonomously until the essential release is complete or a genuine external blocker stops progress.
-
-## 15. Start now
-Inspect the existing workspace and environment, preserve useful existing work, create the minimal project structure, and execute Phase 0 immediately. After GO, proceed through all phases without waiting for another prompt.
+Every claim carries one evidence label: `[NATIVE-HW-EMULATED]` (QNX on emulated VT-d), `[HOST-SIM]`, `[UNIT]`, `[MODEL-CHECKED]`, `[UNSUPPORTED]` or `[INCONCLUSIVE]`.
