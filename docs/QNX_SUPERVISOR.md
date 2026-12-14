@@ -34,6 +34,10 @@ On the e1000 the same steps apply with the card's own mechanism. A transfer is o
 
 Any failed or unknown observation enters `FAILED_SAFE`: bus mastering off, every lease, page and mapping retained, no replacement, and the process stays alive.
 
+## Custody (`--custody`, off by default, EDU only)
+
+Started as `fw-qnx-guardian --pci 1234:11e8 --custody PAGES -- fw-qnx-supervisor --hardware --custody --pages PAGES ...`, the guardian allocates the pool (leasable pages, sentinel, canary), creates the SMMUMAN object, maps the sentinel read-only and attaches the device before it starts the supervisor. The supervisor maps that pool and sends every grant and revoke to the guardian by page number over a QNX channel ([`qnx_custody.h`](../runtime/iommu/qnx_custody.h)); the guardian refuses other senders, the sentinel and the canary. The supervisor still reads the IOMMU's refusal records itself: SMMUMAN delivers them to a registered client that owns no object. When the supervisor dies the object is still the guardian's, so the device stays translated; the guardian unmaps every pool page, clears bus mastering and holds the pool until SIGTERM. Not combined with leased pages, the static baseline, the e1000 or the security policy. Run: `make test-native-custody`.
+
 ## Interrupts (`--interrupts`, off by default, EDU only)
 
 A driver registers one event with `MsgRegisterEvent` and `FW_QNX_DCMD_IRQ`, and waits for it instead of polling. The supervisor enables MSI and attaches the interrupt while still root, in a thread that only waits (`InterruptAttachThread`, `InterruptWait`) and sends a pulse to the service. Waiting on the attached interrupt and writing the MSI Enable bit need no ability after the privilege drop. The pulse decides nothing: the service reads the device's status register and compares the generation that submitted the latest transfer with the current one, then acknowledges and delivers the event with `MsgDeliverEvent`. Only a driver's own transfers ask for an interrupt, never a probe or the scrub.
