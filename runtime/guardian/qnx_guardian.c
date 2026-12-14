@@ -7,7 +7,7 @@
  *
  * Why it exists: when the process holding the SMMUMAN object dies, SMMUMAN switches the
  * function to pass-through with VT-d translation disabled, and a transfer the dead owner
- * started can land in memory it no longer owns. The guardian holds no DMA memory and no
+ * started can land in memory it no longer owns. By default the guardian holds no DMA memory and no
  * IOMMU mapping. It needs the device only after the owner is gone, so it takes ownership
  * then, from pci-server, and never shares it with a live owner.
  *

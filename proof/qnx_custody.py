@@ -66,19 +66,49 @@ def execute(entry, out, accel, artifacts):
     return judge_directory(directory)
 
 
+def compare(directory, judge):
+    """Judge one recorded scenario again; it must pass and match its record."""
+    recomputed = json.loads(json.dumps(judge(directory)))
+    recorded = json.loads((directory / "verdict.json").read_text(encoding="ascii"))
+    return recomputed["passed"] and recomputed == recorded
+
+
 def verify(out):
-    """Judge every recorded scenario again and compare with its recorded verdict."""
+    """Judge every recorded scenario again and compare with its recorded verdict.
+
+    The archive holds the run of record (the catalogue), repeats/ (further runs of
+    the supervisor death) and contrast/ (the same build in its default mode, where
+    the supervisor owns the object): the custody death judge must reject those.
+    """
     problems = []
     found = sorted(path.parent for path in out.glob("*/scenario.json"))
     if sorted(d.name for d in found) != sorted(entry["id"] for entry in catalogue()):
         problems.append("scenarios do not match the catalogue")
     for directory in found:
-        recomputed = json.loads(json.dumps(judged(directory)))
-        recorded = json.loads((directory / "verdict.json").read_text(encoding="ascii"))
-        ok = recomputed["passed"] and recomputed == recorded
+        ok = compare(directory, judged)
         if not ok:
             problems.append(f"{directory.name}: failed or differs from the record")
         print(f"{'ok  ' if ok else 'FAIL'} {directory.name}")
+    deaths = [out / "custody-supervisor-death"] + sorted(out.glob("repeats/*/custody-supervisor-death"))
+    passed = sum(1 for directory in deaths if directory.exists() and compare(directory, judged))
+    print(f"custody supervisor deaths passing: {passed} of {len(deaths)}")
+    if passed != len(deaths):
+        problems.append("a custody supervisor death failed or differs from the record")
+    death = next(entry for entry in catalogue() if entry["id"] == "custody-supervisor-death")
+    for name in ("supervisor-termination", "supervisor-termination-guarded"):
+        directory = out / "contrast" / name
+        if not directory.exists():
+            problems.append(f"contrast {name} missing")
+            continue
+        default_ok = compare(directory, qnx_matrix.judged)
+        context = json.loads((directory / "verdict.json").read_text())["measurements"].get(
+            "context_just_after_death", {})
+        rejected = not oracle.judge(death, directory)["passed"]
+        ok = default_ok and rejected and context.get("translation_type") == 2
+        print(f"{'ok  ' if ok else 'FAIL'} contrast {name}: default mode passes its own judge, "
+              f"pass-through after the death, rejected by the custody judge")
+        if not ok:
+            problems.append(f"contrast {name} does not hold")
     for problem in problems:
         print(problem)
     print("VERIFIED" if not problems else "NOT VERIFIED")
