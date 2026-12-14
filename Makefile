@@ -1,5 +1,5 @@
 .RECIPEPREFIX = >
-.PHONY: doctor build build-host qnx-toolchain-check qnx-supervisor-binary qnx-hardware-artifacts qnx-nuttx-edu qnx-nuttx-dropin qnx-phase0-image qnx-phase0-boot qnx-supervisor-image test-qnx-supervisor qnx-deployment-images test-qnx-deployment test-qnx-replacement-startup qemu test check-recovery test-native fault-matrix ai-eval ai-ground-truth verify-evidence check-tla report demo verify-published test-native-nic verify-published-nic test-native-nic-wire verify-published-nic-wire test-native-rollback test-native-leased verify-published-leased verify-published-rollback test-native-dropin verify-published-dropin test-native-secpol verify-published-secpol test-native-irq verify-published-irq test-native-netstack verify-published-netstack test-native-combined verify-published-combined replay
+.PHONY: doctor build build-host qnx-toolchain-check qnx-supervisor-binary qnx-hardware-artifacts qnx-nuttx-edu qnx-nuttx-dropin qnx-phase0-image qnx-phase0-boot qnx-supervisor-image test-qnx-supervisor qnx-deployment-images test-qnx-deployment test-qnx-replacement-startup qemu test check-recovery test-native fault-matrix ai-eval ai-ground-truth verify-evidence check-tla report demo verify-published test-native-nic verify-published-nic test-native-nic-wire verify-published-nic-wire test-native-nuttx-fix verify-published-nuttx-fix test-native-rollback test-native-leased verify-published-leased verify-published-rollback test-native-dropin verify-published-dropin test-native-secpol verify-published-secpol test-native-irq verify-published-irq test-native-netstack verify-published-netstack test-native-combined verify-published-combined replay
 
 PYTHON ?= python3
 HOST_BUILD ?= build/host
@@ -246,11 +246,22 @@ replay:
 
 PUBLISHED_NIC_RUN ?= nic-full-4a446ea
 PUBLISHED_NIC_WIRE_RUN ?= nic-wire-2c97828
+PUBLISHED_NUTTX_FIX_RUN ?= nuttx-fix-be841fe
 PUBLISHED_ROLLBACK_RUN ?= rollback-4a446ea
 verify-published-nic:
 > rm -rf "$(PUBLISHED_DIR)/$(PUBLISHED_NIC_RUN)" && mkdir -p "$(PUBLISHED_DIR)"
 > tar -xJf evidence/native/$(PUBLISHED_NIC_RUN).tar.xz -C "$(PUBLISHED_DIR)"
 > $(PYTHON) -m proof.qnx_nic --verify "$(PUBLISHED_DIR)/$(PUBLISHED_NIC_RUN)"
+
+# The NuttX driver before and after the fix for its early buffer release.
+test-native-nuttx-fix:
+> @test -n "$(NUTTX_FIX_DIR)" || { echo 'set NUTTX_FIX_DIR=<new directory for the run evidence>' >&2; exit 2; }
+> $(PYTHON) -m ai.fix_check "$(NUTTX_FIX_DIR)" --accel "$(NATIVE_ACCEL)"
+
+verify-published-nuttx-fix:
+> rm -rf "$(PUBLISHED_DIR)/$(PUBLISHED_NUTTX_FIX_RUN)" && mkdir -p "$(PUBLISHED_DIR)"
+> tar -xJf evidence/native/$(PUBLISHED_NUTTX_FIX_RUN).tar.xz -C "$(PUBLISHED_DIR)"
+> $(PYTHON) -m ai.fix_check --verify "$(PUBLISHED_DIR)/$(PUBLISHED_NUTTX_FIX_RUN)"
 
 verify-published-nic-wire:
 > rm -rf "$(PUBLISHED_DIR)/$(PUBLISHED_NIC_WIRE_RUN)" && mkdir -p "$(PUBLISHED_DIR)"

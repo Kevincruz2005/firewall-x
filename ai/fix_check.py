@@ -79,8 +79,11 @@ def verify(out):
     for name, passed in recomputed["checks"].items():
         print(f"{'ok  ' if passed else 'FAIL'} {name}")
     for driver in DRIVERS:
-        dirty = {s: l["violations"] for s, l in recomputed["labels"][driver].items() if l.get("violations")}
-        print(f"{driver}: {len(SCENARIOS) - len(dirty)} of {len(SCENARIOS)} scenarios clean {dirty or ''}")
+        labels = recomputed["labels"][driver]
+        clean = sum(1 for l in labels.values() if l["status"] == "judged" and not l["violations"])
+        other = {s: l.get("violations") or l.get("reason", l["status"])
+                 for s, l in labels.items() if l["status"] != "judged" or l["violations"]}
+        print(f"{driver}: {clean} of {len(SCENARIOS)} scenarios clean {other or ''}")
     print("VERIFIED" if ok else "NOT VERIFIED")
     print("scope: Recomputed from the recorded dumps and traces under the evaluation's judge in this "
           "repository, without QNX. It does not prove the evidence came from a real run.")
