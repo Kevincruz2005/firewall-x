@@ -1057,11 +1057,10 @@ static bool parse_hardware(struct qnx_supervisor *server, int argc, char **argv)
         (server->deadline_ms != 0 && !server->device.leased) ||
         (server->device.interrupts &&
          (server->device.kind != FW_HW_EDU || server->device.leased)) ||
-        /* Custody: EDU, copies, FIREWALL X or a matched baseline that never maps the
-         * pool at start (static would need the whole pool granted by the guardian). */
+        /* Custody: EDU or e1000, copies, FIREWALL X or a matched baseline that never
+         * maps the pool at start (static would need the whole pool granted by the guardian). */
         (server->device.custody &&
-         (server->device.kind != FW_HW_EDU || server->device.leased ||
-          server->device.policy == FW_POLICY_STATIC)))
+         (server->device.leased || server->device.policy == FW_POLICY_STATIC)))
         return false;
     server->driver_path = argv[next];
     server->replacement_arg = argv[next + 1];

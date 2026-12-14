@@ -61,7 +61,7 @@ if [ -e /proc/boot/guard-supervisor ]; then
     echo "FW_TEST guarded_supervisor=1"
 fi
 case "$kind" in
-    nic|nic-hold)
+    nic|nic-hold|nic-custody|nic-custody-death|nic-supervisor-death|nic-supervisor-death-guarded)
         device=--nic
         driver=/proc/boot/fw-qnx-nic-driver
         ;;
@@ -88,6 +88,15 @@ case "$kind" in
         ;;
     custody-death)
         guard="fw-qnx-guardian --pci 1234:11e8 --custody 3 --test-keep-bus-master --"
+        custody=--custody
+        ;;
+    # The e1000: the guardian also holds the descriptor-ring page.
+    nic-custody)
+        guard="fw-qnx-guardian --pci 8086:100e --custody 3 --custody-ring --"
+        custody=--custody
+        ;;
+    nic-custody-death)
+        guard="fw-qnx-guardian --pci 8086:100e --custody 3 --custody-ring --test-keep-bus-master --"
         custody=--custody
         ;;
 esac
@@ -172,7 +181,7 @@ case "$kind" in
         wait "$supervisor"
         echo "FW_TEST supervisor_exit=$?"
         ;;
-    custody)
+    custody|nic-custody)
         # The crash plan, every grant and revoke through the guardian. It keeps the
         # pool fenced after the supervisor ends, until it is told to stop.
         service <&3 &
@@ -184,7 +193,7 @@ case "$kind" in
         wait "$guardian"
         echo "FW_TEST supervisor_exit=$?"
         ;;
-    custody-death)
+    custody-death|nic-custody-death)
         service <&3 &
         guardian=$!
         waitfor /dev/shmem/fw-custody-held 60
@@ -200,8 +209,9 @@ case "$kind" in
         wait "$guardian"
         echo "FW_TEST supervisor_exit=$?"
         ;;
-    supervisor-death|supervisor-death-guarded)
+    supervisor-death|supervisor-death-guarded|nic-supervisor-death|nic-supervisor-death-guarded)
         [ "$kind" = supervisor-death-guarded ] && guard="fw-qnx-guardian --pci 1234:11e8 --"
+        [ "$kind" = nic-supervisor-death-guarded ] && guard="fw-qnx-guardian --pci 8086:100e --"
         service
         echo "FW_TEST supervisor_exit=$?"
         echo "FW_CHECKPOINT seq=9001 name=supervisor-dead devfn=0x00 bar=0x0 pages=pool"

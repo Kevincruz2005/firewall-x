@@ -24,8 +24,14 @@
  * keeps holding the pool until it is told to stop (SIGTERM). Not covered: the guardian's
  * own death, which returns the device to pass-through as before.
  *
+ * --custody-ring (the e1000 network card) adds one page after the canary for the
+ * supervisor's descriptor rings, mapped read-write for the device and never leased or
+ * revoked by request. It stays mapped after the owner's death: it belongs to the guardian,
+ * and every buffer a descriptor can name is a leasable page, which is revoked.
+ *
  * Usage: fw-qnx-guardian --pci VID:DID[:INDEX] [--deadline-ms N]
- *                        [--custody PAGES [--test-keep-bus-master]] -- COMMAND [ARGS...]
+ *                        [--custody PAGES [--custody-ring] [--test-keep-bus-master]]
+ *                        -- COMMAND [ARGS...]
  * --test-keep-bus-master is a test hook: it leaves bus mastering on after the death, so
  * the IOMMU alone stands between a late transfer and memory.
  * Exit status is the owner's (128 + signal when it was killed), so callers see the
@@ -215,7 +221,8 @@ destroy:
 static void usage(void)
 {
     fputs("usage: fw-qnx-guardian --pci VID:DID[:INDEX] [--deadline-ms N] "
-          "[--custody PAGES [--test-keep-bus-master]] -- COMMAND [ARGS...]\n", stderr);
+          "[--custody PAGES [--custody-ring] [--test-keep-bus-master]] -- COMMAND [ARGS...]\n",
+          stderr);
 }
 
 /* Custody: the pool, the object and the request channel. One lock orders every
@@ -223,6 +230,7 @@ static void usage(void)
  */
 static struct {
     unsigned pages;
+    bool ring;
     size_t bytes;
     void *cpu;
     uint64_t base;
@@ -239,13 +247,15 @@ static bool custody_map(unsigned flags, uint64_t first, uint64_t count)
     return smmu_mapping_add(custody.object, flags, 0, 1, &entry, 0) >= 0;
 }
 
-/* Allocate leasable pages + sentinel + canary, then build the domain the way the
- * supervisor does: sentinel mapped read-only before and after the attach.
+/* Allocate leasable pages + sentinel + canary (+ the ring page), then build the domain
+ * the way the supervisor does: sentinel read-only and the ring page read-write, mapped
+ * before and after the attach.
  */
-static bool custody_open(pci_bdf_t bdf, unsigned pages)
+static bool custody_open(pci_bdf_t bdf, unsigned pages, bool ring)
 {
     custody.pages = pages;
-    custody.bytes = ((size_t)pages + 2) * 4096u;
+    custody.ring = ring;
+    custody.bytes = ((size_t)pages + 2 + (ring ? 1 : 0)) * 4096u;
     const int fd = posix_typed_mem_open("sysram", O_RDWR | O_CLOEXEC, POSIX_TYPED_MEM_ALLOCATE_CONTIG);
     if (fd == -1)
         return false;
@@ -268,8 +278,10 @@ static bool custody_open(pci_bdf_t bdf, unsigned pages)
     custody.object = smmu_obj_create(SOCF_NONE);
     return custody.object != NULL &&
            custody_map(SMF_READ, pages, 1) &&
+           (!ring || custody_map(SMF_READ | SMF_WRITE, pages + 2, 1)) &&
            smmu_device_add_pci(custody.object, PCI_BUS(bdf), PCI_DEV(bdf), PCI_FUNC(bdf)) >= 0 &&
            custody_map(SMF_READ, pages, 1) &&
+           (!ring || custody_map(SMF_READ | SMF_WRITE, pages + 2, 1)) &&
            (custody.chid = ChannelCreate(0)) != -1;
 }
 
@@ -326,6 +338,7 @@ int main(int argc, char **argv)
     unsigned deadline_ms = 1000;
     bool have_device = false;
     unsigned custody_pages = 0;
+    bool custody_ring = false;
     bool keep_bus_master = false;
     int arg = 1;
     for (; arg < argc && strcmp(argv[arg], "--") != 0; ++arg) {
@@ -340,6 +353,8 @@ int main(int argc, char **argv)
             if (errno != 0 || *end != '\0' || parsed == 0 || parsed > FW_CUSTODY_MAX_PAGES)
                 break;
             custody_pages = (unsigned)parsed;
+        } else if (strcmp(argv[arg], "--custody-ring") == 0) {
+            custody_ring = true;
         } else if (strcmp(argv[arg], "--test-keep-bus-master") == 0) {
             keep_bus_master = true;
         } else if (strcmp(argv[arg], "--deadline-ms") == 0 && arg + 1 < argc) {
@@ -354,7 +369,7 @@ int main(int argc, char **argv)
         }
     }
     if (!have_device || arg >= argc || strcmp(argv[arg], "--") != 0 || arg + 1 >= argc ||
-        (keep_bus_master && custody_pages == 0)) {
+        ((keep_bus_master || custody_ring) && custody_pages == 0)) {
         usage();
         return 2;
     }
@@ -373,7 +388,7 @@ int main(int argc, char **argv)
     sigaddset(&stop, SIGTERM);
     pthread_t server;
     if (custody_pages != 0) {
-        if (pthread_sigmask(SIG_BLOCK, &stop, NULL) != 0 || !custody_open(bdf, custody_pages)) {
+        if (pthread_sigmask(SIG_BLOCK, &stop, NULL) != 0 || !custody_open(bdf, custody_pages, custody_ring)) {
             fprintf(stderr, "FW_GUARD custody setup: %s\n", strerror(errno));
             return 2;
         }
@@ -413,8 +428,8 @@ int main(int argc, char **argv)
             return 2;
         }
         if (spawned == 0) {
-            printf("FW_GUARD custody pool=0x%" PRIx64 " pages=%u sentinel=read-only canary=unmapped\n",
-                   custody.base, custody.pages);
+            printf("FW_GUARD custody pool=0x%" PRIx64 " pages=%u sentinel=read-only canary=unmapped%s\n",
+                   custody.base, custody.pages, custody.ring ? " ring=read-write" : "");
             fflush(stdout);
         }
     }

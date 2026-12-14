@@ -92,7 +92,7 @@ static bool claim_custody(struct fw_hardware *hardware);
 bool fw_hw_claim(struct fw_hardware *hardware)
 {
     if (hardware->kind == FW_HW_E1000)
-        return fw_nic_claim(hardware);
+        return fw_nic_claim(hardware) && (!hardware->custody || claim_custody(hardware));
     const pci_bdf_t bdf = pci_device_find(hardware->device_index, 0x1234, 0x11e8, PCI_CCODE_ANY);
     if (bdf == PCI_BDF_NONE) {
         errno = ENODEV;
@@ -135,8 +135,9 @@ static uint64_t sentinel_address(const struct fw_hardware *hardware)
 }
 
 /* Custody mode, while still privileged (at claim): map the pool the guardian
- * allocated and holds (leasable pages, sentinel, canary) and connect to it. The
- * guardian created the object, mapped the sentinel and attached the device.
+ * allocated and holds (leasable pages, sentinel, canary, and for the e1000 the
+ * descriptor-ring page) and connect to it. The guardian created the object, mapped
+ * the sentinel (and the ring page) and attached the device.
  */
 static bool claim_custody(struct fw_hardware *hardware)
 {
@@ -150,7 +151,8 @@ static bool claim_custody(struct fw_hardware *hardware)
         errno = EINVAL;
         return false;
     }
-    if (!fw_qnx_backing_adopt(&hardware->backing, base, (size_t)leasable + 2))
+    const size_t unleased = hardware->kind == FW_HW_E1000 ? 3 : 2;
+    if (!fw_qnx_backing_adopt(&hardware->backing, base, (size_t)leasable + unleased))
         return false;
     hardware->custody_coid = ConnectAttach(ND_LOCAL_NODE, (pid_t)guardian, (int)channel,
                                            _NTO_SIDE_CHANNEL, _NTO_COF_CLOEXEC);
