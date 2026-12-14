@@ -134,9 +134,9 @@ E1000_REGISTERS = {"status": 0x08, "rctl": 0x100, "rdbal": 0x2800, "rdlen": 0x28
 def e1000_receiver(qmp, devfn):
     """The e1000's receive registers, read from outside the guest through BAR0.
 
-    Only the custody runs ask for this. Reading the card's registers is also an access
-    to the card, and QEMU's e1000 model delivers a frame waiting for it only once the
-    card is accessed; after its owner dies nothing else touches it.
+    Only the custody runs ask for this. In custody mode, without these reads no frame
+    reached the card after its owner's death in development runs; with them the next
+    frame arrived. The cause inside QEMU was not traced.
     """
     base = PCIE_ECAM + devfn * 4096
     bar = qmp.words(base + 0x10, 1, 4)[0] & ~0xF
