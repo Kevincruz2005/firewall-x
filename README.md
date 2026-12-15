@@ -1,6 +1,6 @@
 # FIREWALL X
 
-Evidence-gated DMA recovery for QNX 8.0. The driver died. The device didn't.
+### Evidence-gated DMA recovery for QNX 8.0. The driver died. The device didn't.
 
 **[Watch the 3-minute demo video](https://youtu.be/4JgFHkiUNCU)**, or read on for the short version.
 
