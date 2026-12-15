@@ -2,10 +2,12 @@
 
 Evidence-gated DMA recovery for QNX 8.0. The driver died. The device didn't.
 
+**[Watch the 3-minute demo video](https://youtu.be/4JgFHkiUNCU)**, or read on for the short version.
+
 - **The problem.** QNX can restart a crashed driver. But if its device was doing DMA, the transfer the dead driver started keeps running and can land in memory already handed to the replacement.
 - **What FIREWALL X does.** A small supervisor owns the device, its IOMMU domain and every DMA buffer; by default, drivers never see an address. After a crash it starts a replacement only once it has seen the device refused access to every old buffer and seen the device stop. If it cannot show that, it holds everything in `FAILED_SAFE`.
 - **The result.** On QNX 8.0 with emulated Intel VT-d, unsafe reuse corrupted the reused buffer in 81 of 81 crashes with DMA in flight; FIREWALL X in none of 278. When a protection failed without reporting it, FIREWALL X noticed and stopped, where a competent baseline carried on. Every result is recorded in the repository and can be judged again without QNX.
-- **Beyond one test device.** The same guardian protected an unmodified third-party driver and QNX's own unmodified network stack after a kill, in 10 of 10 runs each; without it, data landed in the dead driver's memory in 3 of 3 runs for each. On a network card, VT-d refused frames arriving from the wire after the revoke in 10 of 10 crashes. From the source alone, AI predicted that a stray interrupt makes an unmodified Apache NuttX driver free a DMA buffer the device is still writing; QNX confirmed it, and the fix held in 12 of 12 fault scenarios.
+- **Beyond one test device.** The same guardian protected an unmodified third-party driver (Apache NuttX) and QNX's own network stack in 10 of 10 runs each; without it, data landed in the dead driver's memory in 3 of 3 runs for each. On a network card, VT-d refused frames from the wire after the revoke in 10 of 10 crashes. Claude, given only the NuttX source, predicted a real bug in that driver; QNX confirmed it, and the fix held in 12 of 12 fault scenarios. [Details](#results).
 - **Check it in one command.** `make verify-published` re-judges the main run from its raw memory dumps and IOMMU traces, with Python only and no QNX; every other result has its own [`verify-published-*` target](#check-it-without-qnx).
 
 [![verify](https://github.com/Kevincruz2005/firewall-x/actions/workflows/verify.yml/badge.svg)](https://github.com/Kevincruz2005/firewall-x/actions/workflows/verify.yml) Every published run is judged again on each push, without QNX.
@@ -16,6 +18,7 @@ Entry for the QNX Global Hackathon 2026, category **Low-level Software**. Built 
   <source media="(prefers-color-scheme: dark)" srcset="docs/results-dark.svg">
   <img src="docs/results-light.svg" width="760" alt="Reused buffer corrupted after a crash with DMA in flight: unsafe immediate reuse 81 of 81, static SMMUMAN isolation 81 of 81, dynamic unmap-and-drain 0 of 81, FIREWALL X 0 of 278.">
 </picture>
+
 ## For judges
 
 | Criterion | Where to look | What to run |
